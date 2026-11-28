@@ -11,6 +11,7 @@ import {
   type PendingRelation,
   type PersonDispute,
   type PersonHistoryEntry,
+  type RecentMerge,
   type PersonPrivacy,
   type Stewardships,
 } from '@/lib/tree';
@@ -125,20 +126,23 @@ export default function FamilyRequestsPage() {
   const [appoint, setAppoint] = useState<Record<string, string>>({});
   const [myLinks, setMyLinks] = useState<MyLink[]>([]);
   const [disputes, setDisputes] = useState<PersonDispute[]>([]);
+  const [recentMerges, setRecentMerges] = useState<RecentMerge[]>([]);
 
   const load = useCallback(async () => {
     const settle = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
     setDisputes(await settle(treeApi.getDisputes(), []));
-    const [r, i, o, m, l, s, ml] = await Promise.all([
+    const [r, i, o, m, rm, l, s, ml] = await Promise.all([
       settle(treeApi.getPendingRelations(), []),
       settle(treeApi.getProposals('incoming'), []),
       settle(treeApi.getProposals('outgoing'), []),
       settle(treeApi.getMergeCandidates(), []),
+      settle(treeApi.getRecentMerges(), []),
       settle(treeApi.getIncomingLinkRequests(), []),
       settle(treeApi.getStewardships(), { me: null, persons: [], familyAccounts: [] } as Stewardships),
       settle(treeApi.getMyLinks(), []),
     ]);
     setRelations(r); setIncoming(i); setOutgoing(o); setMerges(m); setLinks(l); setStewardships(s); setMyLinks(ml);
+    setRecentMerges(rm);
     setLoading(false);
   }, []);
 
@@ -277,6 +281,28 @@ export default function FamilyRequestsPage() {
           </div>
         ))}
       </Section>
+
+      {recentMerges.length > 0 && (
+        <Section icon={Undo2} title="Penggabungan terbaru" hint="Orang kembar yang digabung dalam 90 hari terakhir. Batalkan jika ternyata bukan orang yang sama — orangnya kembali dan catatan di setiap pohon pulih seperti semula.">
+          {recentMerges.map((m) => (
+            <div key={m.id} className={`${card} flex flex-col gap-2 sm:flex-row sm:items-center`}>
+              <div className="flex-1 text-sm text-slate-700 dark:text-white/80">
+                <b>{m.mergedName ?? 'Seseorang'}</b> digabung ke <b>{m.keep.displayName}</b>
+                <span className="ml-2 text-xs text-slate-400 dark:text-white/40">{new Date(m.mergedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              </div>
+              <button
+                className={btnNo}
+                disabled={acting === `unmerge:${m.id}`}
+                onClick={() => {
+                  if (confirm('Batalkan penggabungan ini? Orang yang digabung akan kembali sebagai orang tersendiri di semua pohon.')) {
+                    act(`unmerge:${m.id}`, () => treeApi.unmerge(m.id), 'Penggabungan dibatalkan.');
+                  }
+                }}
+              ><Undo2 size={14} /> Batalkan</button>
+            </div>
+          ))}
+        </Section>
+      )}
 
       <Section icon={Send} title="Usulan saya" hint="Perubahan yang Anda usulkan untuk orang yang dikelola kerabat lain.">
         {outgoing.length === 0 ? <Empty text="Anda belum mengirim usulan." /> : outgoing.map((p) => (

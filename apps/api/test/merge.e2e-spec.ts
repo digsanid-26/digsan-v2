@@ -146,6 +146,39 @@ describe('Merge duplicates (e2e)', () => {
     expect(rel.relation.label).toBe('Adik kandung');
   });
 
+  it('unmerge restores the merged person, rewires its tree circle, and is never re-proposed', async () => {
+    // The merge of the father shows up in the recent-merges list of both stewards.
+    const merges = (await http().get('/api/genealogy/merges').set(as('a')).expect(200)).body;
+    expect(merges).toHaveLength(1);
+    expect(merges[0].mergedName).toBeTruthy();
+    const candidateId = merges[0].id;
+
+    const keepId = await mapped('a', 'parent-0');
+    const droppedId = await prisma.person.findFirst({ where: { mergedIntoId: keepId } });
+
+    const res = await http().post(`/api/genealogy/merge-candidates/${candidateId}/unmerge`).set(as('b')).expect(201);
+    expect(res.body.restoredPersonId).toBe(droppedId!.id);
+
+    // The merged person is back, the circles point at two different persons again.
+    expect((await prisma.person.findUnique({ where: { id: droppedId!.id } }))!.mergedIntoId).toBeNull();
+    const bFather = await mapped('b', 'parent-0');
+    expect(bFather).toBe(droppedId!.id);
+    expect(bFather).not.toBe(await mapped('a', 'parent-0'));
+
+    // Syncing rebuilt the dropped person's relations from Budi's tree.
+    const b = await personOf('b');
+    expect(await prisma.parentage.count({ where: { childId: b.id, parentId: droppedId!.id } })).toBeGreaterThan(0);
+
+    // The survivor no longer carries the merged-in spelling as an alias.
+    expect(await prisma.personName.count({ where: { personId: keepId, kind: 'ALIAS' } })).toBe(0);
+
+    // The pair is closed forever and the merge is gone from the list.
+    expect((await prisma.mergeCandidate.findUnique({ where: { id: candidateId } }))!.status).toBe('REJECTED');
+    await merge.detect();
+    expect((await http().get('/api/genealogy/merges').set(as('a')).expect(200)).body).toEqual([]);
+    expect((await http().get('/api/genealogy/merge-candidates').set(as('a')).expect(200)).body.map((c: any) => c.personA.sex)).not.toContain('MALE');
+  });
+
   it('a rejection closes the candidate and it is never proposed again', async () => {
     const list = (await http().get('/api/genealogy/merge-candidates').set(as('b')).expect(200)).body;
     expect(list).toHaveLength(1);

@@ -192,6 +192,20 @@ export class GenealogyController {
     return this.merge.decide(userId, id, dto.approve);
   }
 
+  @Get('merges')
+  @ApiOperation({ summary: 'Recent merges (90 days) of people I decide for — candidates for "batalkan" (F2-06)' })
+  async recentMerges(@CurrentUser('id') userId: string) {
+    return this.merge.listMerged(userId);
+  }
+
+  @Post('merge-candidates/:id/unmerge')
+  @ApiOperation({ summary: 'Undo a merge: the merged person returns and its trees are re-synced (F2-06)' })
+  async unmerge(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('id') id: string) {
+    const res = await this.merge.unmerge({ userId, roles: roles ?? [] }, id);
+    for (const treeId of res.trees) await this.sync.syncTree(treeId);
+    return res;
+  }
+
   @Post('admin/detect-duplicates')
   @ApiOperation({ summary: 'Run duplicate detection over the whole graph (admin)' })
   async detect(@CurrentUser('roles') roles?: string[]) {

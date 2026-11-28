@@ -49,6 +49,7 @@ export function describeRevision(
   nameOf: (userId: string) => string | null,
 ): { kind: HistoryKind; text: string } | null {
   const d = rev.diff ?? {};
+  if (d.unmerged) return { kind: 'MERGE', text: 'Penggabungan dibatalkan: ternyata bukan orang yang sama' };
   if (d.mergedFrom) return { kind: 'MERGE', text: `Digabung dengan data ganda "${d.mergedName ?? 'tanpa nama'}"` };
   if (d.mergedInto) return { kind: 'MERGE', text: 'Data ini digabung ke orang yang sama dan tidak dipakai lagi' };
   if (d.stewardAdded) return { kind: 'STEWARD', text: `${nameOf(d.stewardAdded) ?? 'Seorang anggota'} ditunjuk sebagai wali bersama` };

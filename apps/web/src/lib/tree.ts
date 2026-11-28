@@ -79,6 +79,13 @@ export interface MergeCandidatePerson {
   drawnBy: string[];
 }
 
+export interface RecentMerge {
+  id: string;
+  keep: { id: string; displayName: string };
+  mergedName: string | null;
+  mergedAt: string;
+}
+
 export interface MergeCandidate {
   id: string;
   score: number;
@@ -374,6 +381,12 @@ export const treeApi = {
       method: 'PATCH',
       body: JSON.stringify({ approve }),
     }),
+
+  getRecentMerges: () =>
+    authRequest<RecentMerge[]>('/genealogy/merges'),
+
+  unmerge: (candidateId: string) =>
+    authRequest<{ restoredPersonId: string; keepPersonId: string }>(`/genealogy/merge-candidates/${encodeURIComponent(candidateId)}/unmerge`, { method: 'POST' }),
 
   // ─── Genealogy graph: relation confirmation (F2-03) ──────────
   getPendingRelations: () =>

@@ -218,7 +218,18 @@ export class MergeService {
       if (blocker) throw new ConflictException(`Tidak dapat digabung: ${blocker}`);
 
       const [keep, drop] = chooseSurvivor(persons.get(candidate.personAId)!, persons.get(candidate.personBId)!);
+      // Everything needed to undo this merge later (F2-06 unmerge).
+      const undo = {
+        maps: (await tx.legacyNodeMap.findMany({ where: { personId: drop.id }, select: { id: true } })).map((m) => m.id),
+        names: (await tx.personName.findMany({ where: { personId: drop.id }, select: { id: true } })).map((n) => n.id),
+        proposals: (await tx.changeProposal.findMany({ where: { personId: drop.id, status: 'PENDING' }, select: { id: true } })).map((x) => x.id),
+        dropStewards: await tx.personSteward.findMany({ where: { personId: drop.id }, select: { userId: true, role: true, grantedById: true } }),
+        keepStewards: (await tx.personSteward.findMany({ where: { personId: keep.id }, select: { userId: true } })).map((s) => s.userId),
+        alias: null as string | null,
+      };
+      const namesBefore = new Set((await tx.personName.findMany({ where: { personId: keep.id }, select: { id: true } })).map((n) => n.id));
       const filled = await this.fillProfile(tx, keep, drop);
+      undo.alias = (await tx.personName.findFirst({ where: { personId: keep.id, id: { notIn: [...namesBefore, ...undo.names] } }, select: { id: true } }))?.id ?? null;
       await this.rewire(tx, keep.id, drop.id);
 
       await tx.person.update({ where: { id: drop.id }, data: { mergedIntoId: keep.id, version: { increment: 1 } } });
@@ -233,7 +244,7 @@ export class MergeService {
         data: { personId: keep.id, actorId: null, source: 'MERGE', diff: { mergedFrom: drop.id, mergedName: drop.displayName, filled } as any },
       });
       await tx.personRevision.create({
-        data: { personId: drop.id, actorId: null, source: 'MERGE', diff: { mergedInto: keep.id } as any },
+        data: { personId: drop.id, actorId: null, source: 'MERGE', diff: { mergedInto: keep.id, candidateId, filled, undo } as any },
       });
       await tx.mergeCandidate.update({
         where: { id: candidateId },
@@ -246,6 +257,86 @@ export class MergeService {
       this.logger.log(`Merged person ${drop.id} into ${keep.id} (candidate ${candidateId})`);
       return keep.id;
     }, { timeout: 60_000, maxWait: 30_000 });
+  }
+
+  /**
+   * F2-06 — undo a merge ("ternyata bukan orang yang sama"). The merged
+   * Person comes back, the tree circles that pointed at it point at it again,
+   * its names, stewards and pending proposals return, and fields it filled on
+   * the survivor are cleared if unchanged. Relations rebuild from those trees
+   * on their next sync — the caller re-syncs the returned trees. The pair is
+   * marked REJECTED so it is never proposed again.
+   */
+  async unmerge(actor: { userId: string; roles: string[] }, candidateId: string): Promise<{ restoredPersonId: string; keepPersonId: string; trees: string[] }> {
+    const candidate = await this.prisma.mergeCandidate.findUnique({ where: { id: candidateId } });
+    if (!candidate || candidate.status !== 'MERGED' || !candidate.keepPersonId) throw new BadRequestException('Penggabungan ini tidak ditemukan atau sudah dibatalkan');
+    const keepId = candidate.keepPersonId;
+    const dropId = candidate.personAId === keepId ? candidate.personBId : candidate.personAId;
+    const isAdmin = actor.roles.some((r) => ['admin', 'super_admin'].includes(r));
+    if (!isAdmin && !(await this.approversOf([keepId])).includes(actor.userId)) {
+      throw new ForbiddenException('Hanya pengelola orang ini yang dapat membatalkan penggabungan');
+    }
+    const rev = await this.prisma.personRevision.findFirst({ where: { personId: dropId, source: 'MERGE' }, orderBy: { createdAt: 'desc' } });
+    const diff = (rev?.diff ?? {}) as Record<string, any>;
+    if (!diff.undo) throw new BadRequestException('Penggabungan ini dibuat sebelum fitur pembatalan tersedia, sehingga tidak bisa dibatalkan otomatis');
+    const undo = diff.undo as { maps: string[]; names: string[]; proposals: string[]; dropStewards: { userId: string; role: any; grantedById: string | null }[]; keepStewards: string[]; alias: string | null };
+    const filled = (diff.filled ?? {}) as Record<string, unknown>;
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('graph-merge'))`;
+      await tx.person.update({ where: { id: dropId }, data: { mergedIntoId: null, version: { increment: 1 } } });
+      const maps = await tx.legacyNodeMap.findMany({ where: { id: { in: undo.maps }, personId: keepId }, select: { treeId: true } });
+      await tx.legacyNodeMap.updateMany({ where: { id: { in: undo.maps }, personId: keepId }, data: { personId: dropId } });
+      await tx.personName.updateMany({ where: { id: { in: undo.names } }, data: { personId: dropId } });
+      if (undo.alias) await tx.personName.deleteMany({ where: { id: undo.alias, personId: keepId } });
+      await tx.changeProposal.updateMany({ where: { id: { in: undo.proposals }, status: 'PENDING' }, data: { personId: dropId } });
+      for (const st of undo.dropStewards) {
+        await tx.personSteward.upsert({
+          where: { personId_userId: { personId: dropId, userId: st.userId } },
+          create: { personId: dropId, userId: st.userId, role: st.role, grantedById: st.grantedById },
+          update: {},
+        });
+        if (!undo.keepStewards.includes(st.userId)) await tx.personSteward.deleteMany({ where: { personId: keepId, userId: st.userId } });
+      }
+      // Fields the merge filled on the survivor go back to empty, unless someone changed them since.
+      const keep = await tx.person.findUniqueOrThrow({ where: { id: keepId } });
+      const revert: Record<string, unknown> = {};
+      const empty: Record<string, unknown> = { photo: null, birthDate: null, birthPlace: null, deathDate: null, sex: 'UNKNOWN', vitalStatus: 'LIVING' };
+      for (const [f, v] of Object.entries(filled)) {
+        if (!(f in empty)) continue;
+        const cur = (keep as Record<string, unknown>)[f];
+        const curS = cur instanceof Date ? cur.toISOString() : cur;
+        const vS = typeof v === 'string' || v === null ? v : v instanceof Date ? v.toISOString() : String(v);
+        if (JSON.stringify(curS ?? null) === JSON.stringify(vS ?? null)) revert[f] = empty[f];
+      }
+      if (Object.keys(revert).length) await tx.person.update({ where: { id: keepId }, data: { ...revert, version: { increment: 1 } } as any });
+
+      await tx.mergeCandidate.update({ where: { id: candidateId }, data: { status: 'REJECTED', resolvedAt: new Date() } });
+      await tx.personRevision.create({ data: { personId: dropId, actorId: actor.userId, source: 'MERGE', diff: { unmerged: true, from: keepId } as any } });
+      await tx.personRevision.create({ data: { personId: keepId, actorId: actor.userId, source: 'MERGE', diff: { unmerged: true, restored: dropId, reverted: Object.keys(revert) } as any } });
+      this.logger.log(`Unmerged person ${dropId} from ${keepId} (candidate ${candidateId})`);
+      return { restoredPersonId: dropId, keepPersonId: keepId, trees: [...new Set(maps.map((m) => m.treeId))] };
+    }, { timeout: 60_000, maxWait: 30_000 });
+  }
+
+  /** Merges of the last 90 days involving people I decide for (to offer "batalkan"). */
+  async listMerged(userId: string) {
+    const managed = await this.permissions.managedPersonIds(userId);
+    if (!managed.length) return [];
+    const rows = await this.prisma.mergeCandidate.findMany({
+      where: { status: 'MERGED', keepPersonId: { in: managed }, resolvedAt: { gte: new Date(Date.now() - 90 * 86_400_000) } },
+      orderBy: { resolvedAt: 'desc' }, take: 50,
+    });
+    const out = [];
+    for (const c of rows) {
+      const dropId = c.personAId === c.keepPersonId ? c.personBId : c.personAId;
+      const [keep, drop] = await Promise.all([
+        this.prisma.person.findUnique({ where: { id: c.keepPersonId! }, select: { id: true, displayName: true } }),
+        this.prisma.person.findUnique({ where: { id: dropId }, select: { displayName: true } }),
+      ]);
+      if (keep) out.push({ id: c.id, keep, mergedName: drop?.displayName ?? null, mergedAt: c.resolvedAt });
+    }
+    return out;
   }
 
   /** Fill empty profile fields of the survivor from the merged Person. */
