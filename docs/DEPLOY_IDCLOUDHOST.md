@@ -384,6 +384,10 @@ npx prisma migrate status --schema prisma/schema.prisma   # harus: "Database sch
 ```bash
 cd ~/digsan-v2
 
+# Build membutuhkan memori besar; tanpa ini Node berhenti di ~2GB heap
+# (error "JavaScript heap out of memory").
+export NODE_OPTIONS="--max-old-space-size=3072"
+
 # Build API
 pnpm --filter @digsan/api build
 
@@ -397,26 +401,9 @@ pnpm --filter @digsan/landing build
 ls -la apps/api/dist/
 ls -la apps/web/.next/
 ls -la apps/landing/.next/
+```
 
-# 1. Pull perubahan terbaru
-cd ~/digsan-v2
-git pull origin master
-
-# 2. Rebuild API (jika perlu)
-cd apps/api
-pnpm install
-pnpm build 
-NODE_OPTIONS="--max-old-space-size=3072" pnpm build
-
-# 3. Rebuild Web App
-cd ../web
-pnpm install
-pnpm build
-
-# 4. Restart PM2
-pm2 restart digsan-api
-pm2 restart digsan-web
-pm2 save
+> **Bila build tetap mati karena memori:** cek `free -m`. Bila RAM ≤ 2GB, tambah swap sementara untuk build: `sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
 ---
 
 ## Langkah 9: Setup PM2 Process Manager
@@ -739,6 +726,10 @@ cat > deploy.sh << 'EOF'
 #!/bin/bash
 set -e
 
+# Build membutuhkan memori besar; tanpa ini Node berhenti di ~2GB heap
+# (error "JavaScript heap out of memory").
+export NODE_OPTIONS="--max-old-space-size=3072"
+
 PROJECT_DIR="/home/digsanid/digsan-v2"
 LOG_FILE="/home/digsanid/digsan-v2/logs/deploy-$(date +%Y%m%d-%H%M%S).log"
 
@@ -984,14 +975,14 @@ cd ~/digsan-v2
 # Deploy Web saja
 cd ~/digsan-v2
 git pull origin master
-pnpm --filter @digsan/web build
+NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/web build
 pm2 restart digsan-web
 
 # Deploy Api saja (migration dulu, baru build & restart)
 cd ~/digsan-v2
 git pull origin master
 cd apps/api && npx prisma migrate deploy --schema prisma/schema.prisma && npx prisma generate --schema prisma/schema.prisma && cd ../..
-pnpm --filter @digsan/api build
+NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/api build
 pm2 restart digsan-api
 
 # Migrate Prisma (satu-satunya cara mengubah skema produksi — jangan db push)
