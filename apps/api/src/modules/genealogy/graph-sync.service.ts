@@ -30,6 +30,8 @@ export interface SyncReport {
   proposals: string[];
   /** F2-03 — new relations awaiting confirmation: per tree, [userId, count]. */
   pendingConfirmations: { treeId: string; counts: [string, number][] }[];
+  /** F2-07 — disputes opened by this sync (notified after commit). */
+  disputesOpened: string[];
 }
 
 export interface BackfillReport extends SyncReport {
@@ -43,7 +45,7 @@ export interface BackfillReport extends SyncReport {
 const emptyReport = (): SyncReport => ({
   trees: 0, personsCreated: 0, personsReusedByAccount: 0, personsUpdated: 0, personsDeleted: 0,
   mapsCreated: 0, mapsRemoved: 0, unionsCreated: 0, parentagesCreated: 0, relationsRemoved: 0,
-  cyclesSkipped: [], unmapped: [], errors: [], proposals: [], pendingConfirmations: [],
+  cyclesSkipped: [], unmapped: [], errors: [], proposals: [], pendingConfirmations: [], disputesOpened: [],
 });
 
 class DryRunRollback extends Error {}
@@ -96,6 +98,7 @@ export class GraphSyncService {
     );
     if (report.proposals.length) await this.proposals.notifyCreated(report.proposals);
     for (const p of report.pendingConfirmations) await this.relations.notifyPending(p.treeId, new Map(p.counts));
+    if (report.disputesOpened.length) await this.proposals.notifyDisputes(report.disputesOpened);
     return report;
   }
 
@@ -466,8 +469,9 @@ export class GraphSyncService {
           if (Object.keys(changes).length) {
             const verdict = await this.permissions.can({ userId: ownerId, roles: [] }, 'person.edit', mapped.id);
             if (verdict.decision === 'DIRECT') {
-              await this.proposals.apply(db, mapped.id, changes, ownerId, source, {}, treeId);
-              report.personsUpdated += 1;
+              const res = await this.proposals.apply(db, mapped.id, changes, ownerId, source, {}, treeId);
+              if (Object.keys(res.applied).length) report.personsUpdated += 1;
+              report.disputesOpened.push(...res.opened);
             } else if (verdict.decision === 'PROPOSAL') {
               report.proposals.push(await this.proposals.propose(db, { personId: mapped.id, proposerId: ownerId, treeId, changes }));
             }

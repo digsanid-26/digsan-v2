@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsIn, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -10,6 +10,13 @@ import { PermissionService } from './permission.service';
 import { ProposalService } from './proposal.service';
 import { RelationService } from './relation.service';
 import { HistoryService } from './history.service';
+import { DisputeService } from './dispute.service';
+
+class ResolveDisputeDto {
+  @IsInt()
+  @Min(0)
+  versionIndex!: number;
+}
 
 class ProposeChangeDto {
   /** displayName, sex, vitalStatus, photo, birthDate, deathDate, birthPlace */
@@ -54,7 +61,25 @@ export class GenealogyController {
     private readonly proposals: ProposalService,
     private readonly relations: RelationService,
     private readonly history: HistoryService,
+    private readonly disputes: DisputeService,
   ) {}
+
+  @Get('disputes')
+  @ApiOperation({ summary: 'Open data disputes I am part of or may settle (F2-07)' })
+  async listDisputes(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined) {
+    return this.disputes.listFor({ userId, roles: roles ?? [] });
+  }
+
+  @Patch('disputes/:id')
+  @ApiOperation({ summary: 'Settle a dispute by picking a version (closest relative, conceding party, or admin)' })
+  async resolveDispute(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() dto: ResolveDisputeDto,
+  ) {
+    return this.proposals.resolveDispute({ userId, roles: roles ?? [] }, id, dto.versionIndex);
+  }
 
   @Get('persons/:personId/history')
   @ApiOperation({ summary: "A person's audit trail: edits, proposals, merges, stewards, privacy, relation decisions (F2-10)" })

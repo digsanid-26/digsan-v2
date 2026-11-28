@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, DoorOpen, EyeOff, GitMerge, History, Inbox, Link2, Loader2, PencilLine, Send, ShieldCheck, Undo2, Unlink, UserPlus, Users, X } from 'lucide-react';
+import { Check, DoorOpen, EyeOff, GitMerge, History, Scale, Inbox, Link2, Loader2, PencilLine, Send, ShieldCheck, Undo2, Unlink, UserPlus, Users, X } from 'lucide-react';
 import {
   treeApi,
   type ChangeProposal,
@@ -9,6 +9,7 @@ import {
   type MergeCandidate,
   type MyLink,
   type PendingRelation,
+  type PersonDispute,
   type PersonHistoryEntry,
   type PersonPrivacy,
   type Stewardships,
@@ -123,9 +124,11 @@ export default function FamilyRequestsPage() {
   const [stewardships, setStewardships] = useState<Stewardships>({ me: null, persons: [], familyAccounts: [] });
   const [appoint, setAppoint] = useState<Record<string, string>>({});
   const [myLinks, setMyLinks] = useState<MyLink[]>([]);
+  const [disputes, setDisputes] = useState<PersonDispute[]>([]);
 
   const load = useCallback(async () => {
     const settle = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
+    setDisputes(await settle(treeApi.getDisputes(), []));
     const [r, i, o, m, l, s, ml] = await Promise.all([
       settle(treeApi.getPendingRelations(), []),
       settle(treeApi.getProposals('incoming'), []),
@@ -160,7 +163,7 @@ export default function FamilyRequestsPage() {
     return <div className="flex min-h-[60vh] items-center justify-center"><Loader2 size={32} className="animate-spin text-blue-500" /></div>;
   }
 
-  const waiting = relations.length + incoming.length + merges.length + links.length;
+  const waiting = relations.length + incoming.length + merges.length + links.length + disputes.length;
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
@@ -222,6 +225,31 @@ export default function FamilyRequestsPage() {
             <div className="mt-3 flex gap-2">
               <button className={btnYes} disabled={acting === p.id} onClick={() => act(p.id, () => treeApi.decideProposal(p.id, true), 'Perubahan diterapkan ke semua pohon yang memuat orang ini.')}><Check size={14} /> Setujui</button>
               <button className={btnNo} disabled={acting === p.id} onClick={() => act(p.id, () => treeApi.decideProposal(p.id, false))}><X size={14} /> Tolak</button>
+            </div>
+          </div>
+        ))}
+      </Section>
+
+      <Section icon={Scale} title="Perbedaan data" hint="Dua pengelola mengisi data berbeda untuk orang yang sama. Data itu ditahan sampai satu versi dipilih oleh kerabat terdekat yang punya akun (anak, lalu pasangan, saudara, cucu); pihak yang berbeda pendapat bisa mengalah ke versi lain." count={disputes.length}>
+        {disputes.length === 0 ? <Empty text="Tidak ada perbedaan data." /> : disputes.map((d) => (
+          <div key={d.id} className={card}>
+            <p className="text-sm text-slate-700 dark:text-white/80"><b>{d.fieldLabel}</b> untuk <b>{d.person.displayName}</b></p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {d.versions.map((v, idx) => {
+                const allowed = d.myRole !== 'PARTY' || !v.mine;
+                return (
+                  <div key={idx} className="rounded-lg bg-slate-50 p-3 dark:bg-white/5">
+                    <p className="font-medium text-slate-900 dark:text-white">{fieldValue(d.field, v.value)}</p>
+                    <p className="text-xs text-slate-500 dark:text-white/50">{v.mine ? 'Versi Anda' : `Versi ${v.by ?? 'anggota keluarga'}`}</p>
+                    {allowed && (
+                      <button className={`${btnYes} mt-2`} disabled={acting === `${d.id}:${idx}`}
+                        onClick={() => act(`${d.id}:${idx}`, () => treeApi.resolveDispute(d.id, idx), 'Versi ini diterapkan ke semua pohon.')}>
+                        <Check size={14} /> {d.myRole === 'PARTY' ? 'Saya setuju versi ini' : 'Pilih versi ini'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}

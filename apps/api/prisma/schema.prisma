@@ -318,6 +318,7 @@ model Person {
   stewards   PersonSteward[]
   revisions  PersonRevision[]
   proposals  ChangeProposal[]
+  disputes   PersonDispute[]
   asParent   Parentage[]      @relation("ParentSide")
   asChild    Parentage[]      @relation("ChildSide")
   unionsAsA  Union[]          @relation("PartnerA")
@@ -625,6 +626,33 @@ model RelationConfirmation {
   @@unique([kind, targetId, userId])
   @@index([userId])
   @@map("relation_confirmations")
+}
+
+/// F2-07 — two managers of a Person set different values for the same field.
+/// The field is frozen (no more overwriting) until the closest relative with
+/// an account, one of the parties, or an admin picks a version.
+model PersonDispute {
+  id            String        @id @default(cuid())
+  personId      String        @map("person_id")
+  field         String
+  /// [{ value, userId, at, source }]
+  versions      Json
+  status        DisputeStatus @default(OPEN)
+  resolvedById  String?       @map("resolved_by_id")
+  resolvedValue Json?         @map("resolved_value")
+  resolvedAt    DateTime?     @map("resolved_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, status])
+  @@map("person_disputes")
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
 }
 
 /// F2-02 — a relative's suggested change to a Person they may not edit

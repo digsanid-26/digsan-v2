@@ -115,6 +115,17 @@ export interface PendingRelation {
 
 export type PersonPrivacy = 'PUBLIC' | 'FAMILY' | 'PRIVATE';
 
+export interface PersonDispute {
+  id: string;
+  field: string;
+  fieldLabel: string;
+  person: { id: string; displayName: string };
+  createdAt: string;
+  versions: { value: unknown; by: string | null; mine: boolean; at: string }[];
+  /** RESOLVER = closest relative who decides; PARTY = can only concede to another version. */
+  myRole: 'RESOLVER' | 'ADMIN' | 'PARTY';
+}
+
 export interface PersonHistoryEntry {
   at: string;
   kind: 'EDIT' | 'PROPOSAL' | 'MERGE' | 'STEWARD' | 'PRIVACY' | 'RELATION' | 'LINK';
@@ -382,6 +393,15 @@ export const treeApi = {
     authRequest<unknown>(`/genealogy/persons/${encodeURIComponent(personId)}/stewards`, {
       method: 'POST',
       body: JSON.stringify({ userId }),
+    }),
+
+  getDisputes: () =>
+    authRequest<PersonDispute[]>('/genealogy/disputes'),
+
+  resolveDispute: (disputeId: string, versionIndex: number) =>
+    authRequest<{ id: string; status: 'RESOLVED'; value: unknown }>(`/genealogy/disputes/${encodeURIComponent(disputeId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ versionIndex }),
     }),
 
   getPersonHistory: (personId: string) =>

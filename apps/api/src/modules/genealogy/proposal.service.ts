@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import type { Db } from './graph.repository';
 import { PermissionService } from './permission.service';
+import { DisputeService } from './dispute.service';
 import { changesFrom, staleFields, toLayoutPatch, toPersonData, type Changes, type Snapshot } from './profile-change.util';
 
 const EXPIRES_DAYS = 30;
@@ -27,20 +28,42 @@ export class ProposalService {
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionService,
     private readonly notifications: NotificationService,
+    private readonly disputes: DisputeService,
   ) {}
 
   static standalone(prisma: PrismaService, permissions: PermissionService) {
     const noop = { create: async () => null, sendPushSafe: async () => undefined };
-    return new ProposalService(prisma, permissions, noop as unknown as NotificationService);
+    return new ProposalService(prisma, permissions, noop as unknown as NotificationService, DisputeService.standalone(prisma, permissions));
+  }
+
+  /** After a sync commits: announce disputes it opened. */
+  notifyDisputes(ids: string[]) {
+    return this.disputes.notifyOpened(ids);
   }
 
   // ─── applying ────────────────────────────────────────────────
 
-  /** Update the Person, audit it, and mirror it into every tree that draws it. */
-  async apply(db: Db, personId: string, changes: Changes, actorId: string, source: string, extra: Record<string, unknown> = {}, originTreeId?: string) {
-    await db.person.update({ where: { id: personId }, data: { ...toPersonData(changes), version: { increment: 1 } } as any });
-    await db.personRevision.create({ data: { personId, actorId, source, diff: { ...changes, ...extra } as any } });
-    await this.writeBack(db, personId, changes, originTreeId);
+  /**
+   * Update the Person, audit it, and mirror it into every tree that draws it.
+   * A manager's direct edit (tree sync / API) that contradicts another
+   * manager's recent value is not applied but disputed (F2-07).
+   */
+  async apply(
+    db: Db, personId: string, changes: Changes, actorId: string, source: string,
+    extra: Record<string, unknown> = {}, originTreeId?: string,
+  ): Promise<{ applied: Changes; disputes: string[]; opened: string[] }> {
+    let applied = changes;
+    let disputes: string[] = [];
+    let opened: string[] = [];
+    if (source === 'LEGACY_SYNC' || source === 'API') {
+      ({ applied, disputes, opened } = await this.disputes.screen(db, personId, changes, actorId, source));
+    }
+    if (Object.keys(applied).length) {
+      await db.person.update({ where: { id: personId }, data: { ...toPersonData(applied), version: { increment: 1 } } as any });
+      await db.personRevision.create({ data: { personId, actorId, source, diff: { ...applied, ...extra } as any } });
+      await this.writeBack(db, personId, applied, originTreeId);
+    }
+    return { applied, disputes, opened };
   }
 
   private async writeBack(db: Db, personId: string, changes: Changes, originTreeId?: string) {
@@ -110,12 +133,52 @@ export class ProposalService {
     if (!Object.keys(changes).length) throw new BadRequestException('Tidak ada perubahan');
 
     if (verdict.decision === 'DIRECT') {
-      await this.prisma.$transaction((tx) => this.apply(tx, personId, changes, actor.userId, 'API'));
+      const res = await this.prisma.$transaction((tx) => this.apply(tx, personId, changes, actor.userId, 'API'));
+      await this.disputes.notifyOpened(res.opened);
+      // Partly or fully held back because another manager says otherwise.
+      if (res.disputes.length) return { status: 'DISPUTED' as const, applied: Object.keys(res.applied), disputes: res.disputes };
       return { status: 'APPLIED' as const };
     }
     const id = await this.propose(this.prisma, { personId, proposerId: actor.userId, changes, note });
     await this.notifyCreated([id]);
     return { status: 'PENDING' as const, id };
+  }
+
+  /**
+   * F2-07 — settle a dispute by picking one version. Allowed for the closest
+   * relatives with an account, an admin, or a party conceding to another's
+   * version. The chosen value is applied and written back to every tree.
+   */
+  async resolveDispute(actor: { userId: string; roles: string[] }, disputeId: string, versionIndex: number) {
+    const d = await this.prisma.personDispute.findUnique({ where: { id: disputeId } });
+    if (!d) throw new NotFoundException('Perbedaan data tidak ditemukan');
+    if (d.status !== 'OPEN') throw new BadRequestException('Perbedaan data ini sudah diselesaikan');
+    const versions = d.versions as unknown as { value: unknown; userId: string | null }[];
+    const chosen = versions[versionIndex];
+    if (!chosen) throw new BadRequestException('Versi tidak dikenal');
+    if (!(await this.disputes.canResolve(actor, d, versionIndex))) {
+      throw new ForbiddenException('Hanya kerabat terdekat, pihak yang berselisih (mengalah), atau admin yang dapat memutuskan');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const person = await tx.person.findUniqueOrThrow({ where: { id: d.personId } });
+      const current = (person as Record<string, unknown>)[d.field];
+      const from = current instanceof Date ? current.toISOString() : (current ?? null);
+      if (JSON.stringify(from) !== JSON.stringify(chosen.value ?? null)) {
+        await this.apply(tx, d.personId, { [d.field]: { from, to: chosen.value ?? null } } as Changes, actor.userId, 'DISPUTE', { disputeId });
+      }
+      await tx.personDispute.update({
+        where: { id: disputeId },
+        data: { status: 'RESOLVED', resolvedById: actor.userId, resolvedValue: (chosen.value ?? null) as any, resolvedAt: new Date() },
+      });
+    });
+    for (const userId of new Set(versions.map((v) => v.userId).filter((x): x is string => !!x && x !== actor.userId))) {
+      this.notifications.create({
+        userId, type: 'SYSTEM' as any, title: 'Perbedaan data diselesaikan',
+        message: 'Salah satu versi telah dipilih dan diterapkan ke semua pohon yang memuat orang ini.',
+        data: { kind: 'PERSON_DISPUTE_RESOLVED', disputeId },
+      }).catch((err) => this.logger.warn(`notify dispute party failed: ${err}`));
+    }
+    return { id: disputeId, status: 'RESOLVED' as const, value: chosen.value ?? null };
   }
 
   /**

@@ -30,6 +30,7 @@ const VALUE: Record<string, Record<string, string>> = {
 };
 const SOURCE: Record<string, string> = {
   LEGACY_SYNC: 'dari pohon', BACKFILL: 'impor awal', API: 'langsung', PROPOSAL: 'usulan disetujui', MERGE: 'penggabungan',
+  DISPUTE: 'perbedaan data diputuskan',
 };
 
 function show(field: string, v: unknown): string {
