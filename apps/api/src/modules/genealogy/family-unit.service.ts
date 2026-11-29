@@ -1,8 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
-import type { Db } from './graph.repository';
-import { fillProfile, planUnit, UNIT_PROFILE_FIELDS, type UnitRef } from './family-unit.util';
+import { GraphRepository, type Db } from './graph.repository';
+import { relationOf, type ParentageKindT } from './graph-rules.util';
+import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef } from './family-unit.util';
+
+const VIEW_MODES: Record<string, ParentageKindT[]> = {
+  nasab: ['BIOLOGICAL'],
+  hukum: ['BIOLOGICAL', 'ADOPTIVE'],
+  sosial: ['BIOLOGICAL', 'ADOPTIVE', 'STEP', 'FOSTER', 'GUARDIAN'],
+};
+const ENDED = ['DIVORCED', 'ANNULLED'];
+const ANONYMOUS = 'Anggota keluarga';
 
 const UNIT_REF = { id: true, slug: true, unionId: true, singlePersonId: true, treeId: true, createdAt: true } as const;
 
@@ -15,7 +24,10 @@ const UNIT_REF = { id: true, slug: true, unionId: true, singlePersonId: true, tr
 export class FamilyUnitService {
   private readonly logger = new Logger(FamilyUnitService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly graph: GraphRepository,
+  ) {}
 
   /** Re-derive the unit of a tree's `self`. Idempotent; safe to call after every sync. */
   async syncForTree(treeId: string, db: Db = this.prisma): Promise<void> {
@@ -135,15 +147,89 @@ export class FamilyUnitService {
     return alias ? { unit: alias.unit, redirectTo: alias.unit.slug } : null;
   }
 
-  /** The page a user belongs to: their most recent couple unit, else their personal one. */
+  /** The page a user belongs to (see `preferredUnitSlug`). */
   async primaryForUser(userId: string): Promise<UnitRef | null> {
     const person = await this.prisma.person.findUnique({ where: { userId }, select: { id: true, mergedIntoId: true } });
     if (!person || person.mergedIntoId) return null;
-    const couple = await this.prisma.familyUnit.findFirst({
-      where: { union: { OR: [{ partnerAId: person.id }, { partnerBId: person.id }], status: { notIn: ['DIVORCED', 'ANNULLED'] } } },
-      orderBy: { createdAt: 'desc' }, select: UNIT_REF,
+    const slug = (await this.unitSlugsForPersons([person.id])).get(person.id);
+    return slug ? this.prisma.familyUnit.findUnique({ where: { slug }, select: UNIT_REF }) : null;
+  }
+
+  /** F3-02 — each person's own family page: their couple unit, else their personal one. */
+  async unitSlugsForPersons(personIds: string[]): Promise<Map<string, string>> {
+    if (!personIds.length) return new Map();
+    const units = await this.prisma.familyUnit.findMany({
+      where: { OR: [
+        { singlePersonId: { in: personIds } },
+        { union: { OR: [{ partnerAId: { in: personIds } }, { partnerBId: { in: personIds } }] } },
+      ] },
+      select: { slug: true, createdAt: true, singlePersonId: true, union: { select: { partnerAId: true, partnerBId: true, status: true } } },
     });
-    return couple ?? (await this.prisma.familyUnit.findUnique({ where: { singlePersonId: person.id }, select: UNIT_REF }));
+    const byPerson = new Map<string, Parameters<typeof preferredUnitSlug>[0]>();
+    const add = (pid: string | null | undefined, u: Parameters<typeof preferredUnitSlug>[0][number]) => {
+      if (!pid || !personIds.includes(pid)) return;
+      byPerson.set(pid, [...(byPerson.get(pid) ?? []), u]);
+    };
+    for (const u of units) {
+      if (u.singlePersonId) add(u.singlePersonId, { slug: u.slug, kind: 'SINGLE', ended: false, createdAt: u.createdAt });
+      if (u.union) {
+        const entry = { slug: u.slug, kind: 'COUPLE' as const, ended: ENDED.includes(u.union.status), createdAt: u.createdAt };
+        add(u.union.partnerAId, entry);
+        add(u.union.partnerBId, entry);
+      }
+    }
+    const out = new Map<string, string>();
+    for (const [pid, list] of byPerson) {
+      const slug = preferredUnitSlug(list);
+      if (slug) out.set(pid, slug);
+    }
+    return out;
+  }
+
+  /**
+   * F3-02 — graph view of a family page: the partners (or the single person)
+   * and their relatives, each with a relation label and the slug of their own
+   * page. Non-family viewers see PRIVATE living people as anonymous.
+   */
+  async view(slug: string, viewerId: string, up = 3, down = 2, mode = 'hukum') {
+    const resolved = await this.resolve(slug);
+    if (!resolved) throw new NotFoundException('Keluarga tidak ditemukan');
+    const { unit } = resolved;
+    const union = unit.unionId ? await this.prisma.union.findUnique({ where: { id: unit.unionId }, select: { partnerAId: true, partnerBId: true } }) : null;
+    const members = [union?.partnerAId, union?.partnerBId, unit.singlePersonId].filter((x): x is string => !!x);
+    if (!members.length) throw new NotFoundException('Keluarga ini belum terhubung ke silsilah');
+    const clamp = (n: number) => Math.min(Math.max(n, 0), 10);
+    const ids = [...new Set((await Promise.all(members.map((m) => this.graph.neighborhood(m, clamp(up), clamp(down))))).flat())];
+    const [g, persons, viewer, slugs] = await Promise.all([
+      this.graph.loadGraph(ids),
+      this.prisma.person.findMany({
+        where: { id: { in: ids }, mergedIntoId: null },
+        select: { id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, userId: true, privacy: true },
+      }),
+      this.prisma.person.findUnique({ where: { userId: viewerId }, select: { id: true } }),
+      this.unitSlugsForPersons(ids),
+    ]);
+    const viewerIsFamily = !!viewer && ids.includes(viewer.id);
+    const egoId = persons.find((p) => members.includes(p.id) && p.userId)?.id ?? members[0];
+    const kinds = VIEW_MODES[mode] ?? VIEW_MODES.hukum;
+    return {
+      unit: { slug: unit.slug, name: unit.name, redirectTo: resolved.redirectTo, members },
+      egoId,
+      viewerIsFamily,
+      mode: VIEW_MODES[mode] ? mode : 'hukum',
+      persons: persons.map(({ userId, ...p }) => {
+        const hidden = !viewerIsFamily && p.privacy === 'PRIVATE' && p.vitalStatus !== 'DECEASED' && !members.includes(p.id);
+        return {
+          ...p,
+          ...(hidden ? { displayName: ANONYMOUS, photo: null, private: true } : {}),
+          hasAccount: !!userId,
+          relation: relationOf(g, egoId, p.id, kinds),
+          unitSlug: hidden ? null : (slugs.get(p.id) ?? null),
+        };
+      }),
+      parentages: g.parentages,
+      unions: g.unions,
+    };
   }
 
   /** Units rendered from a tree (their profile mirrors the tree's family profile edits). */

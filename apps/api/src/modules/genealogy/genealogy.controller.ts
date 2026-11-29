@@ -11,6 +11,7 @@ import { ProposalService } from './proposal.service';
 import { RelationService } from './relation.service';
 import { HistoryService } from './history.service';
 import { DisputeService } from './dispute.service';
+import { FamilyUnitService } from './family-unit.service';
 
 class ResolveDisputeDto {
   @IsInt()
@@ -62,6 +63,7 @@ export class GenealogyController {
     private readonly relations: RelationService,
     private readonly history: HistoryService,
     private readonly disputes: DisputeService,
+    private readonly units: FamilyUnitService,
   ) {}
 
   @Get('disputes')
@@ -211,6 +213,21 @@ export class GenealogyController {
   async detect(@CurrentUser('roles') roles?: string[]) {
     requireAdmin(roles);
     return this.merge.detect();
+  }
+
+  @Get('units/:slug/view')
+  @ApiOperation({ summary: 'Graph view of a family page (FamilyUnit): partners, relatives, relation labels, the own page of each person (F3-02)' })
+  @ApiQuery({ name: 'up', required: false, type: Number })
+  @ApiQuery({ name: 'down', required: false, type: Number })
+  @ApiQuery({ name: 'mode', required: false, enum: ['nasab', 'hukum', 'sosial'] })
+  async unitView(
+    @CurrentUser('id') userId: string,
+    @Param('slug') slug: string,
+    @Query('up') up?: string,
+    @Query('down') down?: string,
+    @Query('mode') mode?: string,
+  ) {
+    return this.units.view(slug, userId, up ? Number(up) : 3, down ? Number(down) : 2, mode);
   }
 
   @Get('me/view')

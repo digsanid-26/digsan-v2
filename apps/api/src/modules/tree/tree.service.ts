@@ -24,6 +24,7 @@ import { GamificationService } from '../gamification/gamification.service';
 import { GraphSyncService } from '../genealogy/graph-sync.service';
 import { GenealogyService } from '../genealogy/genealogy.service';
 import { FamilyUnitService } from '../genealogy/family-unit.service';
+import { familyLinks } from '../genealogy/family-unit.util';
 import { decide as decidePermission } from '../genealogy/permissions.util';
 import { filterMembersForViewer, filterProfileForViewer, type NodePrivacy } from './public-privacy.util';
 import {
@@ -1784,6 +1785,13 @@ export class TreeService {
     return { tree, unit: null, redirectTo: null as string | null };
   }
 
+  private async familyLinksFor(treeId: string, currentSlug: string | null, members: Record<string, any>) {
+    const maps = await this.prisma.legacyNodeMap.findMany({ where: { treeId }, select: { nodeKey: true, personId: true } });
+    const nodePersons = new Map(maps.filter((m) => members[m.nodeKey]).map((m) => [m.nodeKey, m.personId]));
+    const hidden = new Set(Object.entries(members).filter(([, m]) => m?.private).map(([id]) => id));
+    return familyLinks(nodePersons, await this.units.unitSlugsForPersons([...nodePersons.values()]), currentSlug, hidden);
+  }
+
   private async treeBySlug(slug: string) {
     return (await this.resolveSlug(slug)).tree;
   }
@@ -1798,6 +1806,9 @@ export class TreeService {
     const hydrated = await this.hydrateLinkedFamilyConfigs(tree.layoutMembers, tree.id, tree.userId);
     const [viewerIsFamily, privacy] = await Promise.all([this.isFamilyViewer(tree, opts.viewerId), this.nodePrivacy(tree.id)]);
     const members = filterMembersForViewer(hydrated, { viewerIsFamily, privacyOf: (id) => privacy.get(id) });
+    // F3-02 — circles that open their own family page (parents, siblings, married
+    // children). Only for logged-in viewers: a share link is valid for one page.
+    const links = opts.viewerId ? await this.familyLinksFor(tree.id, unit?.slug ?? tree.slug, members) : {};
     // F3-01 — the page is a FamilyUnit; its profile wins over the rendering tree's.
     const profile = unit ?? tree;
     return {
@@ -1814,6 +1825,7 @@ export class TreeService {
       headName: profile.headName,
       config: tree.layoutConfig ?? null,
       members,
+      familyLinks: links,
       owner: tree.user,
       updatedAt: tree.updatedAt,
     };

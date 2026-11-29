@@ -163,11 +163,13 @@ export default function FamilyNodeTreeCanvas({ nodes, links, onNodeClick, onBack
           const isSelf = n.kind === 'self';
           const r = isSelf ? NODE_R : NODE_R * 0.8;
           const isHovered = hoveredId === n.id;
+          // F3-02 — a card that opens another family's page.
+          const opens = !isSelf && !!n.slug && !!onNodeClick;
           return (
             <g
               key={n.id}
               transform={`translate(${n.x}, ${n.y})`}
-              style={{ cursor: onNodeClick ? 'pointer' : 'default' }}
+              style={{ cursor: opens ? 'pointer' : 'default' }}
               onClick={() => handleNodeClick(n)}
               onMouseEnter={() => setHoveredId(n.id)}
               onMouseLeave={() => setHoveredId(null)}
@@ -176,9 +178,14 @@ export default function FamilyNodeTreeCanvas({ nodes, links, onNodeClick, onBack
               {isSelf && (
                 <circle r={r + 6} fill="none" stroke="rgba(59,130,246,0.3)" strokeWidth={3} />
               )}
+              {opens && <title>{`Buka halaman ${n.name}`}</title>}
+              {/* Pages that can be opened get a dashed ring */}
+              {opens && (
+                <circle r={r + 5} fill="none" stroke="rgba(52,211,153,0.55)" strokeWidth={1.5} strokeDasharray="4 4" />
+              )}
               {/* Hover ring */}
               {isHovered && !isSelf && (
-                <circle r={r + 4} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={2} />
+                <circle r={r + 4} fill="none" stroke={opens ? 'rgba(52,211,153,0.8)' : 'rgba(255,255,255,0.3)'} strokeWidth={2} />
               )}
               {n.familyImage ? (
                 <>

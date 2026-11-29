@@ -302,6 +302,8 @@ export default function PublicFamilyPage() {
     const ms = members;
     const fnNodes: FamilyNodeItem[] = [];
     const fnLinks: FamilyNodeLink[] = [];
+    // F3-02 — each relative's own family page (only sent to logged-in viewers).
+    const pageOf = (...nodeIds: string[]) => nodeIds.map((id) => data.familyLinks?.[id]).find(Boolean) ?? null;
 
     // Self family node (center)
     const selfMembers: FamilyNodeMember[] = [];
@@ -338,7 +340,7 @@ export default function PublicFamilyPage() {
         id: 'fn-parent',
         name: `Keluarga ${parentName}`,
         familyImage: null,
-        slug: null,
+        slug: pageOf('parent-0', 'parent-1'),
         kind: 'parent',
         fnMembers: parentMembers.length > 0 ? parentMembers : undefined,
         x: 0, y: -280,
@@ -354,7 +356,7 @@ export default function PublicFamilyPage() {
         id: `fn-kakak-${i}`,
         name: `Keluarga ${sibName}`,
         familyImage: k?.photo || null,
-        slug: null,
+        slug: pageOf(`older-${i}`),
         kind: 'sibling',
         fnMembers: k ? [{ name: k.publicName || k.name, photo: k.photo || null, role: 'head' }] : undefined,
         x: -240 * (i + 1), y: 0,
@@ -370,7 +372,7 @@ export default function PublicFamilyPage() {
         id: `fn-adik-${i}`,
         name: `Keluarga ${sibName}`,
         familyImage: a?.photo || null,
-        slug: null,
+        slug: pageOf(`younger-${i}`),
         kind: 'sibling',
         fnMembers: a ? [{ name: a.publicName || a.name, photo: a.photo || null, role: 'head' }] : undefined,
         x: 240 * (i + 1), y: 0,
@@ -382,7 +384,9 @@ export default function PublicFamilyPage() {
     const childNodes: FamilyNodeItem[] = [];
     for (let i = 0; i < cfg.childCount; i++) {
       const c = ms[`child-${i}`];
-      const hasSpouse = c?.spouseId || ms[`child-${i}-spouse`];
+      // A child with a household page of their own (married) gets their own card.
+      const ownPage = pageOf(`child-${i}`);
+      const hasSpouse = c?.spouseId || ms[`child-${i}-spouse`] || ownPage;
       if (hasSpouse) {
         const childName = c?.publicName || c?.name || `Anak ${i + 1}`;
         const childMembers: FamilyNodeMember[] = [];
@@ -394,7 +398,7 @@ export default function PublicFamilyPage() {
           id: `fn-child-${i}`,
           name: `Keluarga ${childName}`,
           familyImage: c?.photo || null,
-          slug: null,
+          slug: ownPage,
           kind: 'child',
           fnMembers: childMembers.length > 0 ? childMembers : undefined,
           x: 0, y: 0,

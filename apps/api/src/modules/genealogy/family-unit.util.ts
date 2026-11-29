@@ -118,3 +118,30 @@ export function fillProfile<T extends Partial<Record<(typeof UNIT_PROFILE_FIELDS
   }
   return out;
 }
+
+/**
+ * F3-02 — which circles of a family page open another family's page: every
+ * drawn person whose own unit is not this page (parents' couple, a sibling's
+ * household, a married child). Anonymous circles never get a link.
+ */
+export function familyLinks(
+  nodePersons: ReadonlyMap<string, string>,
+  unitSlugOf: ReadonlyMap<string, string>,
+  currentSlug: string | null,
+  hiddenNodes: ReadonlySet<string> = new Set(),
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [nodeId, personId] of nodePersons) {
+    const slug = unitSlugOf.get(personId);
+    if (slug && slug !== currentSlug && !hiddenNodes.has(nodeId)) out[nodeId] = slug;
+  }
+  return out;
+}
+
+/** Two units of the same person: an ongoing couple page beats an ended one, then a personal page; newest first. */
+export function preferredUnitSlug(
+  units: { slug: string; kind: 'COUPLE' | 'SINGLE'; ended: boolean; createdAt: Date }[],
+): string | null {
+  const rank = (u: (typeof units)[number]) => (u.kind === 'COUPLE' ? (u.ended ? 1 : 2) : 0);
+  return [...units].sort((a, b) => rank(b) - rank(a) || b.createdAt.getTime() - a.createdAt.getTime())[0]?.slug ?? null;
+}

@@ -31,7 +31,7 @@ async function main() {
     const sync = new GraphSyncService(
       prisma, graph, new ConfigService(), MergeService.standalone(prisma, graph),
       permissions, ProposalService.standalone(prisma, permissions), RelationService.standalone(prisma, permissions),
-      new FamilyUnitService(prisma),
+      new FamilyUnitService(prisma, graph),
     );
     const report = await sync.backfill({ dryRun: !apply });
 

@@ -79,6 +79,31 @@ export interface MergeCandidatePerson {
   drawnBy: string[];
 }
 
+export interface UnitViewPerson {
+  id: string;
+  displayName: string;
+  sex: 'MALE' | 'FEMALE' | 'UNKNOWN';
+  vitalStatus: string;
+  photo: string | null;
+  isPlaceholder: boolean;
+  privacy: PersonPrivacy;
+  private?: boolean;
+  hasAccount: boolean;
+  relation: { code: string; label: string; side?: string } | null;
+  /** Slug of this person's own family page, if any. */
+  unitSlug: string | null;
+}
+
+export interface UnitView {
+  unit: { slug: string; name: string; redirectTo: string | null; members: string[] };
+  egoId: string;
+  viewerIsFamily: boolean;
+  mode: 'nasab' | 'hukum' | 'sosial';
+  persons: UnitViewPerson[];
+  parentages: { parentId: string; childId: string; kind: string; certainty?: string; status?: string; birthOrder?: number | null }[];
+  unions: { aId: string; bId: string | null; status?: string }[];
+}
+
 export interface RecentMerge {
   id: string;
   keep: { id: string; displayName: string };
@@ -382,6 +407,12 @@ export const treeApi = {
       body: JSON.stringify({ approve }),
     }),
 
+  // ─── Genealogy graph: family page view (F3-02) ──────────────
+  getUnitView: (slug: string, opts: { up?: number; down?: number; mode?: 'nasab' | 'hukum' | 'sosial' } = {}) => {
+    const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
+    return authRequest<UnitView>(`/genealogy/units/${encodeURIComponent(slug)}/view${q.size ? `?${q}` : ''}`);
+  },
+
   getRecentMerges: () =>
     authRequest<RecentMerge[]>('/genealogy/merges'),
 
@@ -613,6 +644,8 @@ export interface PublicFamily<C = unknown, M = unknown> {
   slug: string | null;
   /** F3-01 — the requested slug is an alias; the family's page lives at this slug. */
   redirectTo?: string | null;
+  /** F3-02 — layout circle id → slug of that relative's own family page (logged-in viewers only). */
+  familyLinks?: Record<string, string>;
   /** The viewer counts as family of this page (sees contacts and private relatives). */
   viewerIsFamily?: boolean;
   name: string;

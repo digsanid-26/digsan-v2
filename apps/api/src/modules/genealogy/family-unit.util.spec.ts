@@ -1,4 +1,4 @@
-import { fillProfile, planUnit, type UnitInput, type UnitRef } from './family-unit.util';
+import { familyLinks, fillProfile, planUnit, preferredUnitSlug, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -72,5 +72,34 @@ describe('planUnit (F3-01)', () => {
 describe('fillProfile', () => {
   it('only fills empty fields', () => {
     expect(fillProfile({ familyBio: '', coverImage: 'a.jpg' }, { familyBio: 'Bio', coverImage: 'b.jpg' })).toEqual({ familyBio: 'Bio' });
+  });
+});
+
+describe('familyLinks (F3-02)', () => {
+  const nodes = new Map([['self', 'p-adi'], ['parent-0', 'p-ayah'], ['child-0', 'p-citra'], ['older-0', 'p-kakak'], ['spouse-0', 'p-sri']]);
+  const slugs = new Map([['p-adi', 'adi-fam'], ['p-sri', 'adi-fam'], ['p-ayah', 'ayah-fam'], ['p-citra', 'citra-fam']]);
+
+  it('links parents and married children to their own page, not the household itself', () => {
+    expect(familyLinks(nodes, slugs, 'adi-fam')).toEqual({ 'parent-0': 'ayah-fam', 'child-0': 'citra-fam' });
+  });
+
+  it('never links an anonymous (private) circle', () => {
+    expect(familyLinks(nodes, slugs, 'adi-fam', new Set(['child-0']))).toEqual({ 'parent-0': 'ayah-fam' });
+  });
+});
+
+describe('preferredUnitSlug', () => {
+  const d = (s: string) => new Date(s);
+  it('prefers an ongoing couple page, then an ended one, then the personal page', () => {
+    expect(preferredUnitSlug([
+      { slug: 'single', kind: 'SINGLE', ended: false, createdAt: d('2026-01-01') },
+      { slug: 'first-marriage', kind: 'COUPLE', ended: true, createdAt: d('2020-01-01') },
+      { slug: 'second-marriage', kind: 'COUPLE', ended: false, createdAt: d('2024-01-01') },
+    ])).toBe('second-marriage');
+    expect(preferredUnitSlug([
+      { slug: 'single', kind: 'SINGLE', ended: false, createdAt: d('2026-01-01') },
+      { slug: 'divorced', kind: 'COUPLE', ended: true, createdAt: d('2020-01-01') },
+    ])).toBe('divorced');
+    expect(preferredUnitSlug([])).toBeNull();
   });
 });

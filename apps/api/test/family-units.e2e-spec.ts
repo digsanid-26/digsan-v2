@@ -176,4 +176,33 @@ describe('Family units (e2e)', () => {
     // …but never another family's page.
     await http().get(`/api/public/family/${slugs.c}?t=${link.token}`).expect(403);
   });
+
+  it('F3-02 — the married child card on her parents page opens her own page; the couple itself does not link', async () => {
+    const res = await page(`adi-baru-${stamp}`, 'b');
+    expect(res.familyLinks).toEqual({ 'child-0': slugs.c });
+  });
+
+  it('F3-02 — share-link visitors get no links to other pages', async () => {
+    const link = (await http().post('/api/trees/public-link').set(as('a')).send({ slug: `adi-baru-${stamp}` }).expect(201)).body;
+    const res = (await http().get(`/api/public/family/adi-baru-${stamp}?t=${link.token}`).expect(200)).body;
+    expect(res.familyLinks).toEqual({});
+  });
+
+  it('F3-02 — graph view of a family page: relatives with relation labels and their own pages', async () => {
+    const view = (await http().get(`/api/genealogy/units/${slugs.c}/view`).set(as('a')).expect(200)).body;
+    const citra = await personOf('c');
+    const adi = await personOf('a');
+    expect(view.unit.slug).toBe(slugs.c);
+    expect(view.egoId).toBe(citra.id);
+    expect(view.viewerIsFamily).toBe(true);
+    const byId = new Map(view.persons.map((p: any) => [p.id, p]));
+    expect((byId.get(adi.id) as any).relation.code).toBe('PARENT');
+    expect((byId.get(adi.id) as any).unitSlug).toBe(`adi-baru-${stamp}`);
+    expect((byId.get(citra.id) as any).unitSlug).toBe(slugs.c);
+    expect(view.persons.every((p: any) => !('userId' in p))).toBe(true);
+    // An alias resolves to the same view and reports the canonical slug.
+    const viaAlias = (await http().get(`/api/genealogy/units/${slugs.b}/view`).set(as('b')).expect(200)).body;
+    expect(viaAlias.unit.redirectTo).toBe(`adi-baru-${stamp}`);
+    await http().get('/api/genealogy/units/tidak-ada-keluarga-ini/view').set(as('a')).expect(404);
+  });
 });
