@@ -191,7 +191,7 @@ export class FamilyUnitService {
    * and their relatives, each with a relation label and the slug of their own
    * page. Non-family viewers see PRIVATE living people as anonymous.
    */
-  async view(slug: string, viewerId: string, up = 3, down = 2, mode = 'hukum') {
+  async view(slug: string, viewerId: string | null, up = 3, down = 2, mode = 'hukum') {
     const resolved = await this.resolve(slug);
     if (!resolved) throw new NotFoundException('Keluarga tidak ditemukan');
     const { unit } = resolved;
@@ -204,9 +204,12 @@ export class FamilyUnitService {
       this.graph.loadGraph(ids),
       this.prisma.person.findMany({
         where: { id: { in: ids }, mergedIntoId: null },
-        select: { id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, userId: true, privacy: true },
+        select: {
+          id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, userId: true, privacy: true,
+          user: { select: { username: true } },
+        },
       }),
-      this.prisma.person.findUnique({ where: { userId: viewerId }, select: { id: true } }),
+      viewerId ? this.prisma.person.findUnique({ where: { userId: viewerId }, select: { id: true } }) : null,
       this.unitSlugsForPersons(ids),
     ]);
     const viewerIsFamily = !!viewer && ids.includes(viewer.id);
@@ -217,12 +220,13 @@ export class FamilyUnitService {
       egoId,
       viewerIsFamily,
       mode: VIEW_MODES[mode] ? mode : 'hukum',
-      persons: persons.map(({ userId, ...p }) => {
+      persons: persons.map(({ userId, user, ...p }) => {
         const hidden = !viewerIsFamily && p.privacy === 'PRIVATE' && p.vitalStatus !== 'DECEASED' && !members.includes(p.id);
         return {
           ...p,
           ...(hidden ? { displayName: ANONYMOUS, photo: null, private: true } : {}),
           hasAccount: !!userId,
+          username: hidden ? null : (user?.username ?? null),
           relation: relationOf(g, egoId, p.id, kinds),
           unitSlug: hidden ? null : (slugs.get(p.id) ?? null),
         };

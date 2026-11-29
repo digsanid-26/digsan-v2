@@ -1,18 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Users, ArrowRight, Loader2, X, KeyRound, BadgeCheck, LogIn, PanelLeft } from 'lucide-react';
 import { publicTreeApi, treeApi, savePendingClaim } from '@/lib/tree';
-import type { PublicFamily } from '@/lib/tree';
+import type { PublicFamily, UnitView, UnitViewPerson } from '@/lib/tree';
 import { auth, getTokens, getUser, saveTokens, saveUser } from '@/lib/auth';
 import type { TreeConfig, Members, TNode, Poly, Group } from '@/app/components/treeTypes';
 import { DEFAULT_CONFIG } from '@/app/components/treeTypes';
 import { STYLE } from '@/app/components/treeStyle';
 import PublicTreeCanvas from '@/app/components/PublicTreeCanvas';
 import FamilyNodeTreeCanvas, { type FamilyNodeItem, type FamilyNodeLink, type FamilyNodeMember } from '@/app/components/FamilyNodeTreeCanvas';
+import GraphFamilyCanvas from '@/app/components/GraphFamilyCanvas';
 import AppHeader from '@/app/components/AppHeader';
 import { AdSpotBanner } from '@/app/components/AdSpotBanner';
 import { ThemeProvider } from '@/app/components/ThemeProvider';
@@ -62,7 +63,10 @@ export default function PublicFamilyPage() {
   const [claimError, setClaimError] = useState<string | null>(null);
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [viewMode, setViewMode] = useState<'member' | 'familynode'>('member');
+  // F3-03 — the graph view is the default; the legacy layout stays one click away.
+  const [viewMode, setViewMode] = useState<'graph' | 'member' | 'familynode'>('graph');
+  const [graphView, setGraphView] = useState<UnitView | null>(null);
+  const [graphFailed, setGraphFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // Super user early access form
@@ -105,8 +109,28 @@ export default function PublicFamilyPage() {
       })
       .catch((e: Error) => { if (!cancelled) setError(e.message || 'Gagal memuat keluarga'); })
       .finally(() => { if (!cancelled) setLoading(false); });
+    // Pages not (yet) in the graph fall back to the legacy layout.
+    publicTreeApi
+      .getFamilyView(slug, linkToken ?? undefined, tokens?.accessToken)
+      .then((v) => { if (cancelled) return; setGraphView(v.persons.length ? v : null); setGraphFailed(!v.persons.length); })
+      .catch(() => { if (!cancelled) { setGraphView(null); setGraphFailed(true); } });
     return () => { cancelled = true; };
   }, [slug, linkToken, router]);
+
+  // Fall back to the legacy layout while the graph view is unavailable, and come
+  // back once it loads (e.g. the share-link token is read after the first request).
+  const fellBack = useRef(false);
+  useEffect(() => {
+    if (graphFailed && viewMode === 'graph') { fellBack.current = true; setViewMode('member'); }
+    if (graphView && fellBack.current && viewMode === 'member') { fellBack.current = false; setViewMode('graph'); }
+  }, [graphFailed, graphView, viewMode]);
+
+  const onGraphPersonClick = useCallback((p: UnitViewPerson) => {
+    if (!graphView) return;
+    // A relative with their own family page → open it; otherwise their profile.
+    if (p.unitSlug && p.unitSlug !== graphView.unit.slug) router.push(`/family/${encodeURIComponent(p.unitSlug)}`);
+    else if (p.username && isLoggedIn) router.push(`/id/${encodeURIComponent(p.username)}`);
+  }, [graphView, isLoggedIn, router]);
 
   const config: TreeConfig = useMemo(
     () => ({ ...DEFAULT_CONFIG, ...(data?.config ?? {}) }),
@@ -1391,7 +1415,29 @@ export default function PublicFamilyPage() {
 
             {/* Tree */}
             <section className="px-2 sm:px-4 pb-8 flex-1">
-              {viewMode === 'familynode' ? (
+              {graphView && (
+                <div className="flex justify-end gap-1 mb-2" role="tablist" aria-label="Tampilan silsilah">
+                  {([['graph', 'Silsilah'], ['member', 'Tampilan lama']] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="tab"
+                      aria-selected={viewMode === mode || (mode === 'member' && viewMode === 'familynode')}
+                      onClick={() => setViewMode(mode)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${viewMode === mode || (mode === 'member' && viewMode === 'familynode') ? 'bg-white/15 text-white border-white/20' : 'bg-white/[0.03] text-white/55 border-white/10 hover:bg-white/10'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {viewMode === 'graph' && graphView ? (
+                <GraphFamilyCanvas
+                  view={graphView}
+                  onPersonClick={onGraphPersonClick}
+                  className="w-full h-[85vh] min-h-[480px] rounded-2xl border border-white/[0.06] bg-white/[0.01]"
+                />
+              ) : viewMode === 'familynode' ? (
                 <FamilyNodeTreeCanvas
                   nodes={familyNodeTree.nodes}
                   links={familyNodeTree.links}
@@ -1470,7 +1516,11 @@ export default function PublicFamilyPage() {
                   Silsilah belum disiapkan.
                 </div>
               )}
-              {viewMode === 'familynode' ? (
+              {viewMode === 'graph' && graphView ? (
+                <p className="text-center text-white/25 text-xs mt-2">
+                  Geser untuk menjelajah, gulir/pinch untuk memperbesar. Lingkaran bergaris hijau membuka halaman keluarganya.
+                </p>
+              ) : viewMode === 'familynode' ? (
                 <p className="text-center text-white/25 text-xs mt-2">
                   Klik lingkaran untuk membuka halaman keluarga. Klik "Mode Familymember" untuk kembali.
                 </p>

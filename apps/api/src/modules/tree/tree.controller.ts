@@ -7,6 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TreeService } from './tree.service';
+import { FamilyUnitService } from '../genealogy/family-unit.service';
 import { CreateTreeDto } from './dto/create-tree.dto';
 import { UpdateTreeDto } from './dto/update-tree.dto';
 import { CreateMemberDto } from './dto/create-member.dto';
@@ -518,6 +519,7 @@ export class PublicFamilyController {
   constructor(
     private readonly treeService: TreeService,
     private readonly jwtService: JwtService,
+    private readonly units: FamilyUnitService,
   ) {}
 
   /** Extract userId from Bearer token if present and valid. */
@@ -551,6 +553,30 @@ export class PublicFamilyController {
       return this.treeService.getPublicProfileByUsername(username);
     }
     throw new ForbiddenException('Akses memerlukan token link yang valid atau login.');
+  }
+
+  // Declared before ':slug/:username' so "view" is not taken as a slug.
+  @Get('view/:slug')
+  @ApiOperation({ summary: 'Graph view of a family page (F3-03): logged-in members, or a valid link token (never family)' })
+  @ApiQuery({ name: 'up', required: false, type: Number })
+  @ApiQuery({ name: 'down', required: false, type: Number })
+  @ApiQuery({ name: 'mode', required: false, enum: ['nasab', 'hukum', 'sosial'] })
+  async getFamilyView(
+    @Param('slug') slug: string,
+    @Query('t') token: string | undefined,
+    @Query('up') up: string | undefined,
+    @Query('down') down: string | undefined,
+    @Query('mode') mode: string | undefined,
+    @Req() req: any,
+  ) {
+    const userId = this.extractUserId(req);
+    if (!userId) {
+      if (!token) throw new ForbiddenException('Akses memerlukan token link yang valid atau login terlebih dahulu.');
+      await this.treeService.validatePublicLinkToken(token, slug);
+    }
+    const view = await this.units.view(slug, userId, up ? Number(up) : 3, down ? Number(down) : 2, mode);
+    // A share link opens one page: no ways out to other families' pages.
+    return userId ? view : { ...view, persons: view.persons.map((p) => ({ ...p, unitSlug: null })) };
   }
 
   @Get(':slug')

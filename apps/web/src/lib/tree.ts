@@ -89,6 +89,8 @@ export interface UnitViewPerson {
   privacy: PersonPrivacy;
   private?: boolean;
   hasAccount: boolean;
+  /** For the profile page (/id/:username); null when hidden or without account. */
+  username?: string | null;
   relation: { code: string; label: string; side?: string } | null;
   /** Slug of this person's own family page, if any. */
   unitSlug: string | null;
@@ -715,6 +717,14 @@ async function publicRequest<T>(endpoint: string, authToken?: string): Promise<T
 export const publicTreeApi = {
   getFamily: <C = unknown, M = unknown>(slug: string, token?: string, authToken?: string) =>
     publicRequest<PublicFamily<C, M>>(`/public/family/${encodeURIComponent(slug)}${token ? `?t=${token}` : ''}`, authToken),
+
+  /** F3-03 — the family page drawn from the graph (login, or a share-link token). */
+  getFamilyView: (slug: string, token?: string, authToken?: string, mode?: 'nasab' | 'hukum' | 'sosial') => {
+    const q = new URLSearchParams();
+    if (token) q.set('t', token);
+    if (mode) q.set('mode', mode);
+    return publicRequest<UnitView>(`/public/family/view/${encodeURIComponent(slug)}${q.size ? `?${q}` : ''}`, authToken);
+  },
 
   getProfile: (slug: string, username: string, token?: string, authToken?: string) =>
     publicRequest<PublicProfile>(`/public/family/${encodeURIComponent(slug)}/${encodeURIComponent(username)}${token ? `?t=${token}` : ''}`, authToken),

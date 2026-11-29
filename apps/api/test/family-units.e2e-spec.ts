@@ -205,4 +205,21 @@ describe('Family units (e2e)', () => {
     expect(viaAlias.unit.redirectTo).toBe(`adi-baru-${stamp}`);
     await http().get('/api/genealogy/units/tidak-ada-keluarga-ini/view').set(as('a')).expect(404);
   });
+
+  it('F3-03 — the public graph view opens with login or a share link; a share link never leads to other pages', async () => {
+    const page = `adi-baru-${stamp}`;
+    const loggedIn = (await http().get(`/api/public/family/view/${page}`).set(as('c')).expect(200)).body;
+    const citraId = (await personOf('c')).id;
+    const citra = loggedIn.persons.find((p: any) => p.id === citraId);
+    expect(citra.unitSlug).toBe(slugs.c);
+    expect(citra.username === null || typeof citra.username === 'string').toBe(true);
+
+    await http().get(`/api/public/family/view/${page}`).expect(403);
+    const link = (await http().post('/api/trees/public-link').set(as('a')).send({ slug: page }).expect(201)).body;
+    const shared = (await http().get(`/api/public/family/view/${page}?t=${link.token}`).expect(200)).body;
+    expect(shared.viewerIsFamily).toBe(false);
+    expect(shared.persons.length).toBe(loggedIn.persons.length);
+    expect(shared.persons.every((p: any) => p.unitSlug === null)).toBe(true);
+    await http().get(`/api/public/family/view/${slugs.c}?t=${link.token}`).expect(403);
+  });
 });
