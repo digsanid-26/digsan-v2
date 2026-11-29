@@ -93,8 +93,12 @@ function clustersOf(members: string[], unions: LayoutUnion[]): string[][] {
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-/** Place clusters left to right near their desired x without overlaps, then shift to keep the average on target. */
-function packRow(clusters: { ids: string[]; want: number }[]): Map<string, number> {
+/**
+ * Place clusters left to right near their desired x without overlaps, then
+ * shift so the clusters anchored to already-placed relatives stay on target
+ * (unanchored ones must never drag the row away from them).
+ */
+function packRow(clusters: { ids: string[]; want: number; anchored: boolean }[]): Map<string, number> {
   const widthOf = (c: { ids: string[] }) => (c.ids.length - 1) * NODE_GAP_X;
   const sorted = [...clusters].sort((a, b) => a.want - b.want);
   const lefts: number[] = [];
@@ -104,7 +108,9 @@ function packRow(clusters: { ids: string[]; want: number }[]): Map<string, numbe
     lefts.push(left);
     right = left + widthOf(c);
   }
-  const shift = mean(sorted.map((c, i) => c.want - (lefts[i] + widthOf(c) / 2)));
+  const drivers = sorted.map((c, i) => ({ c, i })).filter(({ c }) => c.anchored);
+  const ref = drivers.length ? drivers : sorted.map((c, i) => ({ c, i }));
+  const shift = mean(ref.map(({ c, i }) => c.want - (lefts[i] + widthOf(c) / 2)));
   const out = new Map<string, number>();
   sorted.forEach((c, i) => c.ids.forEach((id, j) => out.set(id, lefts[i] + shift + j * NODE_GAP_X)));
   return out;
@@ -122,9 +128,38 @@ export function layoutGraph(persons: LayoutPerson[], parentages: LayoutParentage
   const order = (id: string) => rels.find((p) => p.childId === id)?.birthOrder ?? 0;
 
   const x = new Map<string, number>();
-  const placeRow = (members: string[], wantOf: (ids: string[], idx: number) => number | null) => {
-    const clusters = clustersOf(members, unions).map((ids, idx) => ({ ids, want: wantOf(ids, idx) ?? 10_000 + idx }));
-    for (const [id, v] of packRow(clusters)) x.set(id, v);
+  const spine = new Set<string>(roots);
+  const shareParent = (a: string, b: string) => a !== b && parentsOf(a).some((p) => parentsOf(b).includes(p));
+  const birth = (id: string) => rels.find((p) => p.childId === id && p.birthOrder !== null && p.birthOrder !== undefined)?.birthOrder ?? null;
+
+  /**
+   * Lay out one generation. `anchorOf` gives a cluster's desired x from relatives
+   * already placed (null = none). Clusters without an anchor sit beside a sibling
+   * that has one (older left, younger right); the rest go to the far right.
+   */
+  const placeRow = (members: string[], anchorOf: (ids: string[]) => number | null, sideOf?: (sibling: string, siblingWant: number) => -1 | 1 | null) => {
+    const cls = clustersOf(members, unions).map((ids) => {
+      const want = anchorOf(ids);
+      return { ids, want: want ?? Number.NaN, anchored: want !== null };
+    });
+    const anchored = cls.filter((c) => c.anchored);
+    for (const c of anchored) for (const id of c.ids) spine.add(id);
+    cls.forEach((c, idx) => {
+      if (c.anchored) return;
+      for (const a of anchored) {
+        for (const id of c.ids) {
+          const sib = a.ids.find((aid) => shareParent(id, aid));
+          if (!sib) continue;
+          const bo = birth(id), bs = birth(sib);
+          const side = sideOf?.(sib, a.want) ?? (bo !== null && bs !== null && bo < bs ? -1 : 1);
+          // Keep birth order within a side: eldest furthest left, youngest furthest right.
+          c.want = a.want + side * (0.5 + 0.001 * (side < 0 ? (bs ?? 0) - (bo ?? 0) : (bo ?? idx)));
+          return;
+        }
+      }
+      c.want = 10_000 + idx;
+    });
+    for (const [id, v] of packRow(cls)) x.set(id, v);
   };
   const anchoredOn = (related: (id: string) => string[]) => (ids: string[]) => {
     const anchors = ids.flatMap(related).filter((r) => x.has(r)).map((r) => x.get(r)!);
@@ -133,26 +168,44 @@ export function layoutGraph(persons: LayoutPerson[], parentages: LayoutParentage
 
   // 1. The page's own people (roots) in the middle.
   const row0 = byGen.get(0) ?? [];
-  const rootIds = row0.filter((id) => roots.includes(id) || clustersOf(row0, unions).some((c) => c.includes(id) && c.some((r) => roots.includes(r))));
-  placeRow(rootIds, () => 0);
-  // 2. Ancestors above their (already placed) children.
-  for (const g of gens.filter((g) => g < 0).reverse()) placeRow(byGen.get(g) ?? [], anchoredOn(childrenOf));
-  // 3. The rest of the roots' generation: a root's siblings beside it (older left,
-  //    younger right of the couple), cousins under their own parents.
-  const others = row0.filter((id) => !rootIds.includes(id));
-  if (others.length) {
-    const fixedRoots = new Map(rootIds.map((id) => [id, x.get(id)!]));
-    const rootCentre = mean([...fixedRoots.values()]);
-    const siblingRoot = (id: string) => rootIds.find((r) => parentsOf(r).some((p) => parentsOf(id).includes(p)));
-    placeRow(row0, (ids) => {
-      if (ids.some((id) => fixedRoots.has(id))) return rootCentre;
-      const sib = ids.map((id) => [id, siblingRoot(id)] as const).find(([, r]) => r);
-      if (sib) return rootCentre + (order(sib[0]) < order(sib[1]!) ? -0.5 : 0.5);
-      return anchoredOn(parentsOf)(ids);
-    });
-    const d = mean(rootIds.map((r) => fixedRoots.get(r)! - x.get(r)!));
+  const rootCluster = clustersOf(row0, unions).filter((c) => c.some((r) => roots.includes(r))).flat();
+  placeRow(rootCluster, () => 0);
+  const fixedRoots = new Map(rootCluster.map((id) => [id, x.get(id)!]));
+  const rootCentre = mean([...fixedRoots.values()]);
+  // A partner's siblings stay on that partner's side of the couple (no crossing lines).
+  const sideOfRoot = (r: string): -1 | 1 | null =>
+    rootCluster.length < 2 ? null : (fixedRoots.get(r)! < rootCentre ? -1 : 1);
+
+  // 2. Ancestors above their (already placed) children. Their siblings go to the
+  //    outer side (husband's family left, wife's right), so both partners'
+  //    parents stay right above the couple however large the families are.
+  const outward = (_sib: string, want: number): -1 | 1 | null => (Math.abs(want - rootCentre) < 1 ? null : want < rootCentre ? -1 : 1);
+  // Ancestors line up over their descendant on the direct line, not over the
+  // average of all their children (a big sibling group would pull them away).
+  const lineageAnchor = (ids: string[]) => {
+    const kids = ids.flatMap(childrenOf).filter((k) => x.has(k));
+    const direct = kids.filter((k) => spine.has(k));
+    const use = direct.length ? direct : kids;
+    return use.length ? mean(use.map((k) => x.get(k)!)) : null;
+  };
+  for (const g of gens.filter((g) => g < 0).reverse()) placeRow(byGen.get(g) ?? [], lineageAnchor, outward);
+
+  // 3. The rest of the roots' generation: the roots' siblings beside them,
+  //    cousins under their own parents.
+  if (row0.length > rootCluster.length) {
+    placeRow(
+      row0,
+      (ids) => {
+        if (ids.some((id) => fixedRoots.has(id))) return rootCentre;
+        if (ids.some((id) => rootCluster.some((r) => shareParent(id, r)))) return null;
+        return anchoredOn(parentsOf)(ids);
+      },
+      (sib) => (fixedRoots.has(sib) ? sideOfRoot(sib) : null),
+    );
+    const d = mean(rootCluster.map((r) => fixedRoots.get(r)! - x.get(r)!));
     for (const id of row0) x.set(id, x.get(id)! + d);
   }
+
   // 4. Descendants under their parents.
   for (const g of gens.filter((g) => g > 0)) placeRow(byGen.get(g) ?? [], anchoredOn(parentsOf));
 

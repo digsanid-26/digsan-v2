@@ -3,6 +3,8 @@
  * Run (in apps/web):
  *   ../api/node_modules/.bin/ts-node --transpile-only -O '{"module":"commonjs","moduleResolution":"node"}' scripts/verify-graph-layout.ts
  */
+import * as fs from 'fs';
+import * as path from 'path';
 import { layoutGraph, NODE_GAP_X, type LayoutParentage, type LayoutUnion } from '../src/lib/graphLayout';
 
 let failures = 0;
@@ -39,8 +41,9 @@ function generic(label: string, ids: string[], parentages: LayoutParentage[], un
     === pos.get('adi')!.x < pos.get('sri')!.x);
   check('core: child hangs from the couple midpoint', l.children.some((c) => c.childId === 'citra' && c.fromX === (pos.get('adi')!.x + pos.get('sri')!.x) / 2));
   check('core: sibling on the same generation', pos.get('kakak')!.gen === pos.get('adi')!.gen);
-  check('core: older sibling left of Adi', pos.get('kakak')!.x < pos.get('adi')!.x);
-  check('core: younger sibling right of the couple', pos.get('adik')!.x > Math.max(pos.get('adi')!.x, pos.get('sri')!.x));
+  // A partner's siblings stay on that partner's side (no lines crossing the couple), eldest outermost.
+  check('core: siblings stay on the side of their own partner', [pos.get('kakak')!.x, pos.get('adik')!.x].every((sx) => (sx < pos.get('sri')!.x) === (pos.get('adi')!.x < pos.get('sri')!.x)));
+  check('core: older sibling further out than the younger', Math.abs(pos.get('kakak')!.x - pos.get('adi')!.x) > Math.abs(pos.get('adik')!.x - pos.get('adi')!.x));
 }
 
 // 2. Remarriage: B – A – C, a child from each union, ended first marriage drawn as ended.
@@ -67,7 +70,27 @@ function generic(label: string, ids: string[], parentages: LayoutParentage[], un
   check('cycle: still placed', l.nodes.length === 2);
 }
 
-// 5. Empty.
+// 5. A real, large family (anonymised production data, 73 people): 16 uncles/aunts,
+//    a mother with a second partner, step-children, in-laws with 6 siblings. The
+//    direct line must stay straight however wide the side branches get.
+{
+  const f = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/large-family.json'), 'utf8'));
+  const parentages: LayoutParentage[] = f.parentages.map((p: { parent: string; child: string; order: number | null }) => ({ parentId: p.parent, childId: p.child, kind: 'BIOLOGICAL', birthOrder: p.order }));
+  const unions: LayoutUnion[] = f.unions.map((u: { a: string; b: string; status?: string }) => ({ aId: u.a, bId: u.b, status: u.status }));
+  const { pos } = generic('large family', f.persons.map((p: { id: string }) => p.id), parentages, unions, f.members);
+  const mid = (a: string, b: string) => (pos.get(a)!.x + pos.get(b)!.x) / 2;
+  const near = (a: number, b: number, slots = 2) => Math.abs(a - b) <= slots * NODE_GAP_X;
+  check('large family: own parents above the couple', near(mid('P5', 'P6'), mid('P1', 'P2')), `${mid('P5', 'P6')} vs ${mid('P1', 'P2')}`);
+  check('large family: in-laws above the couple', near(mid('P55', 'P56'), mid('P1', 'P2')), `${mid('P55', 'P56')}`);
+  check('large family: husband’s parents on his side, wife’s on hers', mid('P5', 'P6') < mid('P55', 'P56'));
+  // Three couples compete for the space above the parents here (both sets of
+  // grandparents and a second recorded father of the mother), so allow a bit more.
+  check('large family: paternal grandparents above the father', near(mid('P10', 'P11'), pos.get('P5')!.x, 2.5), `${mid('P10', 'P11')} vs ${pos.get('P5')!.x}`);
+  check('large family: maternal grandparents above the mother', near(mid('P12', 'P13'), pos.get('P6')!.x, 2.5), `${mid('P12', 'P13')} vs ${pos.get('P6')!.x}`);
+  check('large family: children under the couple', near(mid('P3', 'P4'), mid('P1', 'P2')));
+}
+
+// 6. Empty.
 check('empty: no nodes', layoutGraph([], [], [], []).nodes.length === 0);
 
 console.log(failures ? `\n${failures} FAILED` : '\nAll graph layout checks passed');
