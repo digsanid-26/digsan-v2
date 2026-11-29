@@ -177,15 +177,17 @@ describe('Family units (e2e)', () => {
     await http().get(`/api/public/family/${slugs.c}?t=${link.token}`).expect(403);
   });
 
-  it('F3-02 — the married child card on her parents page opens her own page; the couple itself does not link', async () => {
-    const res = await page(`adi-baru-${stamp}`, 'b');
-    expect(res.familyLinks).toEqual({ 'child-0': slugs.c });
-  });
-
-  it('F3-02 — share-link visitors get no links to other pages', async () => {
-    const link = (await http().post('/api/trees/public-link').set(as('a')).send({ slug: `adi-baru-${stamp}` }).expect(201)).body;
-    const res = (await http().get(`/api/public/family/adi-baru-${stamp}?t=${link.token}`).expect(200)).body;
-    expect(res.familyLinks).toEqual({});
+  it('F3-05 — on the parents page the married child links to her own page and to her circle; the couple does not link', async () => {
+    const view = (await http().get(`/api/public/family/view/adi-baru-${stamp}`).set(as('b')).expect(200)).body;
+    const byId = new Map(view.persons.map((p: any) => [p.id, p]));
+    const citra: any = byId.get((await personOf('c')).id);
+    const sri: any = byId.get((await personOf('b')).id);
+    expect(citra.unitSlug).toBe(slugs.c);
+    expect(citra.nodeId).toBe('child-0');
+    expect(sri.unitSlug).toBe(`adi-baru-${stamp}`);
+    expect(sri.nodeId).toBe('spouse-0');
+    // The legacy layout links are gone from the page payload.
+    expect((await page(`adi-baru-${stamp}`, 'b')).familyLinks).toBeUndefined();
   });
 
   it('F3-02 — graph view of a family page: relatives with relation labels and their own pages', async () => {

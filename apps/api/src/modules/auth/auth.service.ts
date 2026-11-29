@@ -639,8 +639,14 @@ export class AuthService {
       throw new ForbiddenException('Hanya super_user yang dapat login early access');
     }
 
+    // F3-01 — a public slug names a FamilyUnit (or one of its aliases), not necessarily a tree slug.
+    const unitTreeId = slug
+      ? (await this.prisma.familyUnit.findUnique({ where: { slug }, select: { treeId: true } }))?.treeId
+        ?? (await this.prisma.familySlugAlias.findUnique({ where: { slug }, select: { unit: { select: { treeId: true } } } }))?.unit.treeId
+      : null;
     const tree = slug
-      ? await this.prisma.familyTree.findUnique({ where: { slug } })
+      ? (unitTreeId ? await this.prisma.familyTree.findUnique({ where: { id: unitTreeId } }) : null)
+        ?? await this.prisma.familyTree.findUnique({ where: { slug } })
       : await this.prisma.familyTree.findFirst({ where: { userId: superUserId }, orderBy: { createdAt: 'asc' } });
     if (!tree) throw new NotFoundException('Keluarga tidak ditemukan');
     if (tree.userId !== superUserId) {

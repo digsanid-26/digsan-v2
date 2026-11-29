@@ -1,7 +1,6 @@
 import {
   Injectable,
   NotFoundException,
-  ForbiddenException,
   BadRequestException,
   Logger,
 } from '@nestjs/common';
@@ -400,65 +399,6 @@ export class InvitationService {
     });
   }
 
-  // ─── HUB CONNECTIONS ────────────────────────────────────────
-
-  async requestHubConnection(
-    sourceTreeId: string,
-    targetTreeId: string,
-    userId: string,
-    type: 'MARRIAGE' | 'SIBLING' | 'PARENT_CHILD' | 'EXTENDED',
-    roles?: string[],
-  ) {
-    await this.access.ensureTreeOwner(sourceTreeId, userId, roles);
-
-    if (sourceTreeId === targetTreeId) {
-      throw new BadRequestException('Tidak bisa menghubungkan pohon ke dirinya sendiri');
-    }
-
-    const targetTree = await this.prisma.familyTree.findUnique({ where: { id: targetTreeId } });
-    if (!targetTree) throw new NotFoundException('Pohon target tidak ditemukan');
-
-    const existing = await this.prisma.familyHubConnection.findFirst({
-      where: {
-        OR: [
-          { sourceTreeId, targetTreeId },
-          { sourceTreeId: targetTreeId, targetTreeId: sourceTreeId },
-        ],
-      },
-    });
-    if (existing) throw new BadRequestException('Koneksi sudah ada');
-
-    return this.prisma.familyHubConnection.create({
-      data: { sourceTreeId, targetTreeId, type },
-    });
-  }
-
-  async getHubConnections(treeId: string) {
-    return this.prisma.familyHubConnection.findMany({
-      where: {
-        OR: [{ sourceTreeId: treeId }, { targetTreeId: treeId }],
-      },
-      include: {
-        sourceTree: { select: { id: true, name: true, userId: true } },
-        targetTree: { select: { id: true, name: true, userId: true } },
-      },
-    });
-  }
-
-  async respondHubConnection(connectionId: string, userId: string, accept: boolean) {
-    const connection = await this.prisma.familyHubConnection.findUnique({
-      where: { id: connectionId },
-      include: { targetTree: true },
-    });
-    if (!connection) throw new NotFoundException('Koneksi tidak ditemukan');
-    if (connection.targetTree.userId !== userId) throw new ForbiddenException('Hanya pemilik pohon target yang bisa merespons');
-    if (connection.status !== 'PENDING') throw new BadRequestException('Koneksi sudah direspons');
-
-    return this.prisma.familyHubConnection.update({
-      where: { id: connectionId },
-      data: { status: accept ? 'ACCEPTED' : 'REJECTED' },
-    });
-  }
 
   // ─── ONBOARDING SEARCH & PENDING INVITATIONS ──────────────────
 

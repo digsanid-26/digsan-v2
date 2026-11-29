@@ -200,7 +200,7 @@ export class FamilyUnitService {
     if (!members.length) throw new NotFoundException('Keluarga ini belum terhubung ke silsilah');
     const clamp = (n: number) => Math.min(Math.max(n, 0), 10);
     const ids = [...new Set((await Promise.all(members.map((m) => this.graph.neighborhood(m, clamp(up), clamp(down))))).flat())];
-    const [g, persons, viewer, slugs] = await Promise.all([
+    const [g, persons, viewer, slugs, maps] = await Promise.all([
       this.graph.loadGraph(ids),
       this.prisma.person.findMany({
         where: { id: { in: ids }, mergedIntoId: null },
@@ -211,7 +211,9 @@ export class FamilyUnitService {
       }),
       viewerId ? this.prisma.person.findUnique({ where: { userId: viewerId }, select: { id: true } }) : null,
       this.unitSlugsForPersons(ids),
+      unit.treeId ? this.prisma.legacyNodeMap.findMany({ where: { treeId: unit.treeId, personId: { in: ids } }, select: { personId: true, nodeKey: true } }) : [],
     ]);
+    const nodeOf = new Map(maps.map((m) => [m.personId, m.nodeKey]));
     const viewerIsFamily = !!viewer && ids.includes(viewer.id);
     const egoId = persons.find((p) => members.includes(p.id) && p.userId)?.id ?? members[0];
     const kinds = VIEW_MODES[mode] ?? VIEW_MODES.hukum;
@@ -229,6 +231,8 @@ export class FamilyUnitService {
           username: hidden ? null : (user?.username ?? null),
           relation: relationOf(g, egoId, p.id, kinds),
           unitSlug: hidden ? null : (slugs.get(p.id) ?? null),
+          /** Circle of this person in the page's tree (member card, "Apakah ini Anda?"). */
+          nodeId: nodeOf.get(p.id) ?? null,
         };
       }),
       parentages: g.parentages,

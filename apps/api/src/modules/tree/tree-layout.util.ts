@@ -48,55 +48,6 @@ export function isHouseholdNode(nodeId: string, layout: LayoutMembers): boolean 
   return m.group === 'spouse' && m.spouseId === 'self';
 }
 
-/** A person who married into the tree — the only kind whose own ancestry is new information. */
-export function isMarriedInNode(nodeId: string, m: LayoutMember | undefined): boolean {
-  return /^spouse-\d+$/.test(nodeId) || /-spouse(-\d+)?$/.test(nodeId) || m?.group === 'spouse';
-}
-
-/** Direct ancestors of the owner: their children/siblings are already drawn in this tree. */
-export function isDirectAncestorNode(nodeId: string, m: LayoutMember | undefined): boolean {
-  return (
-    /^(parent|gpP|gpM|ancP|ancM)-\d+$/.test(nodeId) ||
-    m?.group === 'parent' ||
-    m?.group === 'grandparent' ||
-    m?.group === 'ancestor'
-  );
-}
-
-export type ProjectionScope = 'full' | 'descendants' | 'none';
-
-/**
- * How much of a linked person's own tree may be projected onto the shared page.
- *
- * - married-in (spouse): their parents/siblings are a new bloodline → full.
- * - direct ancestors: their children are the owner & siblings → nothing
- *   (projecting would duplicate the owner's own family).
- * - other blood relatives (siblings, children, uncles): only their own
- *   household counts (spouse/children); their parents are already drawn.
- */
-export function projectionScope(nodeId: string, m: LayoutMember | undefined): ProjectionScope {
-  if (isMarriedInNode(nodeId, m)) return 'full';
-  if (isDirectAncestorNode(nodeId, m)) return 'none';
-  return 'descendants';
-}
-
-export const ANCESTRY_KEY_RE = /^(parent|older|younger|gpP|gpM|unclePo|unclePy|uncleMo|uncleMy|ancP|ancM)-\d+$/;
-
-const FULL_CONFIG_KEYS = ['olderCount', 'youngerCount', 'parentCount', 'spouseCount', 'childCount'];
-const DESCENDANT_CONFIG_KEYS = ['spouseCount', 'childCount'];
-
-/** Project a person's own TreeConfig counts, limited by scope. Only positive counts are kept. */
-export function projectFamilyConfig(cfg: Record<string, any>, scope: ProjectionScope): Record<string, number> | null {
-  if (scope === 'none') return null;
-  const keys = scope === 'full' ? FULL_CONFIG_KEYS : DESCENDANT_CONFIG_KEYS;
-  const out: Record<string, number> = {};
-  for (const k of keys) {
-    const v = cfg?.[k];
-    if (typeof v === 'number' && v > 0) out[k] = v;
-  }
-  return Object.keys(out).length ? out : null;
-}
-
 // ─── Client write sanitising ──────────────────────────────────
 
 export interface NodeUserRef { nodeId: string; userId: string }

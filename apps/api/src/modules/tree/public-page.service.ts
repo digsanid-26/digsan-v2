@@ -2,28 +2,17 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
-  Logger,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../common/database/prisma.service';
 import { GenealogyService } from '../genealogy/genealogy.service';
 import { FamilyUnitService } from '../genealogy/family-unit.service';
-import { familyLinks } from '../genealogy/family-unit.util';
 import { filterMembersForViewer, filterProfileForViewer, type NodePrivacy } from './public-privacy.util';
-import {
-  ANCESTRY_KEY_RE,
-  projectFamilyConfig,
-  projectionScope,
-  type LayoutMembers,
-} from './tree-layout.util';
-
-@Injectable()
+import { type LayoutMembers } from './tree-layout.util';
 
 /** Public family & profile pages (slug resolution via FamilyUnit, privacy filtering) and share-link tokens. */
 @Injectable()
 export class PublicPageService {
-  private readonly logger = new Logger(PublicPageService.name);
-
   constructor(
     private prisma: PrismaService,
     private genealogy: GenealogyService,
@@ -31,151 +20,6 @@ export class PublicPageService {
   ) {}
 
   // ─── PUBLIC FAMILY / PROFILE PAGES ──────────────────────────
-
-  /** Fields worth carrying across trees for display on the public page. */
-  private static readonly PROJECTED_MEMBER_FIELDS = [
-    'name',
-    'publicName',
-    'statusLabel',
-    'gender',
-    'alive',
-    'photo',
-    'verified',
-    'username',
-    'linkedUserId',
-    'familyConfig',
-  ] as const;
-
-  /**
-   * Copy a linked person's own ancestry records onto the shared layout using
-   * namespaced ids (`older-0` in the wife's tree becomes `spouse-0-older-0` on
-   * the husband's public page), which is what the public renderer looks up.
-   *
-   * Records already present on the shared layout win field-by-field, so a name
-   * typed directly on the family page is never clobbered by hydration.
-   *
-   * Only `self`, `spouse-*` and `child-*` keys are skipped by ANCESTRY_KEY_RE
-   * (they describe the shared household itself). Records linked to accounts
-   * already drawn on the anchor (`excludeUserIds`) are skipped too, so nobody
-   * appears twice — e.g. a husband listed in his wife's tree.
-   */
-  private projectAncestryRecords(
-    out: Record<string, any>,
-    nodeId: string,
-    ownLayout: Record<string, any>,
-    excludeUserIds: Set<string>,
-  ): number {
-    let projected = 0;
-
-    for (const [ownKey, ownMember] of Object.entries(ownLayout)) {
-      if (!ANCESTRY_KEY_RE.test(ownKey)) continue;
-      if (!ownMember || typeof ownMember !== 'object') continue;
-      const ownUid = (ownMember as any).linkedUserId || (ownMember as any).claimedByUserId;
-      if (ownUid && excludeUserIds.has(ownUid)) continue;
-
-      const targetKey = `${nodeId}-${ownKey}`;
-      const incoming: Record<string, any> = {};
-      for (const field of PublicPageService.PROJECTED_MEMBER_FIELDS) {
-        const v = (ownMember as Record<string, any>)[field];
-        if (v !== undefined && v !== null && v !== '') incoming[field] = v;
-      }
-      if (Object.keys(incoming).length === 0) continue;
-
-      // Existing values on the shared page take precedence.
-      const existing = (out[targetKey] as Record<string, any>) ?? {};
-      const merged: Record<string, any> = { ...incoming };
-      for (const [k, v] of Object.entries(existing)) {
-        if (v !== undefined && v !== null && v !== '') merged[k] = v;
-      }
-
-      out[targetKey] = merged;
-      projected += 1;
-    }
-
-    return projected;
-  }
-
-
-  /**
-   * Cross-tree hydration.
-   *
-   * A person's ancestry (parents, siblings, grandparents) is the source of
-   * truth in THEIR OWN tree — not in the tree that happens to own the public
-   * slug. Without this step the renderer falls back to the slug owner's counts,
-   * so a wife with 6 siblings would make her husband appear to have 6 too.
-   *
-   * For every layout node linked to a real account we read that account's own
-   * tree config and project it onto the node as `familyConfig`, limited by
-   * `projectionScope`: only people who married in bring their own ancestry;
-   * blood relatives (siblings, children, parents) share the anchor's ancestry,
-   * so projecting theirs would draw the same parents twice.
-   */
-  private async hydrateLinkedFamilyConfigs(
-    layoutMembers: unknown,
-    anchorTreeId: string,
-    anchorOwnerId: string,
-  ): Promise<Record<string, any>> {
-    const layout = (layoutMembers as Record<string, any>) ?? {};
-
-    const excludeUserIds = new Set<string>([anchorOwnerId]);
-    const nodesByUser = new Map<string, string[]>();
-    for (const [nodeId, m] of Object.entries(layout)) {
-      const uid = m?.linkedUserId || m?.claimedByUserId;
-      if (uid) excludeUserIds.add(uid);
-      if (nodeId === 'self') continue; // the anchor owner already drives the root config
-      if (!uid || uid === anchorOwnerId) continue;
-      const list = nodesByUser.get(uid) ?? [];
-      list.push(nodeId);
-      nodesByUser.set(uid, list);
-    }
-    if (nodesByUser.size === 0) return layout;
-
-    const trees = await this.prisma.familyTree
-      .findMany({
-        where: { userId: { in: [...nodesByUser.keys()] }, id: { not: anchorTreeId } },
-        select: { userId: true, layoutConfig: true, layoutMembers: true },
-        orderBy: { createdAt: 'asc' },
-      })
-      .catch((err) => {
-        this.logger.error(`Cross-tree hydration failed: ${err}`);
-        return [] as { userId: string; layoutConfig: any; layoutMembers: any }[];
-      });
-
-    // First tree per user wins (their oldest / primary tree).
-    const configByUser = new Map<string, any>();
-    const membersByUser = new Map<string, any>();
-    for (const t of trees) {
-      if (!configByUser.has(t.userId)) configByUser.set(t.userId, t.layoutConfig ?? {});
-      if (!membersByUser.has(t.userId)) membersByUser.set(t.userId, t.layoutMembers ?? {});
-    }
-
-    const out: Record<string, any> = { ...layout };
-    for (const [uid, nodeIds] of nodesByUser) {
-      const ownLayout = (membersByUser.get(uid) as Record<string, any>) ?? {};
-
-      for (const nodeId of nodeIds) {
-        const scope = projectionScope(nodeId, layout[nodeId]);
-        if (scope === 'none') continue;
-        const derived = projectFamilyConfig(configByUser.get(uid) ?? {}, scope);
-        if (derived) {
-          out[nodeId] = {
-            ...out[nodeId],
-            familyConfig: { ...(out[nodeId]?.familyConfig ?? {}), ...derived },
-          };
-        }
-
-        // Counts alone only draw empty bubbles with generic labels ("Kakak 1").
-        // Project the person's real ancestry records so their parents, siblings
-        // and grandparents show their actual names on the shared public page.
-        if (scope !== 'full') continue;
-        const count = this.projectAncestryRecords(out, nodeId, ownLayout, excludeUserIds);
-        if (count > 0) {
-          this.logger.debug(`Hydrated ${count} ancestry records for node "${nodeId}" from user ${uid}`);
-        }
-      }
-    }
-    return out;
-  }
 
   /** Public family page data resolved by tree slug. */
   /**
@@ -216,13 +60,6 @@ export class PublicPageService {
     return { tree, unit: null, redirectTo: null as string | null };
   }
 
-  private async familyLinksFor(treeId: string, currentSlug: string | null, members: Record<string, any>) {
-    const maps = await this.prisma.legacyNodeMap.findMany({ where: { treeId }, select: { nodeKey: true, personId: true } });
-    const nodePersons = new Map(maps.filter((m) => members[m.nodeKey]).map((m) => [m.nodeKey, m.personId]));
-    const hidden = new Set(Object.entries(members).filter(([, m]) => m?.private).map(([id]) => id));
-    return familyLinks(nodePersons, await this.units.unitSlugsForPersons([...nodePersons.values()]), currentSlug, hidden);
-  }
-
   async treeBySlug(slug: string) {
     return (await this.resolveSlug(slug)).tree;
   }
@@ -230,16 +67,13 @@ export class PublicPageService {
   async getPublicFamily(slug: string, opts: { viewerId?: string | null } = {}) {
     const { tree, unit, redirectTo } = await this.resolveSlug(slug);
 
-    // Public reads never mutate data. Slugs wiped by old bugs are restored by
-    // the admin endpoint POST /trees/recover-slugs, not on page view.
+    // Public reads never mutate data.
     if (!tree) throw new NotFoundException('Keluarga tidak ditemukan');
     const mainFamilyName = (tree.layoutConfig as any)?.mainFamilyName as string | undefined;
-    const hydrated = await this.hydrateLinkedFamilyConfigs(tree.layoutMembers, tree.id, tree.userId);
+    // F3-05 — the page is drawn from the graph (GET /public/family/view/:slug);
+    // members only carry this tree's own circles (member card, claims).
     const [viewerIsFamily, privacy] = await Promise.all([this.isFamilyViewer(tree, opts.viewerId), this.nodePrivacy(tree.id)]);
-    const members = filterMembersForViewer(hydrated, { viewerIsFamily, privacyOf: (id) => privacy.get(id) });
-    // F3-02 — circles that open their own family page (parents, siblings, married
-    // children). Only for logged-in viewers: a share link is valid for one page.
-    const links = opts.viewerId ? await this.familyLinksFor(tree.id, unit?.slug ?? tree.slug, members) : {};
+    const members = filterMembersForViewer((tree.layoutMembers as LayoutMembers) ?? {}, { viewerIsFamily, privacyOf: (id) => privacy.get(id) });
     // F3-01 — the page is a FamilyUnit; its profile wins over the rendering tree's.
     const profile = unit ?? tree;
     return {
@@ -256,7 +90,6 @@ export class PublicPageService {
       headName: profile.headName,
       config: tree.layoutConfig ?? null,
       members,
-      familyLinks: links,
       owner: tree.user,
       updatedAt: tree.updatedAt,
     };

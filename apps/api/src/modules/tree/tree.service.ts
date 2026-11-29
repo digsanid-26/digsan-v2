@@ -293,8 +293,6 @@ export class TreeService {
     if (unit) await this.units.renameSlug(unit.id, slug);
     this.logger.log(`Slug manually set to "${slug}" for tree ${tree.id}`);
 
-    await this.familyNodes.propagateSlugToHousehold(tree.id, tree.userId, slug);
-
     const owner = await this.prisma.user.findUnique({
       where: { id: tree.userId },
       select: { id: true, name: true, username: true, avatar: true },
@@ -325,8 +323,6 @@ export class TreeService {
     const slug = await this.access.uniqueTreeSlug(base, tree.id);
     await this.prisma.familyTree.update({ where: { id: tree.id }, data: { slug } });
     this.logger.log(`Slug set to "${slug}" for tree ${tree.id} (via Family Node page)`);
-
-    await this.familyNodes.propagateSlugToHousehold(tree.id, tree.userId, slug);
 
     const owner = await this.prisma.user.findUnique({
       where: { id: tree.userId },

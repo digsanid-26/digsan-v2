@@ -6,7 +6,7 @@
 
 ## Verification
 - API typecheck: `npx tsc --noEmit -p tsconfig.json` (in `apps/api`). To include e2e specs, extend tsconfig with `"include": ["src/**/*", "test/**/*"]`.
-- Web typecheck: `npx tsc --noEmit -p tsconfig.json` (in `apps/web`); lint: `npx eslint <files>`.
+- Web typecheck: `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` (in `apps/web`). WARNING: `npx tsc` in apps/web silently runs nothing (exit 0 even with type errors) — never rely on it; if in doubt, plant a deliberate error to verify the checker. Lint: `npx eslint <files>`.
 - Web tree layout regression (no `tsx` installed; use the API's ts-node, in `apps/web`):
   `../api/node_modules/.bin/ts-node --transpile-only -O '{"module":"commonjs","moduleResolution":"node","jsx":"react-jsx"}' scripts/verify-layout.ts`
 - Public family page graph layout (F3-03, pure, in `apps/web`):
@@ -22,7 +22,7 @@
 - Pure authority helpers: `apps/api/src/modules/tree/tree-layout.util.ts` (unit-tested). Clients can never set `linkedUserId`/`verified`/`claimedByUserId`/`earlyAccess`/`username` directly; new links become `NodeLinkRequest`s approved by the target.
 - Tree module services are layered (F3-06), each may only inject the ones before it: `TreeAccessService` → `PublicPageService` → `FamilyNodeService` → `LinkService` → `ConsentService`/`ClaimService` → `InvitationService`; `TreeService` (CRUD, layout, members, traversal, early access) on top. Shared helpers (ownership checks, `updateLayoutAtomically`, default trees, unique slugs) live in `TreeAccessService`.
 - Only household circles (spouse/children) join the owner's Family Node; parents/siblings never do.
-- Public family pages are `FamilyUnit`s (F3-01): one per Union or per person without a partner, derived by `FamilyUnitService.syncForTree` after each graph sync. Never set a tree's `slug` to null to "retire" it — extra slugs become `FamilySlugAlias`es. Resolve public slugs only through `PublicPageService.resolveSlug` / `treeBySlug`. E2e `afterAll` must delete orphan units (`treeId/unionId/singlePersonId` all null).
+- Public family pages are `FamilyUnit`s (F3-01): one per Union or per person without a partner, derived by `FamilyUnitService.syncForTree` after each graph sync. Never set a tree's `slug` to null to "retire" it — extra slugs become `FamilySlugAlias`es. Resolve public slugs only through `PublicPageService.resolveSlug` / `treeBySlug` (auth's early-access login mirrors it). The public page is graph-only (F3-05): never reintroduce layout-key parsing there; `sharedFamilySlug` is no longer written. E2e `afterAll` must delete orphan units (`treeId/unionId/singlePersonId` all null).
 - GET endpoints must not write. `super_user` is never a cross-tree bypass — use tree ownership or `admin`/`super_admin`.
 - Layout writes use compare-and-swap on `updatedAt` (`updateLayoutAtomically`); `PUT /trees/layout` accepts `baseUpdatedAt` and returns 409 on stale writes.
 

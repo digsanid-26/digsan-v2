@@ -238,20 +238,8 @@ export class LinkService {
           nodeId.startsWith('spouse') ? 'spouse' : nodeId.startsWith('child') ? 'child' : 'member',
         );
 
-        // Keep the legacy marker in sync for code paths not yet migrated —
-        // but never on the anchor itself and never pointing a tree at itself.
-        const linkedTree = await this.prisma.familyTree.findFirst({
-          where: { userId: linkedUser.id },
-          orderBy: { createdAt: 'asc' },
-        });
-        if (joinedFamilyNode && identity.slug && linkedTree && linkedTree.id !== tree.id && linkedTree.slug !== identity.slug) {
-          const linkedConfig = (linkedTree.layoutConfig as any) ?? {};
-          await this.prisma.familyTree.update({
-            where: { id: linkedTree.id },
-            data: { layoutConfig: { ...linkedConfig, sharedFamilySlug: identity.slug } as any },
-          });
-          linkedTreeSlug = identity.slug;
-        }
+        // F3-05 — no more sharedFamilySlug marker: the household page comes from FamilyUnit.
+        if (joinedFamilyNode && identity.slug) linkedTreeSlug = identity.slug;
       } catch (err) {
         this.logger.error(`Failed to attach linked user ${linkedUser.id} to family node ${tree.id}: ${err}`);
       }

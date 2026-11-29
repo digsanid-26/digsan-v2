@@ -94,6 +94,8 @@ export interface UnitViewPerson {
   relation: { code: string; label: string; side?: string } | null;
   /** Slug of this person's own family page, if any. */
   unitSlug: string | null;
+  /** Circle of this person in the page's tree (member card, claims), if drawn there. */
+  nodeId?: string | null;
 }
 
 export interface UnitView {
@@ -488,11 +490,6 @@ export const treeApi = {
     }),
 
   /** Admin: re-mint slugs for trees whose slug was wiped. */
-  recoverSlugs: () =>
-    authRequest<{ recovered: number; details: { treeId: string; slug: string }[] }>('/trees/recover-slugs', {
-      method: 'POST',
-    }),
-
   /** Write back only the caller's own slice of the shared Family Node layout. */
   saveFamilyNodeSlice: <M = unknown>(members: Record<string, unknown>) =>
     authRequest<{ treeId: string; slug: string | null; nodeId: string; isHead: boolean; members: M }>('/trees/family-node/slice', {
@@ -503,11 +500,6 @@ export const treeApi = {
   leaveFamilyNode: () =>
     authRequest<{ message: string }>('/trees/family-node/membership', {
       method: 'DELETE',
-    }),
-
-  backfillFamilyNodes: () =>
-    authRequest<{ linked: number; heads: number; slugsRetired: number }>('/trees/backfill-family-nodes', {
-      method: 'POST',
     }),
 
   setSlug: (slug?: string) =>
@@ -646,8 +638,6 @@ export interface PublicFamily<C = unknown, M = unknown> {
   slug: string | null;
   /** F3-01 — the requested slug is an alias; the family's page lives at this slug. */
   redirectTo?: string | null;
-  /** F3-02 — layout circle id → slug of that relative's own family page (logged-in viewers only). */
-  familyLinks?: Record<string, string>;
   /** The viewer counts as family of this page (sees contacts and private relatives). */
   viewerIsFamily?: boolean;
   name: string;

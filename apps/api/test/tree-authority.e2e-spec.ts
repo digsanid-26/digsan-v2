@@ -246,9 +246,9 @@ describe('Family tree authority (e2e)', () => {
 
   // ─── F0-14: admin endpoints ─────────────────────────────────
 
-  it('repair/recover/backfill endpoints are admin-only', async () => {
-    await http().post('/api/trees/recover-slugs').set(as('a')).expect(403);
-    await http().post('/api/trees/backfill-family-nodes').set(as('a')).expect(403);
+  it('repair endpoint is admin-only; obsolete slug recovery endpoints are gone (F3-05)', async () => {
     await http().post('/api/trees/repair-family-links').set(as('a')).expect(403);
+    await http().post('/api/trees/recover-slugs').set(as('a')).expect(404);
+    await http().post('/api/trees/backfill-family-nodes').set(as('a')).expect(404);
   });
 });

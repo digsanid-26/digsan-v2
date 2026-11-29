@@ -433,88 +433,6 @@ export class FamilyNodeService {
   }
 
   /**
-   * One-off backfill: derive FamilyNodeMember rows from the pre-existing
-   * `linkedUserId` links and legacy `sharedFamilySlug` markers, so households
-   * that were already connected collapse onto a single public page.
-   *
-   * Precedence — a user linked into someone else's tree belongs THERE; only
-   * users who are nobody's linked member become head of their own node.
-   */
-  async backfillFamilyNodeMembers(): Promise<{ linked: number; heads: number; slugsRetired: number }> {
-    const trees = await this.prisma.familyTree.findMany({
-      select: { id: true, slug: true, userId: true, layoutConfig: true, layoutMembers: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    const bySlug = new Map<string, { id: string; userId: string }>();
-    for (const t of trees) if (t.slug) bySlug.set(t.slug, { id: t.id, userId: t.userId });
-
-    const claimed = new Set<string>();
-    let linked = 0;
-    let heads = 0;
-    let slugsRetired = 0;
-
-    // Pass 1 — people linked into another person's HOUSEHOLD (spouse/children).
-    // Parents, siblings etc. linked elsewhere keep their own household page.
-    const householdNodeOf = (layout: LayoutMembers, uid: string) =>
-      Object.entries(layout).find(([id, m]) => (m?.linkedUserId === uid || m?.claimedByUserId === uid) && isHouseholdNode(id, layout))?.[0];
-    for (const t of trees) {
-      const layout = (t.layoutMembers as LayoutMembers) ?? {};
-      for (const [nodeId, m] of Object.entries(layout)) {
-        const uid = m?.linkedUserId || m?.claimedByUserId;
-        if (!uid || uid === t.userId || claimed.has(uid) || !isHouseholdNode(nodeId, layout)) continue;
-        try {
-          if (await this.joinFamilyNode(t.id, uid, nodeId, nodeId.startsWith('spouse') ? 'spouse' : 'member')) {
-            claimed.add(uid);
-            linked += 1;
-          }
-        } catch (err) {
-          this.logger.error(`Backfill: failed to link ${uid} → tree ${t.id}: ${err}`);
-        }
-      }
-    }
-
-    // Pass 2 — legacy sharedFamilySlug markers, honoured only when the anchor
-    // really has this user in its household (old code also set them for siblings).
-    const byId = new Map(trees.map((t) => [t.id, t]));
-    for (const t of trees) {
-      if (claimed.has(t.userId)) continue;
-      const shared = (t.layoutConfig as any)?.sharedFamilySlug as string | undefined;
-      const anchor = shared ? bySlug.get(shared) : undefined;
-      if (!anchor || anchor.id === t.id) continue;
-      const nodeId = householdNodeOf((byId.get(anchor.id)?.layoutMembers as LayoutMembers) ?? {}, t.userId);
-      if (!nodeId) continue;
-      try {
-        if (await this.joinFamilyNode(anchor.id, t.userId, nodeId, 'member')) {
-          claimed.add(t.userId);
-          if (t.slug) slugsRetired += 1;
-          linked += 1;
-        }
-      } catch (err) {
-        this.logger.error(`Backfill: failed legacy link ${t.userId} → tree ${anchor.id}: ${err}`);
-      }
-    }
-
-    // Pass 3 — remaining tree owners become head of their own node.
-    for (const t of trees) {
-      if (claimed.has(t.userId)) continue;
-      try {
-        await this.prisma.familyNodeMember.upsert({
-          where: { userId: t.userId },
-          update: { treeId: t.id, nodeId: 'self', role: 'head', isHead: true },
-          create: { treeId: t.id, userId: t.userId, nodeId: 'self', role: 'head', isHead: true },
-        });
-        claimed.add(t.userId);
-        heads += 1;
-      } catch (err) {
-        this.logger.error(`Backfill: failed head membership for ${t.userId}: ${err}`);
-      }
-    }
-
-    this.logger.log(`Backfill complete: ${linked} linked, ${heads} heads, ${slugsRetired} slugs retired`);
-    return { linked, heads, slugsRetired };
-  }
-
-  /**
    * Ensure the tree has a slug (derived from the main family name) and the
    * owner has a username. Runs on write paths (layout save, sync, invitation).
    * With `write: false` it only resolves the identity — GET endpoints must
@@ -620,70 +538,6 @@ export class FamilyNodeService {
     return { slug, owner };
   }
 
-  /** Recover slugs for trees that had them wiped by the syncLinkedUser bug.
-   *  Recreate slugs for trees with null slug. For trees with sharedFamilySlug,
-   *  check if the shared slug still exists — if not, the sharedFamilySlug is
-   *  stale (from the old syncLinkedUser bug) and is cleared before recovering.
-   *  Returns count of recovered slugs. */
-  async recoverSlugs(): Promise<{ recovered: number; details: { treeId: string; slug: string }[] }> {
-    const trees = await this.prisma.familyTree.findMany({
-      where: { slug: null },
-    });
-    const details: { treeId: string; slug: string }[] = [];
-    for (const tree of trees) {
-      // Never re-mint a slug for someone who belongs to another Family Node —
-      // that is exactly how duplicate family pages were created.
-      const anchor = await this.getAnchorFor(tree.userId);
-      if (anchor && anchor.treeId !== tree.id) {
-        // Unless they actually head their own node: an earlier bug could
-        // demote a head into somebody else's node and wipe the slug their
-        // household publishes on. Drop the bad anchor and recover.
-        if (await this.isFamilyNodeHead(tree.userId)) {
-          this.logger.log(
-            `Dropping bad anchor ${anchor.treeId} for head ${tree.userId} and recovering slug for tree ${tree.id}`,
-          );
-          await this.prisma.familyNodeMember
-            .deleteMany({ where: { userId: tree.userId, treeId: anchor.treeId } })
-            .catch((err) => this.logger.error(`Failed to drop bad anchor for ${tree.userId}: ${err}`));
-        } else {
-          this.logger.log(`Skipping slug recovery for tree ${tree.id} (member of family node ${anchor.treeId})`);
-          continue;
-        }
-      }
-
-      const config = (tree.layoutConfig as any) ?? {};
-      if (config.sharedFamilySlug) {
-        // Check if the shared slug actually points to an existing tree.
-        // If it does, this is a legitimate connected user — skip.
-        // If it doesn't, the sharedFamilySlug is stale (from the old
-        // syncLinkedUser bug that nulled the inviter's own slug) — clear it
-        // and recover the slug.
-        const inviter = await this.prisma.familyTree.findUnique({
-          where: { slug: config.sharedFamilySlug },
-          select: { id: true },
-        }).catch(() => null);
-        if (inviter) continue; // Legitimate connected user
-        // Stale sharedFamilySlug — clear it
-        this.logger.log(`Clearing stale sharedFamilySlug "${config.sharedFamilySlug}" from tree ${tree.id} (no tree has that slug)`);
-        await this.prisma.familyTree.update({
-          where: { id: tree.id },
-          data: { layoutConfig: { ...config, sharedFamilySlug: null } as any },
-        });
-      }
-      try {
-        const familyName = config.mainFamilyName || tree.name || 'keluarga';
-        const desiredBase = familyName.endsWith('-fam') ? familyName : `${familyName}-fam`;
-        const slug = await this.access.uniqueTreeSlug(desiredBase, tree.id);
-        await this.prisma.familyTree.update({ where: { id: tree.id }, data: { slug } });
-        details.push({ treeId: tree.id, slug });
-        this.logger.log(`Recovered slug "${slug}" for tree ${tree.id}`);
-      } catch (err) {
-        this.logger.error(`Failed to recover slug for tree ${tree.id}: ${err}`);
-      }
-    }
-    return { recovered: details.length, details };
-  }
-
   /**
    * Admin repair for data damaged by the old linking rules. Dry-run unless
    * `apply` is true; returns what was (or would be) changed.
@@ -757,32 +611,5 @@ export class FamilyNodeService {
       );
     }
     return report;
-  }
-
-  /**
-   * Point the legacy `sharedFamilySlug` marker of real household members (rows
-   * in FamilyNodeMember for this anchor) at the new slug. Parents, siblings and
-   * anyone who heads their own household are never touched, and their family
-   * name is never overwritten.
-   */
-  async propagateSlugToHousehold(anchorTreeId: string, headUserId: string, slug: string) {
-    const memberships = await this.prisma.familyNodeMember.findMany({
-      where: { treeId: anchorTreeId, userId: { not: headUserId } },
-      select: { userId: true },
-    });
-    for (const { userId } of memberships) {
-      try {
-        if (await this.isFamilyNodeHead(userId)) continue;
-        const own = await this.prisma.familyTree.findFirst({ where: { userId }, orderBy: { createdAt: 'asc' } });
-        if (!own || own.id === anchorTreeId) continue;
-        const cfg = (own.layoutConfig as any) ?? {};
-        await this.prisma.familyTree.update({
-          where: { id: own.id },
-          data: { layoutConfig: { ...cfg, sharedFamilySlug: slug } as any },
-        });
-      } catch (err) {
-        this.logger.error(`Failed to propagate slug to household member ${userId}: ${err}`);
-      }
-    }
   }
 }

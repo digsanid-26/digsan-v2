@@ -101,20 +101,6 @@ export class TreeController {
     return this.links.syncLinkedUser(userId, nodeId);
   }
 
-  @Post('recover-slugs')
-  @ApiOperation({ summary: 'Recover slugs for trees that had them wiped (admin only)' })
-  async recoverSlugs(@CurrentUser('roles') roles?: string[]) {
-    requireAdmin(roles);
-    return this.familyNodes.recoverSlugs();
-  }
-
-  @Post('backfill-family-nodes')
-  @ApiOperation({ summary: 'Derive FamilyNodeMember rows from existing links so each household shares one slug (admin only)' })
-  async backfillFamilyNodes(@CurrentUser('roles') roles?: string[]) {
-    requireAdmin(roles);
-    return this.familyNodes.backfillFamilyNodeMembers();
-  }
-
   @Post('repair-family-links')
   @ApiOperation({ summary: 'Repair links/memberships damaged by the old linking rules (admin only; dry-run unless ?apply=true)' })
   @ApiQuery({ name: 'apply', required: false, type: Boolean })
@@ -423,33 +409,6 @@ export class TreeController {
   }
 
   // ─── HUB CONNECTIONS ────────────────────────────────────────
-
-  @Get(':id/connections')
-  @ApiOperation({ summary: 'Get hub connections for a tree' })
-  async getHubConnections(@Param('id') treeId: string) {
-    return this.invitations.getHubConnections(treeId);
-  }
-
-  @Post(':id/connections')
-  @ApiOperation({ summary: 'Request a hub connection to another tree' })
-  async requestHubConnection(
-    @Param('id') sourceTreeId: string,
-    @CurrentUser('id') userId: string,
-    @CurrentUser('roles') roles: string[],
-    @Body() body: { targetTreeId: string; type: 'MARRIAGE' | 'SIBLING' | 'PARENT_CHILD' | 'EXTENDED' },
-  ) {
-    return this.invitations.requestHubConnection(sourceTreeId, body.targetTreeId, userId, body.type, roles);
-  }
-
-  @Patch('connections/:connectionId')
-  @ApiOperation({ summary: 'Accept or reject a hub connection request' })
-  async respondHubConnection(
-    @Param('connectionId') connectionId: string,
-    @CurrentUser('id') userId: string,
-    @Body() body: { accept: boolean },
-  ) {
-    return this.invitations.respondHubConnection(connectionId, userId, body.accept);
-  }
 
   // ─── GRAPH & TRAVERSAL ─────────────────────────────────────
 

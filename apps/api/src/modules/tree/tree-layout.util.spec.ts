@@ -2,8 +2,6 @@ import {
   buildConnectedLayout,
   isHouseholdNode,
   isLayoutEmpty,
-  projectFamilyConfig,
-  projectionScope,
   protectedFieldsChanged,
   releaseAccountFromNode,
   revertProtectedFields,
@@ -130,26 +128,6 @@ describe('isHouseholdNode', () => {
     for (const id of ['parent-0', 'older-0', 'younger-1', 'gpP-0', 'unclePo-0', 'x-2']) {
       expect(isHouseholdNode(id, layout)).toBe(false);
     }
-  });
-});
-
-describe('projection policy (A ⇄ B siblings)', () => {
-  it('projects full ancestry only for married-in spouses', () => {
-    expect(projectionScope('spouse-0', {})).toBe('full');
-    expect(projectionScope('child-0-spouse', {})).toBe('full');
-  });
-
-  it('never projects ancestry for siblings or children (their parents are already drawn)', () => {
-    expect(projectionScope('younger-0', {})).toBe('descendants');
-    expect(projectionScope('child-0', {})).toBe('descendants');
-    expect(projectFamilyConfig({ parentCount: 2, olderCount: 1, spouseCount: 1, childCount: 3 }, 'descendants'))
-      .toEqual({ spouseCount: 1, childCount: 3 });
-  });
-
-  it('projects nothing for direct ancestors', () => {
-    expect(projectionScope('parent-0', {})).toBe('none');
-    expect(projectionScope('gpM-1', {})).toBe('none');
-    expect(projectFamilyConfig({ childCount: 4 }, 'none')).toBeNull();
   });
 });
 
