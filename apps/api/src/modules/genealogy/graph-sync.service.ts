@@ -10,6 +10,7 @@ import { MergeService } from './merge.service';
 import { PermissionService } from './permission.service';
 import { ProposalService } from './proposal.service';
 import { RelationService } from './relation.service';
+import { FamilyUnitService } from './family-unit.service';
 import { editedFields, snapshotOf, type Snapshot } from './profile-change.util';
 
 export interface SyncReport {
@@ -36,7 +37,7 @@ export interface SyncReport {
 
 export interface BackfillReport extends SyncReport {
   dryRun: boolean;
-  totals: { persons: number; accountPersons: number; placeholders: number; parentages: number; unions: number };
+  totals: { persons: number; accountPersons: number; placeholders: number; parentages: number; unions: number; familyUnits?: number; slugAliases?: number };
   /** F2-04 — likely duplicates that would be proposed for merging. */
   mergeCandidates: number;
   issues: { counts: Record<string, number>; samples: GraphIssue[] };
@@ -71,6 +72,7 @@ export class GraphSyncService {
     private readonly permissions: PermissionService,
     private readonly proposals: ProposalService,
     private readonly relations: RelationService,
+    private readonly units: FamilyUnitService,
   ) {}
 
   /** F1-06 feature flag: dual-write only when GRAPH_MODEL=true. */
@@ -93,6 +95,8 @@ export class GraphSyncService {
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`graph-sync:${treeId}`}))`;
         await this.syncTreeWith(tx, treeId, report, 'LEGACY_SYNC');
+        // F3-01 — the tree owner's family page follows the graph (marriage, partner joining…).
+        await this.units.syncForTree(treeId, tx);
       },
       { timeout: 60_000, maxWait: 30_000 },
     );
@@ -155,6 +159,18 @@ export class GraphSyncService {
               report.errors.push({ treeId: t.id, error: String(err) });
             }
           }
+          // F3-01 — family pages: household heads first, so the head's slug stays primary.
+          const heads = new Set((await tx.familyNodeMember.findMany({ where: { isHead: false }, select: { treeId: true }, distinct: ['treeId'] })).map((m) => m.treeId));
+          for (const t of [...trees.filter((t) => heads.has(t.id)), ...trees.filter((t) => !heads.has(t.id))]) {
+            await tx.$executeRaw`SAVEPOINT unit_sync`;
+            try {
+              await this.units.syncForTree(t.id, tx);
+              await tx.$executeRaw`RELEASE SAVEPOINT unit_sync`;
+            } catch (err) {
+              await tx.$executeRaw`ROLLBACK TO SAVEPOINT unit_sync`;
+              report.errors.push({ treeId: t.id, error: `family unit: ${String(err)}` });
+            }
+          }
           await this.summarise(tx, report);
           if (dryRun) throw new DryRunRollback();
         },
@@ -180,7 +196,8 @@ export class GraphSyncService {
       db.parentage.count(),
       db.union.count(),
     ]);
-    report.totals = { persons, accountPersons, placeholders, parentages, unions };
+    const [familyUnits, slugAliases] = await Promise.all([db.familyUnit.count(), db.familySlugAlias.count()]);
+    report.totals = { persons, accountPersons, placeholders, parentages, unions, familyUnits, slugAliases };
     const all = await this.graph.loadAll(db);
     const issues = checkGraph(all);
     const people = await db.person.findMany({ select: { id: true, displayName: true, sex: true, isPlaceholder: true, userId: true, mergedIntoId: true, createdAt: true } });

@@ -611,6 +611,8 @@ export interface TreeInvitation {
 
 export interface PublicFamily<C = unknown, M = unknown> {
   slug: string | null;
+  /** F3-01 — the requested slug is an alias; the family's page lives at this slug. */
+  redirectTo?: string | null;
   /** The viewer counts as family of this page (sees contacts and private relatives). */
   viewerIsFamily?: boolean;
   name: string;

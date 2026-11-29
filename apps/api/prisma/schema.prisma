@@ -53,19 +53,19 @@ model User {
   userRoles UserRole[]
 
   // Digsan feature relations
-  familyTrees   FamilyTree[]
-  familyMembers FamilyMember[]
-  familyNodeMemberships FamilyNodeMember[]
-  points        Point[]
-  badges        UserBadge[]
-  notifications Notification[]
+  familyTrees             FamilyTree[]
+  familyMembers           FamilyMember[]
+  familyNodeMemberships   FamilyNodeMember[]
+  points                  Point[]
+  badges                  UserBadge[]
+  notifications           Notification[]
   notificationPreferences NotificationPreference[]
-  redeemRequests RedeemRequest[]
+  redeemRequests          RedeemRequest[]
 
   // Job/Medja relations
   jobWorkerProfile JobWorkerProfile?
-  customerOrders   JobOrder[]         @relation("CustomerOrders")
-  providerOrders   JobOrder[]         @relation("ProviderOrders")
+  customerOrders   JobOrder[]        @relation("CustomerOrders")
+  providerOrders   JobOrder[]        @relation("ProviderOrders")
   jobReviews       JobReview[]
   addresses        Address[]
   deviceTokens     DeviceToken[]
@@ -82,8 +82,8 @@ model User {
   feedbacks Feedback[]
 
   // Node claims (user claims a circle on someone else's tree)
-  nodeClaims        NodeClaim[]      @relation("NodeClaimClaimant")
-  resolvedNodeClaims NodeClaim[]     @relation("NodeClaimResponder")
+  nodeClaims         NodeClaim[] @relation("NodeClaimClaimant")
+  resolvedNodeClaims NodeClaim[] @relation("NodeClaimResponder")
 
   // Genealogy graph: the canonical Person this account has claimed
   person Person?
@@ -107,18 +107,18 @@ enum UserStatus {
 // ================================================================
 
 model Session {
-  id           String   @id @default(cuid())
-  userId       String   @map("user_id")
-  refreshToken String   @unique @map("refresh_token")
-  tokenVersion Int      @default(0) @map("token_version")
-  device       String?
-  ipAddress    String?  @map("ip_address")
-  userAgent    String?  @map("user_agent")
-  isActive     Boolean  @default(true) @map("is_active")
-  expiresAt    DateTime @map("expires_at")
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  refreshToken   String   @unique @map("refresh_token")
+  tokenVersion   Int      @default(0) @map("token_version")
+  device         String?
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  isActive       Boolean  @default(true) @map("is_active")
+  expiresAt      DateTime @map("expires_at")
   lastActivityAt DateTime @default(now()) @map("last_activity_at")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -225,35 +225,36 @@ model UserRole {
 // ================================================================
 
 model FamilyTree {
-  id          String   @id @default(cuid())
-  userId      String   @map("user_id")
-  name        String
-  slug        String?  @unique
-  description String?
-  isPublic    Boolean  @default(false) @map("is_public")
-  coverImage  String?  @map("cover_image")
-  familyImage String?  @map("family_image")
-  familyBio   String?  @map("family_bio")
-  marriageDate DateTime? @map("marriage_date")
-  marriageStatus String? @map("marriage_status")
-  headName    String?  @map("head_name")
-  layoutConfig  Json?  @map("layout_config")
-  layoutMembers Json?  @map("layout_members")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  name           String
+  slug           String?   @unique
+  description    String?
+  isPublic       Boolean   @default(false) @map("is_public")
+  coverImage     String?   @map("cover_image")
+  familyImage    String?   @map("family_image")
+  familyBio      String?   @map("family_bio")
+  marriageDate   DateTime? @map("marriage_date")
+  marriageStatus String?   @map("marriage_status")
+  headName       String?   @map("head_name")
+  layoutConfig   Json?     @map("layout_config")
+  layoutMembers  Json?     @map("layout_members")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  members FamilyMember[]
-  cardStyle CardStyle?
-  hubConnections FamilyHubConnection[] @relation("SourceTree")
-  hubTargets     FamilyHubConnection[] @relation("TargetTree")
-  invitations    TreeInvitation[]
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  members          FamilyMember[]
+  cardStyle        CardStyle?
+  hubConnections   FamilyHubConnection[] @relation("SourceTree")
+  hubTargets       FamilyHubConnection[] @relation("TargetTree")
+  invitations      TreeInvitation[]
   guardianConsents GuardianConsent[]
-  nodeMembers    FamilyNodeMember[]
-  nodeClaims     NodeClaim[]
-  linkRequests   NodeLinkRequest[]
-  legacyNodes    LegacyNodeMap[]
-  graphAssertions GraphAssertion[]
+  nodeMembers      FamilyNodeMember[]
+  nodeClaims       NodeClaim[]
+  linkRequests     NodeLinkRequest[]
+  legacyNodes      LegacyNodeMap[]
+  familyUnits      FamilyUnit[]
+  graphAssertions  GraphAssertion[]
 
   @@map("family_trees")
 }
@@ -292,37 +293,38 @@ enum LinkRequestStatus {
 // ================================================================
 
 model Person {
-  id                 String          @id @default(cuid())
-  userId             String?         @unique @map("user_id")
-  displayName        String          @map("display_name")
-  sex                Sex             @default(UNKNOWN)
-  birthDate          DateTime?       @map("birth_date")
-  birthDatePrecision DatePrecision   @default(UNKNOWN) @map("birth_date_precision")
-  birthPlace         String?         @map("birth_place")
-  deathDate          DateTime?       @map("death_date")
-  deathDatePrecision DatePrecision   @default(UNKNOWN) @map("death_date_precision")
-  vitalStatus        VitalStatus     @default(LIVING) @map("vital_status")
-  isPlaceholder      Boolean         @default(false) @map("is_placeholder")
+  id                 String           @id @default(cuid())
+  userId             String?          @unique @map("user_id")
+  displayName        String           @map("display_name")
+  sex                Sex              @default(UNKNOWN)
+  birthDate          DateTime?        @map("birth_date")
+  birthDatePrecision DatePrecision    @default(UNKNOWN) @map("birth_date_precision")
+  birthPlace         String?          @map("birth_place")
+  deathDate          DateTime?        @map("death_date")
+  deathDatePrecision DatePrecision    @default(UNKNOWN) @map("death_date_precision")
+  vitalStatus        VitalStatus      @default(LIVING) @map("vital_status")
+  isPlaceholder      Boolean          @default(false) @map("is_placeholder")
   placeholderKind    PlaceholderKind? @map("placeholder_kind")
-  multipleBirthGroup String?         @map("multiple_birth_group")
+  multipleBirthGroup String?          @map("multiple_birth_group")
   photo              String?
-  privacy            PersonPrivacy   @default(FAMILY)
-  createdById        String          @map("created_by_id")
-  mergedIntoId       String?         @map("merged_into_id")
-  version            Int             @default(0)
-  createdAt          DateTime        @default(now()) @map("created_at")
-  updatedAt          DateTime        @updatedAt @map("updated_at")
+  privacy            PersonPrivacy    @default(FAMILY)
+  createdById        String           @map("created_by_id")
+  mergedIntoId       String?          @map("merged_into_id")
+  version            Int              @default(0)
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
 
-  user       User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
-  names      PersonName[]
-  stewards   PersonSteward[]
-  revisions  PersonRevision[]
-  proposals  ChangeProposal[]
-  disputes   PersonDispute[]
-  asParent   Parentage[]      @relation("ParentSide")
-  asChild    Parentage[]      @relation("ChildSide")
-  unionsAsA  Union[]          @relation("PartnerA")
-  unionsAsB  Union[]          @relation("PartnerB")
+  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  names       PersonName[]
+  stewards    PersonSteward[]
+  revisions   PersonRevision[]
+  proposals   ChangeProposal[]
+  disputes    PersonDispute[]
+  singleUnit  FamilyUnit?      @relation("UnitSingle")
+  asParent    Parentage[]      @relation("ParentSide")
+  asChild     Parentage[]      @relation("ChildSide")
+  unionsAsA   Union[]          @relation("PartnerA")
+  unionsAsB   Union[]          @relation("PartnerB")
   legacyNodes LegacyNodeMap[]
 
   @@index([displayName])
@@ -333,7 +335,7 @@ model Person {
 model PersonName {
   id        String  @id @default(cuid())
   personId  String  @map("person_id")
-  kind      String  // BIRTH | MARRIED | NICKNAME | RELIGIOUS | TITLE | CLAN | ALIAS
+  kind      String // BIRTH | MARRIED | NICKNAME | RELIGIOUS | TITLE | CLAN | ALIAS
   value     String
   isPrimary Boolean @default(false) @map("is_primary")
 
@@ -396,10 +398,11 @@ model Union {
   createdAt          DateTime        @default(now()) @map("created_at")
   updatedAt          DateTime        @updatedAt @map("updated_at")
 
-  partnerA Person      @relation("PartnerA", fields: [partnerAId], references: [id], onDelete: Cascade)
-  partnerB Person?     @relation("PartnerB", fields: [partnerBId], references: [id], onDelete: Cascade)
+  partnerA Person       @relation("PartnerA", fields: [partnerAId], references: [id], onDelete: Cascade)
+  partnerB Person?      @relation("PartnerB", fields: [partnerBId], references: [id], onDelete: Cascade)
   events   UnionEvent[]
   children Parentage[]
+  unit     FamilyUnit?
 
   @@index([partnerAId])
   @@index([partnerBId])
@@ -409,7 +412,7 @@ model Union {
 model UnionEvent {
   id            String        @id @default(cuid())
   unionId       String        @map("union_id")
-  type          String        // MARRIED | SEPARATED | DIVORCED | RECONCILED | WIDOWED | ANNULLED
+  type          String // MARRIED | SEPARATED | DIVORCED | RECONCILED | WIDOWED | ANNULLED
   date          DateTime?
   datePrecision DatePrecision @default(UNKNOWN) @map("date_precision")
   note          String?
@@ -441,7 +444,7 @@ model PersonRevision {
   id        String   @id @default(cuid())
   personId  String   @map("person_id")
   actorId   String?  @map("actor_id")
-  source    String   // LEGACY_SYNC | BACKFILL | API | MERGE
+  source    String // LEGACY_SYNC | BACKFILL | API | MERGE
   diff      Json
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -592,16 +595,16 @@ enum GraphAssertionKind {
 /// drawn separately by two siblings). Merged only after every steward of
 /// both Persons approves (F2-06).
 model MergeCandidate {
-  id          String          @id @default(cuid())
-  personAId   String          @map("person_a_id")
-  personBId   String          @map("person_b_id")
-  score       Float
-  reasons     Json            // ["SHARED_CHILD", "SIMILAR_NAME", ...]
-  status      MergeStatus     @default(OPEN)
-  keepPersonId String?        @map("keep_person_id")
-  resolvedAt  DateTime?       @map("resolved_at")
-  createdAt   DateTime        @default(now()) @map("created_at")
-  updatedAt   DateTime        @updatedAt @map("updated_at")
+  id           String      @id @default(cuid())
+  personAId    String      @map("person_a_id")
+  personBId    String      @map("person_b_id")
+  score        Float
+  reasons      Json // ["SHARED_CHILD", "SIMILAR_NAME", ...]
+  status       MergeStatus @default(OPEN)
+  keepPersonId String?     @map("keep_person_id")
+  resolvedAt   DateTime?   @map("resolved_at")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
 
   approvals MergeApproval[]
 
@@ -691,11 +694,11 @@ enum ProposalStatus {
 }
 
 model MergeApproval {
-  id          String         @id @default(cuid())
-  candidateId String         @map("candidate_id")
-  userId      String         @map("user_id")
+  id          String   @id @default(cuid())
+  candidateId String   @map("candidate_id")
+  userId      String   @map("user_id")
   approve     Boolean
-  createdAt   DateTime       @default(now()) @map("created_at")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   candidate MergeCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
@@ -719,14 +722,14 @@ enum MergeStatus {
 /// A person's own ancestry still lives in their personal tree; this table only
 /// records WHICH shared family page they belong to and WHICH circle they are.
 model FamilyNodeMember {
-  id         String   @id @default(cuid())
-  treeId     String   @map("tree_id")
-  userId     String   @map("user_id")
-  nodeId     String   @map("node_id")
-  role       String   @default("member")
-  isHead     Boolean  @default(false) @map("is_head")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  id        String   @id @default(cuid())
+  treeId    String   @map("tree_id")
+  userId    String   @map("user_id")
+  nodeId    String   @map("node_id")
+  role      String   @default("member")
+  isHead    Boolean  @default(false) @map("is_head")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
   user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -752,46 +755,46 @@ model CardStyle {
 }
 
 model FamilyMember {
-  id           String    @id @default(cuid())
-  treeId       String    @map("tree_id")
-  userId       String?   @map("user_id")
-  name         String
-  gender       String?
-  birthDate    DateTime? @map("birth_date")
-  birthPlace   String?   @map("birth_place")
-  deathDate    DateTime? @map("death_date")
-  photo        String?
-  phone        String?
-  email        String?
-  isWhatsapp   Boolean   @default(false) @map("is_whatsapp")
-  isCreator    Boolean   @default(false) @map("is_creator")
-  familyRole   String?   @map("family_role")
-  childOrder   Int?      @map("child_order")
-  accountStatus String?  @map("account_status")
-  inviteToken  String?   @map("invite_token")
-  parentId     String?   @map("parent_id")
-  spouseId     String?   @map("spouse_id")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id            String    @id @default(cuid())
+  treeId        String    @map("tree_id")
+  userId        String?   @map("user_id")
+  name          String
+  gender        String?
+  birthDate     DateTime? @map("birth_date")
+  birthPlace    String?   @map("birth_place")
+  deathDate     DateTime? @map("death_date")
+  photo         String?
+  phone         String?
+  email         String?
+  isWhatsapp    Boolean   @default(false) @map("is_whatsapp")
+  isCreator     Boolean   @default(false) @map("is_creator")
+  familyRole    String?   @map("family_role")
+  childOrder    Int?      @map("child_order")
+  accountStatus String?   @map("account_status")
+  inviteToken   String?   @map("invite_token")
+  parentId      String?   @map("parent_id")
+  spouseId      String?   @map("spouse_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  tree     FamilyTree    @relation(fields: [treeId], references: [id], onDelete: Cascade)
-  user     User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  parent   FamilyMember? @relation("ParentChild", fields: [parentId], references: [id])
+  tree     FamilyTree     @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  user     User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent   FamilyMember?  @relation("ParentChild", fields: [parentId], references: [id])
   children FamilyMember[] @relation("ParentChild")
-  spouse   FamilyMember? @relation("Spouse", fields: [spouseId], references: [id])
+  spouse   FamilyMember?  @relation("Spouse", fields: [spouseId], references: [id])
   spouseOf FamilyMember[] @relation("Spouse")
 
   @@map("family_members")
 }
 
 model FamilyHubConnection {
-  id           String           @id @default(cuid())
-  sourceTreeId String           @map("source_tree_id")
-  targetTreeId String           @map("target_tree_id")
+  id           String            @id @default(cuid())
+  sourceTreeId String            @map("source_tree_id")
+  targetTreeId String            @map("target_tree_id")
   type         HubConnectionType
-  status       ConnectionStatus @default(PENDING)
-  createdAt    DateTime         @default(now()) @map("created_at")
-  updatedAt    DateTime         @updatedAt @map("updated_at")
+  status       ConnectionStatus  @default(PENDING)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
 
   sourceTree FamilyTree @relation("SourceTree", fields: [sourceTreeId], references: [id], onDelete: Cascade)
   targetTree FamilyTree @relation("TargetTree", fields: [targetTreeId], references: [id], onDelete: Cascade)
@@ -901,9 +904,9 @@ model NodeClaim {
   createdAt   DateTime    @default(now()) @map("created_at")
   respondedAt DateTime?   @map("responded_at")
 
-  tree     FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
-  claimant User       @relation("NodeClaimClaimant", fields: [claimantId], references: [id], onDelete: Cascade)
-  responder User?     @relation("NodeClaimResponder", fields: [responderId], references: [id])
+  tree      FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  claimant  User       @relation("NodeClaimClaimant", fields: [claimantId], references: [id], onDelete: Cascade)
+  responder User?      @relation("NodeClaimResponder", fields: [responderId], references: [id])
 
   @@unique([treeId, nodeId, claimantId])
   @@index([treeId, status])
@@ -935,13 +938,13 @@ model Point {
 }
 
 model Badge {
-  id          String  @id @default(cuid())
-  name        String  @unique
-  description String?
-  icon        String?
-  category    String?
-  tier        String?
-  maxTreeLimit Int?   @map("max_tree_limit")
+  id           String  @id @default(cuid())
+  name         String  @unique
+  description  String?
+  icon         String?
+  category     String?
+  tier         String?
+  maxTreeLimit Int?    @map("max_tree_limit")
 
   requirements BadgeRequirement[]
   userBadges   UserBadge[]
@@ -962,10 +965,10 @@ model BadgeRequirement {
 }
 
 model UserBadge {
-  id        String   @id @default(cuid())
-  userId    String   @map("user_id")
-  badgeId   String   @map("badge_id")
-  earnedAt  DateTime @default(now()) @map("earned_at")
+  id       String   @id @default(cuid())
+  userId   String   @map("user_id")
+  badgeId  String   @map("badge_id")
+  earnedAt DateTime @default(now()) @map("earned_at")
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
@@ -991,15 +994,15 @@ model PointType {
 // Configurable gamification rules — admin can enable/disable and edit amounts
 model GamiRule {
   id          String   @id @default(cuid())
-  key         String   @unique  // e.g. 'daily_login', 'streak_5_day', 'network_add'
-  label       String             // human-readable label
+  key         String   @unique // e.g. 'daily_login', 'streak_5_day', 'network_add'
+  label       String // human-readable label
   description String?
-  pointType   String             // maps to Point.type, e.g. 'aktivitas', 'pengabdian'
-  amount      Int      @default(0)   // points to award
+  pointType   String // maps to Point.type, e.g. 'aktivitas', 'pengabdian'
+  amount      Int      @default(0) // points to award
   isEnabled   Boolean  @default(true) @map("is_enabled")
   // For streak-based bonus rules
-  streakDays  Int?                // e.g. 5 for "5 consecutive days" bonus
-  bonusAmount Int?                // bonus points on streak completion
+  streakDays  Int? // e.g. 5 for "5 consecutive days" bonus
+  bonusAmount Int? // bonus points on streak completion
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -1039,8 +1042,8 @@ model RedeemRequest {
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reward Reward  @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reward Reward @relation(fields: [rewardId], references: [id], onDelete: Cascade)
 
   @@map("redeem_requests")
 }
@@ -1052,7 +1055,7 @@ model RedeemRequest {
 model Feedback {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
-  category  String   // 'saran' | 'bug' | 'pertanyaan'
+  category  String // 'saran' | 'bug' | 'pertanyaan'
   message   String
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1102,13 +1105,13 @@ enum NotificationType {
 
 // Per-user notification preferences (opt-in/out per type per channel)
 model NotificationPreference {
-  id        String   @id @default(cuid())
-  userId    String   @map("user_id")
+  id        String              @id @default(cuid())
+  userId    String              @map("user_id")
   type      String
   channel   NotificationChannel
-  enabled   Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  enabled   Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1125,12 +1128,12 @@ enum NotificationChannel {
 
 // Global admin-configurable notification settings
 model NotificationSetting {
-  id        String   @id @default(cuid())
-  type      String   @unique
+  id        String              @id @default(cuid())
+  type      String              @unique
   channel   NotificationChannel
-  enabled   Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  enabled   Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
 
   @@map("notification_settings")
 }
@@ -1176,13 +1179,13 @@ enum ChatRoomType {
 }
 
 model ChatMember {
-  id        String    @id @default(cuid())
-  roomId    String    @map("room_id")
-  userId    String    @map("user_id")
-  role      String    @default("member")
-  joinedAt  DateTime  @default(now()) @map("joined_at")
-  lastRead  DateTime? @map("last_read")
-  isMuted   Boolean   @default(false) @map("is_muted")
+  id       String    @id @default(cuid())
+  roomId   String    @map("room_id")
+  userId   String    @map("user_id")
+  role     String    @default("member")
+  joinedAt DateTime  @default(now()) @map("joined_at")
+  lastRead DateTime? @map("last_read")
+  isMuted  Boolean   @default(false) @map("is_muted")
 
   room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
   user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1278,33 +1281,33 @@ model JobSubCategory {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  category JobCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  services JobService[]
+  category     JobCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  services     JobService[]
   workerSkills JobWorkerSkill[]
-  orders   JobOrder[]
+  orders       JobOrder[]
 
   @@index([categoryId])
   @@map("job_sub_categories")
 }
 
 model JobService {
-  id          String   @id @default(cuid())
-  subCategoryId String @map("sub_category_id")
-  name        String
-  slug        String   @unique
-  description String?
-  icon        String?
-  image       String?
-  basePrice   Decimal  @db.Decimal(10, 2) @map("base_price")
-  priceUnit   String   @map("price_unit")
-  duration    Int?
-  order       Int      @default(0)
-  isActive    Boolean  @default(true) @map("is_active")
-  isFeatured  Boolean  @default(false) @map("is_featured")
-  viewCount   Int      @default(0) @map("view_count")
-  orderCount  Int      @default(0) @map("order_count")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id            String   @id @default(cuid())
+  subCategoryId String   @map("sub_category_id")
+  name          String
+  slug          String   @unique
+  description   String?
+  icon          String?
+  image         String?
+  basePrice     Decimal  @map("base_price") @db.Decimal(10, 2)
+  priceUnit     String   @map("price_unit")
+  duration      Int?
+  order         Int      @default(0)
+  isActive      Boolean  @default(true) @map("is_active")
+  isFeatured    Boolean  @default(false) @map("is_featured")
+  viewCount     Int      @default(0) @map("view_count")
+  orderCount    Int      @default(0) @map("order_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
   subCategory JobSubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
   orders      JobOrder[]
@@ -1317,28 +1320,28 @@ model JobService {
 // --- Worker/Provider ---
 
 model JobWorkerProfile {
-  id              String        @id @default(cuid())
-  userId          String        @unique @map("user_id")
+  id              String       @id @default(cuid())
+  userId          String       @unique @map("user_id")
   gender          String?
   age             Int?
-  whatsappNumber  String?       @map("whatsapp_number")
-  idCardPhoto     String?       @map("id_card_photo")
-  profilePhoto    String?       @map("profile_photo")
+  whatsappNumber  String?      @map("whatsapp_number")
+  idCardPhoto     String?      @map("id_card_photo")
+  profilePhoto    String?      @map("profile_photo")
   bio             String?
   intro           String?
   location        String?
-  fullAddress     String?       @map("full_address")
-  providerStatus  WorkerStatus  @default(PENDING) @map("provider_status")
-  rating          Decimal?      @db.Decimal(3, 2)
-  totalJobs       Int           @default(0) @map("total_jobs")
-  totalReviews    Int           @default(0) @map("total_reviews")
-  bankName        String?       @map("bank_name")
-  bankAccount     String?       @map("bank_account")
-  bankAccountName String?       @map("bank_account_name")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+  fullAddress     String?      @map("full_address")
+  providerStatus  WorkerStatus @default(PENDING) @map("provider_status")
+  rating          Decimal?     @db.Decimal(3, 2)
+  totalJobs       Int          @default(0) @map("total_jobs")
+  totalReviews    Int          @default(0) @map("total_reviews")
+  bankName        String?      @map("bank_name")
+  bankAccount     String?      @map("bank_account")
+  bankAccountName String?      @map("bank_account_name")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
 
-  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   skills        JobWorkerSkill[]
   workSchedules JobWorkSchedule[]
   serviceAreas  JobServiceArea[]
@@ -1354,16 +1357,16 @@ enum WorkerStatus {
 }
 
 model JobWorkerSkill {
-  id                  String      @id @default(cuid())
-  profileId           String      @map("profile_id")
-  subCategoryId       String      @map("sub_category_id")
+  id                  String         @id @default(cuid())
+  profileId           String         @map("profile_id")
+  subCategoryId       String         @map("sub_category_id")
   pricingType         JobPricingType @map("pricing_type")
-  rate                Decimal     @db.Decimal(10, 2)
-  canProvideEquipment Boolean     @default(false) @map("can_provide_equipment")
-  equipmentList       String?     @map("equipment_list")
-  isActive            Boolean     @default(true) @map("is_active")
-  createdAt           DateTime    @default(now()) @map("created_at")
-  updatedAt           DateTime    @updatedAt @map("updated_at")
+  rate                Decimal        @db.Decimal(10, 2)
+  canProvideEquipment Boolean        @default(false) @map("can_provide_equipment")
+  equipmentList       String?        @map("equipment_list")
+  isActive            Boolean        @default(true) @map("is_active")
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
 
   profile     JobWorkerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   subCategory JobSubCategory   @relation(fields: [subCategoryId], references: [id])
@@ -1407,43 +1410,43 @@ model JobServiceArea {
 // --- Orders ---
 
 model JobOrder {
-  id              String         @id @default(cuid())
-  orderNumber     String         @unique @map("order_number")
-  customerId      String         @map("customer_id")
-  providerId      String?        @map("provider_id")
-  serviceId       String         @map("service_id")
-  subCategoryId   String?        @map("sub_category_id")
-  addressId       String         @map("address_id")
-  serviceName     String?        @map("service_name")
-  categoryName    String?        @map("category_name")
-  description     String
-  scheduledDate   DateTime       @map("scheduled_date")
-  scheduledTime   String         @map("scheduled_time")
-  duration        Int
-  pricingType     JobPricingType @default(PER_JAM) @map("pricing_type")
-  basePrice       Decimal        @db.Decimal(10, 2) @map("base_price")
-  serviceFee      Decimal        @db.Decimal(10, 2) @map("service_fee")
-  totalPrice      Decimal        @db.Decimal(10, 2) @map("total_price")
-  status          JobOrderStatus @default(PENDING)
-  paymentStatus   JobPaymentStatus @default(PENDING) @map("payment_status")
-  customerNotes   String?        @map("customer_notes")
-  providerNotes   String?        @map("provider_notes")
-  adminNotes      String?        @map("admin_notes")
-  actualStartTime String?        @map("actual_start_time")
-  actualEndTime   String?        @map("actual_end_time")
-  actualDuration  Int?           @map("actual_duration")
-  isEarlyCompletion Boolean      @default(false) @map("is_early_completion")
-  earlyCompletionMinutes Int?    @map("early_completion_minutes")
-  workerResponseAt DateTime?     @map("worker_response_at")
-  workerRejectionReason String?  @map("worker_rejection_reason")
-  paymentExpiresAt DateTime?     @map("payment_expires_at")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  updatedAt       DateTime       @updatedAt @map("updated_at")
-  paidAt          DateTime?      @map("paid_at")
-  confirmedAt     DateTime?      @map("confirmed_at")
-  startedAt       DateTime?      @map("started_at")
-  completedAt     DateTime?      @map("completed_at")
-  cancelledAt     DateTime?      @map("cancelled_at")
+  id                     String           @id @default(cuid())
+  orderNumber            String           @unique @map("order_number")
+  customerId             String           @map("customer_id")
+  providerId             String?          @map("provider_id")
+  serviceId              String           @map("service_id")
+  subCategoryId          String?          @map("sub_category_id")
+  addressId              String           @map("address_id")
+  serviceName            String?          @map("service_name")
+  categoryName           String?          @map("category_name")
+  description            String
+  scheduledDate          DateTime         @map("scheduled_date")
+  scheduledTime          String           @map("scheduled_time")
+  duration               Int
+  pricingType            JobPricingType   @default(PER_JAM) @map("pricing_type")
+  basePrice              Decimal          @map("base_price") @db.Decimal(10, 2)
+  serviceFee             Decimal          @map("service_fee") @db.Decimal(10, 2)
+  totalPrice             Decimal          @map("total_price") @db.Decimal(10, 2)
+  status                 JobOrderStatus   @default(PENDING)
+  paymentStatus          JobPaymentStatus @default(PENDING) @map("payment_status")
+  customerNotes          String?          @map("customer_notes")
+  providerNotes          String?          @map("provider_notes")
+  adminNotes             String?          @map("admin_notes")
+  actualStartTime        String?          @map("actual_start_time")
+  actualEndTime          String?          @map("actual_end_time")
+  actualDuration         Int?             @map("actual_duration")
+  isEarlyCompletion      Boolean          @default(false) @map("is_early_completion")
+  earlyCompletionMinutes Int?             @map("early_completion_minutes")
+  workerResponseAt       DateTime?        @map("worker_response_at")
+  workerRejectionReason  String?          @map("worker_rejection_reason")
+  paymentExpiresAt       DateTime?        @map("payment_expires_at")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+  paidAt                 DateTime?        @map("paid_at")
+  confirmedAt            DateTime?        @map("confirmed_at")
+  startedAt              DateTime?        @map("started_at")
+  completedAt            DateTime?        @map("completed_at")
+  cancelledAt            DateTime?        @map("cancelled_at")
 
   customer    User            @relation("CustomerOrders", fields: [customerId], references: [id])
   provider    User?           @relation("ProviderOrders", fields: [providerId], references: [id])
@@ -1610,8 +1613,8 @@ model AdBanner {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  assignments   AdAssignment[]
+  createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  assignments AdAssignment[]
 
   @@index([createdById])
   @@map("ad_banners")
@@ -1630,12 +1633,54 @@ model AdAssignment {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  spot         AdSpot    @relation(fields: [spotId], references: [id], onDelete: Cascade)
-  banner       AdBanner  @relation(fields: [bannerId], references: [id], onDelete: Cascade)
-  assignedBy   User      @relation(fields: [assignedById], references: [id], onDelete: Cascade)
+  spot       AdSpot   @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  banner     AdBanner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  assignedBy User     @relation(fields: [assignedById], references: [id], onDelete: Cascade)
 
   @@index([spotId])
   @@index([bannerId])
   @@index([assignedById])
   @@map("ad_assignments")
+}
+
+/// F3-01 — public family page = one per Union (couple), or one per person
+/// without a partner. Replaces FamilyNodeMember + sharedFamilySlug: nobody's
+/// page is ever "retired" — a married child simply has their own unit.
+model FamilyUnit {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  name           String
+  unionId        String?   @unique @map("union_id")
+  singlePersonId String?   @unique @map("single_person_id")
+  /// Legacy tree whose layout renders this page until the graph view (F3-02/03).
+  treeId         String?   @map("tree_id")
+  description    String?
+  coverImage     String?   @map("cover_image")
+  familyImage    String?   @map("family_image")
+  familyBio      String?   @map("family_bio")
+  marriageDate   DateTime? @map("marriage_date")
+  marriageStatus String?   @map("marriage_status")
+  headName       String?   @map("head_name")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  union        Union?            @relation(fields: [unionId], references: [id], onDelete: SetNull)
+  singlePerson Person?           @relation("UnitSingle", fields: [singlePersonId], references: [id], onDelete: SetNull)
+  tree         FamilyTree?       @relation(fields: [treeId], references: [id], onDelete: SetNull)
+  aliases      FamilySlugAlias[]
+
+  @@index([treeId])
+  @@map("family_units")
+}
+
+/// Old slugs (a partner's former page, a renamed slug) that redirect to a unit.
+model FamilySlugAlias {
+  slug      String   @id
+  unitId    String   @map("unit_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  unit FamilyUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([unitId])
+  @@map("family_slug_aliases")
 }

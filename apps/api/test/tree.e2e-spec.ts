@@ -66,6 +66,7 @@ describe('Family Tree (e2e)', () => {
         await prisma.cardStyle.deleteMany({ where: { treeId } });
         await prisma.familyMember.deleteMany({ where: { treeId } });
         await prisma.familyTree.deleteMany({ where: { id: treeId } });
+        await prisma.familyUnit.deleteMany({ where: { treeId: null, unionId: null, singlePersonId: null } });
       }
       // Cleanup test user
       const user = await prisma.user.findUnique({ where: { email: testEmail } });

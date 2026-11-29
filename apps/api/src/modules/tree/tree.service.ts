@@ -23,6 +23,7 @@ import { InviteMemberDto } from './dto/invite-member.dto';
 import { GamificationService } from '../gamification/gamification.service';
 import { GraphSyncService } from '../genealogy/graph-sync.service';
 import { GenealogyService } from '../genealogy/genealogy.service';
+import { FamilyUnitService } from '../genealogy/family-unit.service';
 import { decide as decidePermission } from '../genealogy/permissions.util';
 import { filterMembersForViewer, filterProfileForViewer, type NodePrivacy } from './public-privacy.util';
 import {
@@ -56,6 +57,7 @@ export class TreeService {
     private whatsapp: WhatsappService,
     private graphSync: GraphSyncService,
     private genealogy: GenealogyService,
+    private units: FamilyUnitService,
   ) {}
 
   // ─── TREE CRUD ──────────────────────────────────────────────
@@ -169,6 +171,10 @@ export class TreeService {
         ...(dto.marriageStatus !== undefined && { marriageStatus: dto.marriageStatus }),
         ...(dto.headName !== undefined && { headName: dto.headName }),
       },
+    });
+    await this.units.updateProfileForTree(id, {
+      description: dto.description, coverImage: dto.coverImage, familyImage: dto.familyImage, familyBio: dto.familyBio,
+      marriageDate: dto.marriageDate !== undefined ? new Date(dto.marriageDate) : undefined, marriageStatus: dto.marriageStatus, headName: dto.headName,
     });
     // marriageStatus feeds the owner's first Union in the graph.
     if (dto.marriageStatus !== undefined) this.graphSync.syncTreeInBackground(id);
@@ -502,10 +508,8 @@ export class TreeService {
       create: { treeId, userId, nodeId, role, isHead: !!ownsTarget },
     });
 
-    // Retire the joiner's own slug — the anchor tree owns the public page now.
-    await this.prisma.familyTree
-      .updateMany({ where: { userId, id: { not: treeId } }, data: { slug: null } })
-      .catch((err) => this.logger.error(`Failed to retire personal slug for ${userId}: ${err}`));
+    // F3-01 — the joiner's own slug is no longer retired: their FamilyUnit
+    // either is the couple's page (slug kept as alias) or their own household.
 
     this.logger.log(`User ${userId} joined family node ${treeId} as "${nodeId}"`);
     return true;
@@ -813,12 +817,7 @@ export class TreeService {
     }
 
     if (anchoredElsewhere && !headsOwnNode) {
-      if (slug && slug !== anchor!.tree!.slug) {
-        await this.prisma.familyTree
-          .update({ where: { id: tree.id }, data: { slug: null } })
-          .catch((err) => this.logger.error(`Failed to retire duplicate slug on tree ${tree.id}: ${err}`));
-        this.logger.log(`Retired duplicate slug "${slug}" on tree ${tree.id} (anchored to "${anchor!.tree!.slug}")`);
-      }
+      // F3-01 — the tree keeps its slug (it becomes an alias of the couple's FamilyUnit).
       slug = anchor!.tree!.slug;
     } else if (!slug) {
       if (sharedFamilySlug && !headsOwnNode) {
@@ -1021,9 +1020,10 @@ export class TreeService {
     const tree = await this.findDefaultTree(userId);
     if (!tree) {
       const anchor = await this.getAnchorFor(userId);
+      const myUnit = await this.units.primaryForUser(userId);
       return {
         treeId: null,
-        slug: anchor?.tree?.slug ?? null,
+        slug: myUnit?.slug ?? anchor?.tree?.slug ?? null,
         owner: null,
         config: null,
         members: null,
@@ -1102,9 +1102,10 @@ export class TreeService {
         }
       : null;
 
+    const myUnit = await this.units.primaryForUser(userId);
     return {
       treeId: tree.id,
-      slug: familyNode?.slug ?? effectiveSlug,
+      slug: myUnit?.slug ?? familyNode?.slug ?? effectiveSlug,
       owner: identity.owner,
       config: tree.layoutConfig ?? null,
       members: tree.layoutMembers ?? null,
@@ -1123,8 +1124,11 @@ export class TreeService {
     }
     const familyName = (tree.layoutConfig as any)?.mainFamilyName || tree.name || 'keluarga';
     const base = desiredSlug?.trim() || (familyName.endsWith('-fam') ? familyName : `${familyName}-fam`);
-    const slug = await this.uniqueTreeSlug(base, tree.id);
+    const unit = await this.prisma.familyUnit.findFirst({ where: { treeId: tree.id }, orderBy: { createdAt: 'asc' } });
+    const desired = slugify(base);
+    const slug = unit?.slug === desired ? desired : await this.units.uniqueSlug(this.prisma, base, tree.id);
     await this.prisma.familyTree.update({ where: { id: tree.id }, data: { slug } });
+    if (unit) await this.units.renameSlug(unit.id, slug);
     this.logger.log(`Slug manually set to "${slug}" for tree ${tree.id}`);
 
     await this.propagateSlugToHousehold(tree.id, tree.userId, slug);
@@ -1164,7 +1168,7 @@ export class TreeService {
         const cfg = (own.layoutConfig as any) ?? {};
         await this.prisma.familyTree.update({
           where: { id: own.id },
-          data: { layoutConfig: { ...cfg, sharedFamilySlug: slug } as any, slug: null },
+          data: { layoutConfig: { ...cfg, sharedFamilySlug: slug } as any },
         });
       } catch (err) {
         this.logger.error(`Failed to propagate slug to household member ${userId}: ${err}`);
@@ -1763,20 +1767,29 @@ export class TreeService {
     return new Map(maps.map((m) => [m.nodeKey, { privacy: m.person.privacy, living: m.person.vitalStatus !== 'DECEASED' }]));
   }
 
-  async getPublicFamily(slug: string, opts: { viewerId?: string | null } = {}) {
-    let tree = await this.prisma.familyTree.findUnique({
-      where: { slug },
-      include: { user: { select: { name: true, username: true, avatar: true, bio: true } } },
-    });
-
-    // Fallback 1: try slug + "-fam" suffix (auto-generated slug pattern)
-    if (!tree && !slug.endsWith('-fam')) {
-      tree = await this.prisma.familyTree.findUnique({
-        where: { slug: `${slug}-fam` },
-        include: { user: { select: { name: true, username: true, avatar: true, bio: true } } },
-      });
-      if (tree) this.logger.log(`Resolved slug "${slug}" → "${tree.slug}" via -fam fallback`);
+  /**
+   * F3-01 — a public slug names a FamilyUnit (or one of its aliases); the unit
+   * is rendered from its legacy tree until the graph view (F3-02). Slugs that
+   * are not a unit yet fall back to tree slugs (and the old "-fam" suffix).
+   */
+  private async resolveSlug(slug: string) {
+    const include = { user: { select: { name: true, username: true, avatar: true, bio: true } } } as const;
+    const resolved = await this.units.resolve(slug);
+    if (resolved?.unit.treeId) {
+      const tree = await this.prisma.familyTree.findUnique({ where: { id: resolved.unit.treeId }, include });
+      if (tree) return { tree, unit: resolved.unit, redirectTo: resolved.redirectTo };
     }
+    const tree = (await this.prisma.familyTree.findUnique({ where: { slug }, include }))
+      ?? (slug.endsWith('-fam') ? null : await this.prisma.familyTree.findUnique({ where: { slug: `${slug}-fam` }, include }));
+    return { tree, unit: null, redirectTo: null as string | null };
+  }
+
+  private async treeBySlug(slug: string) {
+    return (await this.resolveSlug(slug)).tree;
+  }
+
+  async getPublicFamily(slug: string, opts: { viewerId?: string | null } = {}) {
+    const { tree, unit, redirectTo } = await this.resolveSlug(slug);
 
     // Public reads never mutate data. Slugs wiped by old bugs are restored by
     // the admin endpoint POST /trees/recover-slugs, not on page view.
@@ -1785,17 +1798,20 @@ export class TreeService {
     const hydrated = await this.hydrateLinkedFamilyConfigs(tree.layoutMembers, tree.id, tree.userId);
     const [viewerIsFamily, privacy] = await Promise.all([this.isFamilyViewer(tree, opts.viewerId), this.nodePrivacy(tree.id)]);
     const members = filterMembersForViewer(hydrated, { viewerIsFamily, privacyOf: (id) => privacy.get(id) });
+    // F3-01 — the page is a FamilyUnit; its profile wins over the rendering tree's.
+    const profile = unit ?? tree;
     return {
       viewerIsFamily,
-      slug: tree.slug,
-      name: mainFamilyName?.trim() || tree.user?.name || tree.name,
-      description: tree.description,
-      coverImage: tree.coverImage,
-      familyImage: tree.familyImage,
-      familyBio: tree.familyBio,
-      marriageDate: tree.marriageDate,
-      marriageStatus: tree.marriageStatus,
-      headName: tree.headName,
+      slug: unit?.slug ?? tree.slug,
+      redirectTo,
+      name: unit?.name || mainFamilyName?.trim() || tree.user?.name || tree.name,
+      description: profile.description,
+      coverImage: profile.coverImage,
+      familyImage: profile.familyImage,
+      familyBio: profile.familyBio,
+      marriageDate: profile.marriageDate,
+      marriageStatus: profile.marriageStatus,
+      headName: profile.headName,
       config: tree.layoutConfig ?? null,
       members,
       owner: tree.user,
@@ -1813,10 +1829,7 @@ export class TreeService {
       throw new BadRequestException('Bagian ini adalah pemilik silsilah, tidak bisa diklaim');
     }
 
-    let tree = await this.prisma.familyTree.findUnique({ where: { slug } });
-    if (!tree && !slug.endsWith('-fam')) {
-      tree = await this.prisma.familyTree.findUnique({ where: { slug: `${slug}-fam` } });
-    }
+    const tree = await this.treeBySlug(slug);
     if (!tree) throw new NotFoundException('Keluarga tidak ditemukan');
 
     // Don't allow claiming your own tree's nodes
@@ -2006,17 +2019,7 @@ export class TreeService {
 
   /** Public personal-profile page resolved by tree slug + username. */
   async getPublicProfile(slug: string, username: string, opts: { viewerId?: string | null } = {}) {
-    let tree = await this.prisma.familyTree.findUnique({
-      where: { slug },
-      select: { id: true, slug: true, name: true, layoutConfig: true, userId: true },
-    });
-    // Fallback: try slug + "-fam"
-    if (!tree && !slug.endsWith('-fam')) {
-      tree = await this.prisma.familyTree.findUnique({
-        where: { slug: `${slug}-fam` },
-        select: { id: true, slug: true, name: true, layoutConfig: true, userId: true },
-      });
-    }
+    const tree = await this.treeBySlug(slug);
     if (!tree) throw new NotFoundException('Keluarga tidak ditemukan');
 
     const user = await this.prisma.user.findUnique({
@@ -2130,26 +2133,13 @@ export class TreeService {
 
   /** Check if a user is the owner of a tree by slug. */
   async isTreeOwner(slug: string, userId: string): Promise<boolean> {
-    let tree = await this.prisma.familyTree.findUnique({ where: { slug }, select: { userId: true } });
-    if (!tree && !slug.endsWith('-fam')) {
-      tree = await this.prisma.familyTree.findUnique({ where: { slug: `${slug}-fam` }, select: { userId: true } });
-    }
+    const tree = await this.treeBySlug(slug);
     return tree?.userId === userId;
   }
 
   /** Check if a user is a member (or owner) of a tree by slug. */
   async isTreeMember(slug: string, userId: string): Promise<boolean> {
-    let tree = await this.prisma.familyTree.findUnique({
-      where: { slug },
-      select: { id: true, userId: true, layoutMembers: true },
-    });
-    // Fallback: try slug + "-fam"
-    if (!tree && !slug.endsWith('-fam')) {
-      tree = await this.prisma.familyTree.findUnique({
-        where: { slug: `${slug}-fam` },
-        select: { id: true, userId: true, layoutMembers: true },
-      });
-    }
+    const tree = await this.treeBySlug(slug);
     if (!tree) return false;
     if (tree.userId === userId) return true;
 
@@ -2198,10 +2188,7 @@ export class TreeService {
 
   /** Generate a time-limited token for a public family/profile page. */
   async generatePublicLinkToken(userId: string, slug: string, username?: string) {
-    let tree = await this.prisma.familyTree.findUnique({ where: { slug } });
-    if (!tree && !slug.endsWith('-fam')) {
-      tree = await this.prisma.familyTree.findUnique({ where: { slug: `${slug}-fam` } });
-    }
+    const tree = await this.treeBySlug(slug);
     if (!tree) throw new NotFoundException('Keluarga tidak ditemukan');
 
     // Only the tree owner can generate tokens for their family
@@ -2225,9 +2212,10 @@ export class TreeService {
   async validatePublicLinkToken(token: string, slug: string, username?: string): Promise<boolean> {
     const record = await this.prisma.publicLinkToken.findUnique({ where: { token } });
     if (!record) throw new ForbiddenException('Token link publik tidak valid');
-    // Accept both exact slug and slug-fam variant (slug may have been regenerated)
-    if (record.slug !== slug && record.slug !== `${slug}-fam` && `${record.slug}-fam` !== slug) {
-      throw new ForbiddenException('Token tidak sesuai untuk keluarga ini');
+    // Same family page under another name (alias, renamed slug, "-fam" variant) is fine (F3-01).
+    if (record.slug !== slug) {
+      const [a, b] = await Promise.all([this.treeBySlug(record.slug), this.treeBySlug(slug)]);
+      if (!a || !b || a.id !== b.id) throw new ForbiddenException('Token tidak sesuai untuk keluarga ini');
     }
     if (username && record.username && record.username !== username) {
       throw new ForbiddenException('Token tidak sesuai untuk profil ini');

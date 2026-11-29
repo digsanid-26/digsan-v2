@@ -104,6 +104,7 @@ describe('Unlink & leave (e2e)', () => {
       await prisma.mergeCandidate.deleteMany({ where: { id: { in: orphan } } });
       await prisma.familyNodeMember.deleteMany({ where: { userId: { in: ids } } });
       await prisma.familyTree.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.familyUnit.deleteMany({ where: { treeId: null, unionId: null, singlePersonId: null } });
       await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
       await prisma.refreshToken.deleteMany({ where: { userId: { in: ids } } });
       await prisma.verificationToken.deleteMany({ where: { userId: { in: ids } } });
@@ -123,7 +124,8 @@ describe('Unlink & leave (e2e)', () => {
     expect((await http().get('/api/trees/me/links').set(as('c')).expect(200)).body).toEqual([
       expect.objectContaining({ nodeId: 'younger-0', householdMember: false }),
     ]);
-    expect((await treeOf('b'))!.slug).toBeNull();
+    // F3-01 — joining a household no longer retires the joiner's own slug.
+    expect((await treeOf('b'))!.slug).toBeTruthy();
   });
 
   it('leaving the household gives my own page back; I stay drawn in the tree', async () => {
@@ -161,11 +163,13 @@ describe('Unlink & leave (e2e)', () => {
   });
 
   it('an owner removing a household link gives that person their page back', async () => {
-    expect((await treeOf('d'))!.slug).toBeNull();
+    // F3-01 — Dewi's slug was never retired while she was in the household.
+    const own = (await treeOf('d'))!.slug;
+    expect(own).toBeTruthy();
     const l = await layoutOf('a');
     const { linkedUserId: _drop, ...dewi } = l.members['child-1'];
     await http().put('/api/trees/layout').set(as('a')).send({ members: { ...l.members, 'child-1': dewi }, baseUpdatedAt: l.updatedAt }).expect(200);
     expect(await prisma.familyNodeMember.findFirst({ where: { userId: users.d.id, isHead: false } })).toBeNull();
-    expect((await treeOf('d'))!.slug).toBeTruthy();
+    expect((await treeOf('d'))!.slug).toBe(own);
   });
 });

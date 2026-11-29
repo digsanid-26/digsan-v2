@@ -17,6 +17,7 @@ import { GenealogyService } from '../src/modules/genealogy/genealogy.service';
 import { PermissionService } from '../src/modules/genealogy/permission.service';
 import { ProposalService } from '../src/modules/genealogy/proposal.service';
 import { RelationService } from '../src/modules/genealogy/relation.service';
+import { FamilyUnitService } from '../src/modules/genealogy/family-unit.service';
 
 async function main() {
   const apply = process.argv.includes('--apply');
@@ -30,6 +31,7 @@ async function main() {
     const sync = new GraphSyncService(
       prisma, graph, new ConfigService(), MergeService.standalone(prisma, graph),
       permissions, ProposalService.standalone(prisma, permissions), RelationService.standalone(prisma, permissions),
+      new FamilyUnitService(prisma),
     );
     const report = await sync.backfill({ dryRun: !apply });
 

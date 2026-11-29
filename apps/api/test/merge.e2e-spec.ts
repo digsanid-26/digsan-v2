@@ -90,6 +90,7 @@ describe('Merge duplicates (e2e)', () => {
       await prisma.mergeCandidate.deleteMany({ where: { id: { in: orphan } } });
       await prisma.familyNodeMember.deleteMany({ where: { userId: { in: ids } } });
       await prisma.familyTree.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.familyUnit.deleteMany({ where: { treeId: null, unionId: null, singlePersonId: null } });
       await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
       await prisma.refreshToken.deleteMany({ where: { userId: { in: ids } } });
       await prisma.verificationToken.deleteMany({ where: { userId: { in: ids } } });

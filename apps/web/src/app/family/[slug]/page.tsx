@@ -97,11 +97,16 @@ export default function PublicFamilyPage() {
     const tokens = getTokens();
     publicTreeApi
       .getFamily<Partial<TreeConfig>, Members>(slug, linkToken ?? undefined, tokens?.accessToken)
-      .then((res) => { if (!cancelled) setData(res); })
+      .then((res) => {
+        if (cancelled) return;
+        setData(res);
+        // F3-01 — an old slug (e.g. a partner's former page) redirects to the family's page.
+        if (res.redirectTo && res.redirectTo !== slug) router.replace(`/family/${encodeURIComponent(res.redirectTo)}${window.location.search}`);
+      })
       .catch((e: Error) => { if (!cancelled) setError(e.message || 'Gagal memuat keluarga'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [slug, linkToken]);
+  }, [slug, linkToken, router]);
 
   const config: TreeConfig = useMemo(
     () => ({ ...DEFAULT_CONFIG, ...(data?.config ?? {}) }),

@@ -4,6 +4,7 @@ import { GenealogyController } from './genealogy.controller';
 import { GenealogyService } from './genealogy.service';
 import { GraphRepository } from './graph.repository';
 import { GraphSyncService } from './graph-sync.service';
+import { FamilyUnitService } from './family-unit.service';
 import { MergeService } from './merge.service';
 import { PermissionService } from './permission.service';
 import { ProposalService } from './proposal.service';
@@ -14,7 +15,7 @@ import { DisputeService } from './dispute.service';
 @Module({
   imports: [NotificationModule],
   controllers: [GenealogyController],
-  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, GraphSyncService],
-  exports: [GraphSyncService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
+  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService],
+  exports: [GraphSyncService, FamilyUnitService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
 })
 export class GenealogyModule {}

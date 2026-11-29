@@ -62,6 +62,7 @@ describe('Family tree authority (e2e)', () => {
       const allIds = [...ids, ...earlyAccess.map((u) => u.id)];
       await prisma.familyNodeMember.deleteMany({ where: { userId: { in: allIds } } });
       await prisma.familyTree.deleteMany({ where: { userId: { in: allIds } } });
+      await prisma.familyUnit.deleteMany({ where: { treeId: null, unionId: null, singlePersonId: null } });
       await prisma.notification.deleteMany({ where: { userId: { in: allIds } } });
       await prisma.refreshToken.deleteMany({ where: { userId: { in: allIds } } });
       await prisma.verificationToken.deleteMany({ where: { userId: { in: allIds } } });
