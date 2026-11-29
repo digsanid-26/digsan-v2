@@ -1518,7 +1518,7 @@ export default function PublicFamilyPage() {
               )}
               {viewMode === 'graph' && graphView ? (
                 <p className="text-center text-white/25 text-xs mt-2">
-                  Geser untuk menjelajah, gulir/pinch untuk memperbesar. Lingkaran bergaris hijau membuka halaman keluarganya.
+                  Klik gelembung biru (↑ orang tua, ↔ saudara, ↓ anak, + pasangan lain) untuk membuka cabang; cabang terakhir disorot, yang lama diredupkan. Lingkaran bergaris hijau membuka halaman keluarganya.
                 </p>
               ) : viewMode === 'familynode' ? (
                 <p className="text-center text-white/25 text-xs mt-2">

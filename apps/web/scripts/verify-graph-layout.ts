@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { layoutGraph, NODE_GAP_X, type LayoutParentage, type LayoutUnion } from '../src/lib/graphLayout';
+import { closeBranch, disclose, openBranch, relativesOf, type Branch } from '../src/lib/graphExpand';
 
 let failures = 0;
 const check = (label: string, ok: boolean, extra = '') => {
@@ -90,7 +91,36 @@ function generic(label: string, ids: string[], parentages: LayoutParentage[], un
   check('large family: children under the couple', near(mid('P3', 'P4'), mid('P1', 'P2')));
 }
 
-// 6. Empty.
+// 6. Branch-by-branch exploration on the same family (legacy-style interaction).
+{
+  const f = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/large-family.json'), 'utf8'));
+  const parentages: LayoutParentage[] = f.parentages.map((p: { parent: string; child: string; order: number | null }) => ({ parentId: p.parent, childId: p.child, kind: 'BIOLOGICAL', birthOrder: p.order }));
+  const unions: LayoutUnion[] = f.unions.map((u: { a: string; b: string }) => ({ aId: u.a, bId: u.b }));
+  const rel = relativesOf(parentages, unions);
+  const bubble = (d: ReturnType<typeof disclose>, id: string, kind: string) => d.bubbles.find((b) => b.personId === id && b.kind === kind)?.count ?? 0;
+
+  const core = disclose(f.members, rel, []);
+  const coreIds = ['P1', 'P2', 'P3', 'P4', 'P53', 'P54', 'P5', 'P6', 'P55', 'P56'];
+  check('explore: core = couple, children, both sets of parents', core.visible.size === coreIds.length && coreIds.every((id) => core.visible.has(id)), [...core.visible].join(','));
+  check('explore: bubble for the husband’s siblings (3 + 2 half)', bubble(core, 'P1', 'siblings') === 5, String(bubble(core, 'P1', 'siblings')));
+  check('explore: bubble for the father’s parents and siblings', bubble(core, 'P5', 'parents') === 2 && bubble(core, 'P5', 'siblings') === 7);
+  check('explore: no bubble for already visible people', bubble(core, 'P1', 'children') === 0 && bubble(core, 'P1', 'partners') === 0);
+
+  let open: Branch[] = openBranch([], { personId: 'P5', kind: 'siblings' });
+  const uncles = disclose(f.members, rel, open);
+  check('explore: opening the father’s siblings shows them with the grandparents', ['P10', 'P11', 'P15', 'P16', 'P45'].every((id) => uncles.visible.has(id)) && !uncles.visible.has('P12'));
+  check('explore: newly revealed people belong to that branch', uncles.revealedBy.get('P16') === 0 && uncles.revealedBy.get('P1') === -1);
+  open = openBranch(open, { personId: 'P16', kind: 'children' });
+  const cousins = disclose(f.members, rel, open);
+  check('explore: a revealed aunt opens her children (with her partner)', ['P40', 'P44', 'P39'].every((id) => cousins.visible.has(id)) && cousins.revealedBy.get('P40') === 1);
+  const l = layoutGraph([...cousins.visible].map((id) => ({ id })), parentages.filter((p) => cousins.visible.has(p.parentId) && cousins.visible.has(p.childId)), unions, f.members);
+  check('explore: far fewer people drawn than the whole family', l.nodes.length < 30 && l.nodes.length === cousins.visible.size, String(l.nodes.length));
+  const closed = disclose(f.members, rel, closeBranch(open, { personId: 'P5', kind: 'siblings' }));
+  check('explore: closing a branch closes the branches opened from it', !closed.visible.has('P16') && !closed.visible.has('P40') && closed.branches.length === 0);
+  check('explore: re-opening an open branch brings it to the front', openBranch(open, { personId: 'P5', kind: 'siblings' }).at(-1)!.personId === 'P5');
+}
+
+// 7. Empty.
 check('empty: no nodes', layoutGraph([], [], [], []).nodes.length === 0);
 
 console.log(failures ? `\n${failures} FAILED` : '\nAll graph layout checks passed');
