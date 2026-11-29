@@ -20,8 +20,9 @@
 ## Family tree rules (see docs/tasklist-perbaikan.md)
 - Layout data lives in `FamilyTree.layoutMembers` (JSON, 0-based keys: `self`, `spouse-0`, `child-0`, `parent-0`, `older-0`, `younger-0`, `gpP-0`, `gpM-0`, `uncle[PM][oy]-0`).
 - Pure authority helpers: `apps/api/src/modules/tree/tree-layout.util.ts` (unit-tested). Clients can never set `linkedUserId`/`verified`/`claimedByUserId`/`earlyAccess`/`username` directly; new links become `NodeLinkRequest`s approved by the target.
+- Tree module services are layered (F3-06), each may only inject the ones before it: `TreeAccessService` → `PublicPageService` → `FamilyNodeService` → `LinkService` → `ConsentService`/`ClaimService` → `InvitationService`; `TreeService` (CRUD, layout, members, traversal, early access) on top. Shared helpers (ownership checks, `updateLayoutAtomically`, default trees, unique slugs) live in `TreeAccessService`.
 - Only household circles (spouse/children) join the owner's Family Node; parents/siblings never do.
-- Public family pages are `FamilyUnit`s (F3-01): one per Union or per person without a partner, derived by `FamilyUnitService.syncForTree` after each graph sync. Never set a tree's `slug` to null to "retire" it — extra slugs become `FamilySlugAlias`es. Resolve public slugs only through `TreeService.resolveSlug` / `treeBySlug`. E2e `afterAll` must delete orphan units (`treeId/unionId/singlePersonId` all null).
+- Public family pages are `FamilyUnit`s (F3-01): one per Union or per person without a partner, derived by `FamilyUnitService.syncForTree` after each graph sync. Never set a tree's `slug` to null to "retire" it — extra slugs become `FamilySlugAlias`es. Resolve public slugs only through `PublicPageService.resolveSlug` / `treeBySlug`. E2e `afterAll` must delete orphan units (`treeId/unionId/singlePersonId` all null).
 - GET endpoints must not write. `super_user` is never a cross-tree bypass — use tree ownership or `admin`/`super_admin`.
 - Layout writes use compare-and-swap on `updatedAt` (`updateLayoutAtomically`); `PUT /trees/layout` accepts `baseUpdatedAt` and returns 409 on stale writes.
 

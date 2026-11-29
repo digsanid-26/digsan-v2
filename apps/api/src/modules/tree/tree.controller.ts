@@ -7,6 +7,12 @@ import { JwtService } from '@nestjs/jwt';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TreeService } from './tree.service';
+import { PublicPageService } from './public-page.service';
+import { FamilyNodeService } from './family-node.service';
+import { LinkService } from './link.service';
+import { ConsentService } from './consent.service';
+import { ClaimService } from './claim.service';
+import { InvitationService } from './invitation.service';
 import { FamilyUnitService } from '../genealogy/family-unit.service';
 import { CreateTreeDto } from './dto/create-tree.dto';
 import { UpdateTreeDto } from './dto/update-tree.dto';
@@ -33,7 +39,15 @@ const requireAdmin = (roles?: string[]) => {
 @UseGuards(AuthGuard('jwt'))
 @Controller('trees')
 export class TreeController {
-  constructor(private readonly treeService: TreeService) {}
+  constructor(
+    private readonly treeService: TreeService,
+    private readonly publicPages: PublicPageService,
+    private readonly familyNodes: FamilyNodeService,
+    private readonly links: LinkService,
+    private readonly consents: ConsentService,
+    private readonly claims: ClaimService,
+    private readonly invitations: InvitationService,
+  ) {}
 
   // ─── TREE CRUD ──────────────────────────────────────────────
 
@@ -68,7 +82,7 @@ export class TreeController {
   @Get('link-requests/incoming')
   @ApiOperation({ summary: 'Pending requests asking the current user to confirm they are a circle in someone\'s tree' })
   async getIncomingLinkRequests(@CurrentUser('id') userId: string) {
-    return this.treeService.getIncomingLinkRequests(userId);
+    return this.links.getIncomingLinkRequests(userId);
   }
 
   @Patch('link-requests/:requestId')
@@ -78,27 +92,27 @@ export class TreeController {
     @CurrentUser('id') userId: string,
     @Body() dto: RespondLinkRequestDto,
   ) {
-    return this.treeService.respondLinkRequest(userId, requestId, dto.approve);
+    return this.links.respondLinkRequest(userId, requestId, dto.approve);
   }
 
   @Post('sync-linked-user/:nodeId')
   @ApiOperation({ summary: 'Sync avatar and info from linked user account into member node' })
   async syncLinkedUser(@CurrentUser('id') userId: string, @Param('nodeId') nodeId: string) {
-    return this.treeService.syncLinkedUser(userId, nodeId);
+    return this.links.syncLinkedUser(userId, nodeId);
   }
 
   @Post('recover-slugs')
   @ApiOperation({ summary: 'Recover slugs for trees that had them wiped (admin only)' })
   async recoverSlugs(@CurrentUser('roles') roles?: string[]) {
     requireAdmin(roles);
-    return this.treeService.recoverSlugs();
+    return this.familyNodes.recoverSlugs();
   }
 
   @Post('backfill-family-nodes')
   @ApiOperation({ summary: 'Derive FamilyNodeMember rows from existing links so each household shares one slug (admin only)' })
   async backfillFamilyNodes(@CurrentUser('roles') roles?: string[]) {
     requireAdmin(roles);
-    return this.treeService.backfillFamilyNodeMembers();
+    return this.familyNodes.backfillFamilyNodeMembers();
   }
 
   @Post('repair-family-links')
@@ -106,7 +120,7 @@ export class TreeController {
   @ApiQuery({ name: 'apply', required: false, type: Boolean })
   async repairFamilyLinks(@CurrentUser('roles') roles?: string[], @Query('apply') apply?: string) {
     requireAdmin(roles);
-    return this.treeService.repairFamilyLinks(apply === 'true');
+    return this.familyNodes.repairFamilyLinks(apply === 'true');
   }
 
   // ─── FAMILY NODE (shared household page) ────────────────────
@@ -118,26 +132,26 @@ export class TreeController {
     @CurrentUser('roles') roles: string[] = [],
     @Body() dto: SaveFamilyNodeSliceDto,
   ) {
-    return this.treeService.saveFamilyNodeSlice(userId, dto.members, roles);
+    return this.familyNodes.saveFamilyNodeSlice(userId, dto.members, roles);
   }
 
   @Delete('family-node/membership')
   @ApiOperation({ summary: 'Leave the current Family Node (the caller gets their own family page again)' })
   async leaveFamilyNode(@CurrentUser('id') userId: string) {
-    const res = await this.treeService.leaveFamilyNode(userId);
+    const res = await this.familyNodes.leaveFamilyNode(userId);
     return { message: 'Anda telah keluar dari Family Node', ...res };
   }
 
   @Get('me/links')
   @ApiOperation({ summary: "Circles in other people's trees tied to my account (F2-08)" })
   async myLinks(@CurrentUser('id') userId: string) {
-    return this.treeService.myLinks(userId);
+    return this.familyNodes.myLinks(userId);
   }
 
   @Delete('me/links/:treeId/:nodeId')
   @ApiOperation({ summary: 'Release my account from a circle in someone else\'s tree ("ini bukan saya lagi")' })
   async releaseMyLink(@CurrentUser('id') userId: string, @Param('treeId') treeId: string, @Param('nodeId') nodeId: string) {
-    return this.treeService.releaseMyLink(userId, treeId, nodeId);
+    return this.familyNodes.releaseMyLink(userId, treeId, nodeId);
   }
 
   @Put('slug')
@@ -153,19 +167,19 @@ export class TreeController {
   @Get('consents')
   @ApiOperation({ summary: 'List consent requests created by the current user (with statuses)' })
   async getTreeConsents(@CurrentUser('id') userId: string) {
-    return this.treeService.getTreeConsents(userId);
+    return this.consents.getTreeConsents(userId);
   }
 
   @Post('consents')
   @ApiOperation({ summary: 'Request permission to manage a living member\'s sub-tree' })
   async requestConsent(@CurrentUser('id') userId: string, @Body() dto: RequestConsentDto) {
-    return this.treeService.requestConsent(userId, dto);
+    return this.consents.requestConsent(userId, dto);
   }
 
   @Get('consents/incoming')
   @ApiOperation({ summary: 'List pending consent requests addressed to the current user' })
   async getIncomingConsents(@CurrentUser('id') userId: string) {
-    return this.treeService.getIncomingConsents(userId);
+    return this.consents.getIncomingConsents(userId);
   }
 
   @Patch('consents/:consentId')
@@ -175,19 +189,19 @@ export class TreeController {
     @CurrentUser('id') userId: string,
     @Body() dto: RespondConsentDto,
   ) {
-    return this.treeService.respondConsent(userId, consentId, dto.grant);
+    return this.consents.respondConsent(userId, consentId, dto.grant);
   }
 
   @Delete('consents/:consentId')
   @ApiOperation({ summary: 'Revoke/cancel a consent (target or requester)' })
   async revokeConsent(@Param('consentId') consentId: string, @CurrentUser('id') userId: string) {
-    return this.treeService.revokeConsent(userId, consentId);
+    return this.consents.revokeConsent(userId, consentId);
   }
 
   @Post('invite')
   @ApiOperation({ summary: 'Send an email invitation for a node in the default tree' })
   async inviteByEmail(@CurrentUser('id') userId: string, @Body() dto: InviteMemberDto) {
-    return this.treeService.inviteByEmail(userId, dto);
+    return this.invitations.inviteByEmail(userId, dto);
   }
 
   @Post('connect-request')
@@ -196,13 +210,13 @@ export class TreeController {
     @CurrentUser('id') userId: string,
     @Body() body: { targetUserId: string; relationship: string; note?: string },
   ) {
-    return this.treeService.requestFamilyConnection(userId, body.targetUserId, body.relationship, body.note);
+    return this.invitations.requestFamilyConnection(userId, body.targetUserId, body.relationship, body.note);
   }
 
   @Post('claim')
   @ApiOperation({ summary: 'Claim an unclaimed node on a public family tree ("Apakah ini Anda?")' })
   async claimNode(@CurrentUser('id') userId: string, @Body() dto: ClaimNodeDto) {
-    return this.treeService.claimNode(userId, dto.slug, dto.nodeId);
+    return this.claims.claimNode(userId, dto.slug, dto.nodeId);
   }
 
   @Post('public-link')
@@ -211,20 +225,20 @@ export class TreeController {
     @CurrentUser('id') userId: string,
     @Body() body: { slug: string; username?: string },
   ) {
-    return this.treeService.generatePublicLinkToken(userId, body.slug, body.username);
+    return this.publicPages.generatePublicLinkToken(userId, body.slug, body.username);
   }
 
   @Get('search')
   @ApiOperation({ summary: 'Search users and families by name (min 3 chars)' })
   @ApiQuery({ name: 'q', required: true, type: String })
   async search(@CurrentUser('id') userId: string, @Query('q') q: string) {
-    return this.treeService.searchUsersAndFamilies(q, userId);
+    return this.invitations.searchUsersAndFamilies(q, userId);
   }
 
   @Get('invitations/pending')
   @ApiOperation({ summary: 'Get pending invitations for the current user' })
   async getPendingInvitations(@CurrentUser('id') userId: string) {
-    return this.treeService.getPendingInvitations(userId);
+    return this.invitations.getPendingInvitations(userId);
   }
 
   // ─── SUPER USER ENDPOINTS ───────────────────────────────────
@@ -238,7 +252,7 @@ export class TreeController {
   @Get('super-user/claims')
   @ApiOperation({ summary: 'Get all node claims on trees owned by the current user' })
   async getPendingClaims(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[]) {
-    return this.treeService.getPendingClaims(userId, roles);
+    return this.claims.getPendingClaims(userId, roles);
   }
 
   @Patch('super-user/claims/:claimId')
@@ -249,19 +263,19 @@ export class TreeController {
     @CurrentUser('roles') roles: string[],
     @Body() body: { approve: boolean },
   ) {
-    return this.treeService.respondToClaim(claimId, userId, roles, body.approve);
+    return this.claims.respondToClaim(claimId, userId, roles, body.approve);
   }
 
   @Get('claims/me')
   @ApiOperation({ summary: 'Get current user\'s own claims with statuses' })
   async getMyClaims(@CurrentUser('id') userId: string) {
-    return this.treeService.getMyClaims(userId);
+    return this.claims.getMyClaims(userId);
   }
 
   @Get('family-node/:id')
   @ApiOperation({ summary: 'Get Family Node profile data (for edit page)' })
   async getFamilyNode(@Param('id') id: string, @CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[]) {
-    return this.treeService.getFamilyNode(id, userId, roles);
+    return this.familyNodes.getFamilyNode(id, userId, roles);
   }
 
   @Post('early-access/:nodeId')
@@ -377,7 +391,7 @@ export class TreeController {
   @Get(':id/invitations')
   @ApiOperation({ summary: 'Get all invitations for a tree' })
   async getInvitations(@Param('id') treeId: string, @CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[]) {
-    return this.treeService.getInvitations(treeId, userId, roles);
+    return this.invitations.getInvitations(treeId, userId, roles);
   }
 
   @Post(':id/invitations')
@@ -388,7 +402,7 @@ export class TreeController {
     @CurrentUser('roles') roles: string[],
     @Body() dto: InviteMemberDto,
   ) {
-    return this.treeService.createInvitation(treeId, userId, dto, roles);
+    return this.invitations.createInvitation(treeId, userId, dto, roles);
   }
 
   @Delete(':id/invitations/:invitationId')
@@ -399,13 +413,13 @@ export class TreeController {
     @CurrentUser('id') userId: string,
     @CurrentUser('roles') roles: string[],
   ) {
-    return this.treeService.cancelInvitation(treeId, invitationId, userId, roles);
+    return this.invitations.cancelInvitation(treeId, invitationId, userId, roles);
   }
 
   @Post('invitations/:token/accept')
   @ApiOperation({ summary: 'Accept a tree invitation' })
   async acceptInvitation(@Param('token') token: string, @CurrentUser('id') userId: string) {
-    return this.treeService.acceptInvitation(token, userId);
+    return this.invitations.acceptInvitation(token, userId);
   }
 
   // ─── HUB CONNECTIONS ────────────────────────────────────────
@@ -413,7 +427,7 @@ export class TreeController {
   @Get(':id/connections')
   @ApiOperation({ summary: 'Get hub connections for a tree' })
   async getHubConnections(@Param('id') treeId: string) {
-    return this.treeService.getHubConnections(treeId);
+    return this.invitations.getHubConnections(treeId);
   }
 
   @Post(':id/connections')
@@ -424,7 +438,7 @@ export class TreeController {
     @CurrentUser('roles') roles: string[],
     @Body() body: { targetTreeId: string; type: 'MARRIAGE' | 'SIBLING' | 'PARENT_CHILD' | 'EXTENDED' },
   ) {
-    return this.treeService.requestHubConnection(sourceTreeId, body.targetTreeId, userId, body.type, roles);
+    return this.invitations.requestHubConnection(sourceTreeId, body.targetTreeId, userId, body.type, roles);
   }
 
   @Patch('connections/:connectionId')
@@ -434,7 +448,7 @@ export class TreeController {
     @CurrentUser('id') userId: string,
     @Body() body: { accept: boolean },
   ) {
-    return this.treeService.respondHubConnection(connectionId, userId, body.accept);
+    return this.invitations.respondHubConnection(connectionId, userId, body.accept);
   }
 
   // ─── GRAPH & TRAVERSAL ─────────────────────────────────────
@@ -479,7 +493,9 @@ export class TreeController {
 @ApiTags('Public Family Trees')
 @Controller('public/trees')
 export class PublicTreeController {
-  constructor(private readonly treeService: TreeService) {}
+  constructor(
+    private readonly treeService: TreeService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Browse public family trees' })
@@ -517,9 +533,9 @@ export class PublicTreeController {
 @Controller('public/family')
 export class PublicFamilyController {
   constructor(
-    private readonly treeService: TreeService,
     private readonly jwtService: JwtService,
     private readonly units: FamilyUnitService,
+    private readonly publicPages: PublicPageService,
   ) {}
 
   /** Extract userId from Bearer token if present and valid. */
@@ -544,13 +560,13 @@ export class PublicFamilyController {
     const userId = this.extractUserId(req);
     if (userId) {
       // Logged-in users can view any profile; family sees more (F2-09)
-      return this.treeService.getPublicProfileByUsername(username, { viewerId: userId });
+      return this.publicPages.getPublicProfileByUsername(username, { viewerId: userId });
     }
     if (token) {
       // Token validation still checks slug+username, but we don't have slug here.
       // The token's slug is used only for validation, not for resolution.
-      await this.treeService.validatePublicLinkTokenByUsername(token, username);
-      return this.treeService.getPublicProfileByUsername(username);
+      await this.publicPages.validatePublicLinkTokenByUsername(token, username);
+      return this.publicPages.getPublicProfileByUsername(username);
     }
     throw new ForbiddenException('Akses memerlukan token link yang valid atau login.');
   }
@@ -572,7 +588,7 @@ export class PublicFamilyController {
     const userId = this.extractUserId(req);
     if (!userId) {
       if (!token) throw new ForbiddenException('Akses memerlukan token link yang valid atau login terlebih dahulu.');
-      await this.treeService.validatePublicLinkToken(token, slug);
+      await this.publicPages.validatePublicLinkToken(token, slug);
     }
     const view = await this.units.view(slug, userId, up ? Number(up) : 3, down ? Number(down) : 2, mode);
     // A share link opens one page: no ways out to other families' pages.
@@ -589,11 +605,11 @@ export class PublicFamilyController {
     // Any logged-in member may browse any family page. What they actually see
     // depends on whether they are family of it (F2-09: contacts, private people).
     const userId = this.extractUserId(req);
-    if (userId) return this.treeService.getPublicFamily(slug, { viewerId: userId });
+    if (userId) return this.publicPages.getPublicFamily(slug, { viewerId: userId });
     // Anonymous visitors need a valid share link and are never treated as family.
     if (token) {
-      await this.treeService.validatePublicLinkToken(token, slug);
-      return this.treeService.getPublicFamily(slug);
+      await this.publicPages.validatePublicLinkToken(token, slug);
+      return this.publicPages.getPublicFamily(slug);
     }
 
     throw new ForbiddenException('Akses memerlukan token link yang valid atau login terlebih dahulu.');
@@ -608,10 +624,10 @@ export class PublicFamilyController {
     @Req() req: any,
   ) {
     const userId = this.extractUserId(req);
-    if (userId) return this.treeService.getPublicProfile(slug, username, { viewerId: userId });
+    if (userId) return this.publicPages.getPublicProfile(slug, username, { viewerId: userId });
     if (token) {
-      await this.treeService.validatePublicLinkToken(token, slug, username);
-      return this.treeService.getPublicProfile(slug, username);
+      await this.publicPages.validatePublicLinkToken(token, slug, username);
+      return this.publicPages.getPublicProfile(slug, username);
     }
 
     throw new ForbiddenException('Akses memerlukan token link yang valid atau login terlebih dahulu.');
