@@ -1,5 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -12,6 +12,7 @@ import { RelationService } from './relation.service';
 import { HistoryService } from './history.service';
 import { DisputeService } from './dispute.service';
 import { FamilyUnitService } from './family-unit.service';
+import { GraphWriteService } from './graph-write.service';
 
 class ResolveDisputeDto {
   @IsInt()
@@ -45,6 +46,80 @@ class AddStewardDto {
   userId!: string;
 }
 
+const PARENTAGE_KINDS = ['BIOLOGICAL', 'ADOPTIVE', 'STEP', 'FOSTER', 'GUARDIAN', 'DONOR', 'SURROGATE'] as const;
+const UNION_STATUSES = ['ONGOING', 'DIVORCED', 'WIDOWED', 'ANNULLED', 'SEPARATED', 'UNKNOWN'] as const;
+
+/** F3-08 — add a relative (new person or one already in my family) to someone in my graph. */
+class AddRelativeDto {
+  @IsIn(['parent', 'child', 'partner', 'sibling'])
+  as!: 'parent' | 'child' | 'partner' | 'sibling';
+
+  @IsString()
+  of!: string;
+
+  @IsOptional() @IsString()
+  personId?: string;
+
+  @IsOptional() @IsString() @MaxLength(60)
+  username?: string;
+
+  /** displayName, sex, vitalStatus, photo, birthDate, deathDate, birthPlace */
+  @IsOptional() @IsObject()
+  person?: Record<string, unknown>;
+
+  @IsOptional() @IsIn(PARENTAGE_KINDS)
+  kind?: (typeof PARENTAGE_KINDS)[number];
+
+  @IsOptional() @IsString()
+  otherParentId?: string;
+
+  @IsOptional() @IsArray() @ArrayMaxSize(4) @IsString({ each: true })
+  sharedParentIds?: string[];
+
+  @IsOptional() @IsIn(['ONGOING', 'DIVORCED', 'WIDOWED', 'UNKNOWN'])
+  unionStatus?: 'ONGOING' | 'DIVORCED' | 'WIDOWED' | 'UNKNOWN';
+
+  @IsOptional() @IsInt() @Min(0)
+  birthOrder?: number;
+}
+
+class RelationDetailsDto {
+  @IsOptional() @IsIn(PARENTAGE_KINDS)
+  kind?: (typeof PARENTAGE_KINDS)[number];
+
+  @IsOptional() @IsIn(['CONFIRMED', 'PROBABLE', 'ASSUMED', 'DISPUTED', 'UNKNOWN'])
+  certainty?: 'CONFIRMED' | 'PROBABLE' | 'ASSUMED' | 'DISPUTED' | 'UNKNOWN';
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(0)
+  birthOrder?: number | null;
+
+  @IsOptional() @IsIn(UNION_STATUSES)
+  status?: (typeof UNION_STATUSES)[number];
+
+  @IsOptional() @IsIn(['MARRIAGE_CIVIL', 'MARRIAGE_RELIGIOUS', 'MARRIAGE_SIRI', 'CUSTOMARY', 'PARTNERSHIP', 'UNKNOWN'])
+  unionKind?: 'MARRIAGE_CIVIL' | 'MARRIAGE_RELIGIOUS' | 'MARRIAGE_SIRI' | 'CUSTOMARY' | 'PARTNERSHIP' | 'UNKNOWN';
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString()
+  startDate?: string | null;
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString()
+  endDate?: string | null;
+}
+
+class PositionsDto {
+  @IsObject()
+  positions!: Record<string, { x: number; y: number }>;
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString()
+  baseUpdatedAt?: string | null;
+}
+
+const relationKind = (kind: string): 'PARENTAGE' | 'UNION' => {
+  const k = kind.toUpperCase();
+  if (k !== 'PARENTAGE' && k !== 'UNION') throw new BadRequestException('Jenis hubungan tidak dikenal');
+  return k;
+};
+
 const requireAdmin = (roles?: string[]) => {
   if (!roles?.some((r) => ['admin', 'super_admin'].includes(r))) throw new ForbiddenException('Akses ditolak');
 };
@@ -64,7 +139,49 @@ export class GenealogyController {
     private readonly history: HistoryService,
     private readonly disputes: DisputeService,
     private readonly units: FamilyUnitService,
+    private readonly writes: GraphWriteService,
   ) {}
+
+  // ─── F3-08 — writing the graph directly ─────────────────────
+
+  @Get('me/editor')
+  @ApiOperation({ summary: 'My family graph for editing: relation ids, edit rights per person, what I assert, my positions (F3-08)' })
+  async editor(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined) {
+    return this.writes.editor({ userId, roles: roles ?? [] });
+  }
+
+  @Post('me/relatives')
+  @ApiOperation({ summary: 'Add a parent / child / partner / sibling to someone in my family (new person or existing one) (F3-08)' })
+  async addRelative(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Body() dto: AddRelativeDto) {
+    return this.writes.addRelative({ userId, roles: roles ?? [] }, dto);
+  }
+
+  @Patch('relations/:kind/:id/details')
+  @ApiOperation({ summary: 'Change a relation: parentage kind/certainty/birth order, union status/kind/dates (F3-08)' })
+  async updateRelation(
+    @CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined,
+    @Param('kind') kind: string, @Param('id') id: string, @Body() dto: RelationDetailsDto,
+  ) {
+    return this.writes.updateRelation({ userId, roles: roles ?? [] }, relationKind(kind), id, dto);
+  }
+
+  @Delete('relations/:kind/:id')
+  @ApiOperation({ summary: 'Remove a relation from my family: withdraws my assertion (and rejects it when it involves me) (F3-08)' })
+  async retractRelation(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('kind') kind: string, @Param('id') id: string) {
+    return this.writes.retractRelation({ userId, roles: roles ?? [] }, relationKind(kind), id);
+  }
+
+  @Delete('persons/:personId')
+  @ApiOperation({ summary: 'Delete a person only I record (no account, no other stewards or trees) (F3-08)' })
+  async deletePerson(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
+    return this.writes.deletePerson({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Put('me/positions')
+  @ApiOperation({ summary: 'Save my editor circle positions; 409 when baseUpdatedAt is stale (F3-08)' })
+  async savePositions(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Body() dto: PositionsDto) {
+    return this.writes.savePositions({ userId, roles: roles ?? [] }, dto.positions, dto.baseUpdatedAt);
+  }
 
   @Get('disputes')
   @ApiOperation({ summary: 'Open data disputes I am part of or may settle (F2-07)' })
@@ -103,9 +220,7 @@ export class GenealogyController {
     @Param('id') id: string,
     @Body() dto: MergeDecisionDto,
   ) {
-    const k = kind.toUpperCase();
-    if (k !== 'PARENTAGE' && k !== 'UNION') throw new BadRequestException('Jenis hubungan tidak dikenal');
-    return this.relations.decide(userId, k, id, dto.approve);
+    return this.relations.decide(userId, relationKind(kind), id, dto.approve);
   }
 
   @Post('persons/:personId/proposals')

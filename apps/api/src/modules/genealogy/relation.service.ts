@@ -53,12 +53,13 @@ export class RelationService {
     if (!rel) return null;
     const [ends, assertions, decisions] = await Promise.all([
       this.endsOf(db, rel.ends),
-      db.graphAssertion.findMany({ where: { kind, targetId: id }, select: { tree: { select: { userId: true } } } }),
+      db.graphAssertion.findMany({ where: { kind, targetId: id }, select: { userId: true, tree: { select: { userId: true } } } }),
       db.relationConfirmation.findMany({ where: { kind, targetId: id }, select: { userId: true, approve: true } }),
     ]);
     const evaluation = evaluateRelation(
       ends,
-      new Set(assertions.map((a) => a.tree.userId)),
+      // A tree asserts on behalf of its owner; a direct (F3-08) assertion on behalf of its user.
+      new Set(assertions.map((a) => a.userId ?? a.tree?.userId).filter((u): u is string => !!u)),
       new Map(decisions.map((d) => [d.userId, d.approve])),
     );
     if (evaluation.status !== rel.status && ['PROPOSED', 'CONFIRMED', 'REJECTED'].includes(rel.status)) {
@@ -100,6 +101,21 @@ export class RelationService {
       this.notifications.create({
         userId, type: 'SYSTEM' as any, title: 'Konfirmasi hubungan keluarga', message: msg,
         data: { kind: 'RELATION_CONFIRM', treeId },
+      }).catch(() => undefined);
+      this.notifications.sendPushSafe(userId, 'Konfirmasi hubungan keluarga', msg).catch(() => undefined);
+    }
+  }
+
+  /** F3-08 — after a direct graph write: one notification per person asked to confirm. */
+  async notifyPendingBy(actorId: string, counts: Map<string, number>) {
+    if (!counts.size) return;
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { name: true } });
+    for (const [userId, n] of counts) {
+      if (userId === actorId) continue;
+      const msg = `${actor?.name ?? 'Anggota keluarga'} mencatat ${n} hubungan keluarga yang melibatkan Anda. Mohon konfirmasi.`;
+      await this.notifications.create({
+        userId, type: 'SYSTEM' as any, title: 'Konfirmasi hubungan keluarga', message: msg,
+        data: { kind: 'RELATION_CONFIRM' },
       }).catch(() => undefined);
       this.notifications.sendPushSafe(userId, 'Konfirmasi hubungan keluarga', msg).catch(() => undefined);
     }

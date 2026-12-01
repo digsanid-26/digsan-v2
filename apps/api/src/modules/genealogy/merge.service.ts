@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Certainty, type ParentageKind, type UnionKind, type UnionStatus } from '@prisma/client';
 import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { GraphRepository, type Db } from './graph.repository';
@@ -7,6 +7,11 @@ import { chooseSurvivor, findMergeCandidates, mergeBlocker, type MergePerson } f
 import { GenealogyService } from './genealogy.service';
 import { PermissionService } from './permission.service';
 import { RelationService } from './relation.service';
+
+/** F3-08 — a relation users asserted directly, recorded so unmerge can give it back. */
+type DirectRelation =
+  | { kind: 'PARENTAGE'; users: string[]; parentId: string; childId: string; parentageKind: ParentageKind; certainty: Certainty; birthOrder: number | null }
+  | { kind: 'UNION'; users: string[]; aId: string; bId: string | null; status: UnionStatus; unionKind: UnionKind };
 
 type Notifier = Pick<NotificationService, 'create' | 'sendPushSafe'>;
 
@@ -226,6 +231,9 @@ export class MergeService {
         dropStewards: await tx.personSteward.findMany({ where: { personId: drop.id }, select: { userId: true, role: true, grantedById: true } }),
         keepStewards: (await tx.personSteward.findMany({ where: { personId: keep.id }, select: { userId: true } })).map((s) => s.userId),
         alias: null as string | null,
+        // F3-08 — relations asserted directly by users have no tree to rebuild them from.
+        direct: await this.directRelationsOf(tx, drop.id),
+        keepDirect: await this.directRelationsOf(tx, keep.id),
       };
       const namesBefore = new Set((await tx.personName.findMany({ where: { personId: keep.id }, select: { id: true } })).map((n) => n.id));
       const filled = await this.fillProfile(tx, keep, drop);
@@ -279,7 +287,7 @@ export class MergeService {
     const rev = await this.prisma.personRevision.findFirst({ where: { personId: dropId, source: 'MERGE' }, orderBy: { createdAt: 'desc' } });
     const diff = (rev?.diff ?? {}) as Record<string, any>;
     if (!diff.undo) throw new BadRequestException('Penggabungan ini dibuat sebelum fitur pembatalan tersedia, sehingga tidak bisa dibatalkan otomatis');
-    const undo = diff.undo as { maps: string[]; names: string[]; proposals: string[]; dropStewards: { userId: string; role: any; grantedById: string | null }[]; keepStewards: string[]; alias: string | null };
+    const undo = diff.undo as { maps: string[]; names: string[]; proposals: string[]; dropStewards: { userId: string; role: any; grantedById: string | null }[]; keepStewards: string[]; alias: string | null; direct?: DirectRelation[]; keepDirect?: DirectRelation[] };
     const filled = (diff.filled ?? {}) as Record<string, unknown>;
 
     return this.prisma.$transaction(async (tx) => {
@@ -310,6 +318,7 @@ export class MergeService {
         if (JSON.stringify(curS ?? null) === JSON.stringify(vS ?? null)) revert[f] = empty[f];
       }
       if (Object.keys(revert).length) await tx.person.update({ where: { id: keepId }, data: { ...revert, version: { increment: 1 } } as any });
+      for (const rel of undo.direct ?? []) await this.restoreDirectRelation(tx, rel, keepId, dropId, undo.keepDirect ?? []);
 
       await tx.mergeCandidate.update({ where: { id: candidateId }, data: { status: 'REJECTED', resolvedAt: new Date() } });
       await tx.personRevision.create({ data: { personId: dropId, actorId: actor.userId, source: 'MERGE', diff: { unmerged: true, from: keepId } as any } });
@@ -339,6 +348,66 @@ export class MergeService {
     return out;
   }
 
+  /** Relations touching `personId` that users asserted directly in the graph (F3-08). */
+  private async directRelationsOf(tx: Prisma.TransactionClient, personId: string): Promise<DirectRelation[]> {
+    const out: DirectRelation[] = [];
+    const usersOf = async (kind: 'PARENTAGE' | 'UNION', targetId: string) =>
+      (await tx.graphAssertion.findMany({ where: { kind, targetId, userId: { not: null } }, select: { userId: true } })).map((a) => a.userId!);
+    for (const p of await tx.parentage.findMany({ where: { OR: [{ parentId: personId }, { childId: personId }] } })) {
+      const users = await usersOf('PARENTAGE', p.id);
+      if (users.length) out.push({ kind: 'PARENTAGE', users, parentId: p.parentId, childId: p.childId, parentageKind: p.kind, certainty: p.certainty, birthOrder: p.birthOrder });
+    }
+    for (const u of await tx.union.findMany({ where: { OR: [{ partnerAId: personId }, { partnerBId: personId }] } })) {
+      const users = await usersOf('UNION', u.id);
+      if (users.length) out.push({ kind: 'UNION', users, aId: u.partnerAId, bId: u.partnerBId, status: u.status, unionKind: u.kind });
+    }
+    return out;
+  }
+
+  /**
+   * Unmerge: give a directly asserted relation back to the restored Person.
+   * The users' assertions leave the survivor's copy (removed if nothing else
+   * asserts it) and go to the relation of the restored Person again.
+   */
+  private async restoreDirectRelation(tx: Prisma.TransactionClient, rel: DirectRelation, keepId: string, dropId: string, keepDirect: DirectRelation[]) {
+    const onKeep = (id: string) => (id === dropId ? keepId : id);
+    // Users who already asserted the survivor's own copy before the merge keep that assertion.
+    const same = (k: DirectRelation) => rel.kind === 'PARENTAGE'
+      ? k.kind === 'PARENTAGE' && k.parentId === onKeep(rel.parentId) && k.childId === onKeep(rel.childId) && k.parentageKind === rel.parentageKind
+      : k.kind === 'UNION' && [k.aId, k.bId].sort().join() === [onKeep(rel.aId), rel.bId ? onKeep(rel.bId) : null].sort().join();
+    const hadOwn = new Set(keepDirect.filter(same).flatMap((k) => k.users));
+    const movers = rel.users.filter((u) => !hadOwn.has(u));
+    const leave = async (kind: 'PARENTAGE' | 'UNION', targetId: string | undefined) => {
+      if (!targetId || !movers.length) return;
+      await tx.graphAssertion.deleteMany({ where: { kind, targetId, userId: { in: movers } } });
+      if (await tx.graphAssertion.count({ where: { kind, targetId } })) return this.relations.refresh(tx, kind, targetId);
+      if (kind === 'PARENTAGE') await tx.parentage.deleteMany({ where: { id: targetId } });
+      else await tx.union.deleteMany({ where: { id: targetId } });
+      await tx.relationConfirmation.deleteMany({ where: { kind, targetId } });
+    };
+    let targetId: string;
+    if (rel.kind === 'PARENTAGE') {
+      const merged = await tx.parentage.findUnique({ where: { parentId_childId_kind: { parentId: onKeep(rel.parentId), childId: onKeep(rel.childId), kind: rel.parentageKind } } });
+      await leave('PARENTAGE', merged?.id);
+      const row = await tx.parentage.upsert({
+        where: { parentId_childId_kind: { parentId: rel.parentId, childId: rel.childId, kind: rel.parentageKind } },
+        create: { parentId: rel.parentId, childId: rel.childId, kind: rel.parentageKind, certainty: rel.certainty, birthOrder: rel.birthOrder, status: 'PROPOSED', proposedById: rel.users[0] },
+        update: {},
+      });
+      targetId = row.id;
+    } else {
+      const [a, b] = [onKeep(rel.aId), rel.bId ? onKeep(rel.bId) : null];
+      const merged = await tx.union.findFirst({ where: { OR: [{ partnerAId: a, partnerBId: b }, { partnerAId: b ?? undefined, partnerBId: a }] } });
+      await leave('UNION', merged?.id);
+      const existing = await tx.union.findFirst({ where: { OR: [{ partnerAId: rel.aId, partnerBId: rel.bId }, { partnerAId: rel.bId ?? undefined, partnerBId: rel.aId }] } });
+      targetId = existing?.id ?? (await tx.union.create({
+        data: { partnerAId: rel.aId, partnerBId: rel.bId, status: rel.status, kind: rel.unionKind, confirmStatus: 'PROPOSED', proposedById: rel.users[0] },
+      })).id;
+    }
+    await tx.graphAssertion.createMany({ data: rel.users.map((userId) => ({ userId, kind: rel.kind, targetId })), skipDuplicates: true });
+    await this.relations.refresh(tx, rel.kind, targetId);
+  }
+
   /** Fill empty profile fields of the survivor from the merged Person. */
   private async fillProfile(tx: Prisma.TransactionClient, keep: Record<string, any>, drop: Record<string, any>) {
     const fill: Record<string, unknown> = {};
@@ -361,7 +430,7 @@ export class MergeService {
   private async rewire(tx: Prisma.TransactionClient, keepId: string, dropId: string) {
     const moveAssertions = async (kind: 'PARENTAGE' | 'UNION', fromId: string, toId: string) => {
       for (const a of await tx.graphAssertion.findMany({ where: { kind, targetId: fromId } })) {
-        const dup = await tx.graphAssertion.findUnique({ where: { treeId_kind_targetId: { treeId: a.treeId, kind, targetId: toId } } });
+        const dup = await tx.graphAssertion.findFirst({ where: { treeId: a.treeId, userId: a.userId, kind, targetId: toId } });
         if (dup) await tx.graphAssertion.delete({ where: { id: a.id } });
         else await tx.graphAssertion.update({ where: { id: a.id }, data: { targetId: toId } });
       }

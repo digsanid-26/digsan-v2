@@ -86,7 +86,10 @@ model User {
   resolvedNodeClaims NodeClaim[] @relation("NodeClaimResponder")
 
   // Genealogy graph: the canonical Person this account has claimed
-  person Person?
+  person          Person?
+  // F3-08 — relationships asserted directly in the graph, editor positions
+  graphAssertions GraphAssertion[]
+  treeView        TreeView?
 
   @@map("users")
 }
@@ -475,20 +478,40 @@ model LegacyNodeMap {
   @@map("legacy_node_maps")
 }
 
-/// Which legacy tree asserted a relationship. A Parentage/Union is removed by
-/// dual-write only when no tree asserts it any more.
+/// Who asserts a relationship: a legacy tree (dual-write) or, since F3-08, a
+/// user writing the graph directly (exactly one of treeId/userId is set).
+/// Legacy sync only ever touches its own tree's rows. A Parentage/Union is
+/// removed only when nothing asserts it any more.
 model GraphAssertion {
   id        String             @id @default(cuid())
-  treeId    String             @map("tree_id")
+  treeId    String?            @map("tree_id")
+  userId    String?            @map("user_id")
   kind      GraphAssertionKind
   targetId  String             @map("target_id")
   createdAt DateTime           @default(now()) @map("created_at")
 
-  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  tree FamilyTree? @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  user User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([treeId, kind, targetId])
+  @@unique([userId, kind, targetId])
   @@index([kind, targetId])
   @@map("graph_assertions")
+}
+
+/// F3-08 — a user's own arrangement of the graph editor: circle positions
+/// keyed by personId ({ [personId]: { x, y } }). Writes use compare-and-swap
+/// on updatedAt like the legacy layout.
+model TreeView {
+  id        String   @id @default(cuid())
+  userId    String   @unique @map("user_id")
+  positions Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tree_views")
 }
 
 enum Sex {
