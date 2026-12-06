@@ -1,0 +1,301 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { X, Pencil, Trash2, Link2Off, Camera, Shield } from 'lucide-react';
+import { graphApi, type GraphEditorData, type EditorPerson, type PersonPrivacy } from '@/lib/tree';
+
+/**
+ * F3-08b — side panel for one person in the graph editor: details, profile
+ * editing (applied at once with DIRECT authority, otherwise sent as a
+ * proposal, F2-02), relation list with retract, delete.
+ */
+
+const KIND_LABEL: Record<string, string> = { ADOPTIVE: 'angkat', STEP: 'tiri', FOSTER: 'asuh', GUARDIAN: 'wali', BIOLOGICAL: 'kandung' };
+const UNION_LABEL: Record<string, string> = { DIVORCED: ' (cerai)', WIDOWED: ' (wafat)', SEPARATED: ' (pisah)', ANNULLED: ' (batal)' };
+const inputCls = 'w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-blue-400/60';
+const labelCls = 'block text-xs text-white/50 mb-1';
+
+interface Props {
+  data: GraphEditorData;
+  personId: string;
+  onClose: () => void;
+  onAdd: (as: 'parent' | 'child' | 'partner' | 'sibling') => void;
+  onMutate: (run: () => Promise<unknown>, fallback: string) => Promise<boolean>;
+  flash: (msg: string) => void;
+}
+
+const fmtDate = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+const toInputDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
+
+export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, flash }: Props) {
+  const person = data.persons.find((p) => p.id === personId);
+  const [editing, setEditing] = useState(false);
+
+  const relations = useMemo(() => {
+    const name = (id: string) => data.persons.find((x) => x.id === id)?.displayName ?? 'Belum diketahui';
+    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean }[] = [];
+    for (const p of data.parentages) {
+      if (p.childId === personId) {
+        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Orang tua: ${name(p.parentId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct') });
+      } else if (p.parentId === personId) {
+        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Anak: ${name(p.childId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct') });
+      }
+    }
+    for (const u of data.unions) {
+      if (!u.bId) continue;
+      if (u.aId === personId || u.bId === personId) {
+        out.push({ key: u.id, kind: 'UNION', id: u.id, label: `Pasangan: ${name(u.aId === personId ? u.bId : u.aId)}${UNION_LABEL[u.status] ?? ''}`, proposed: u.confirmStatus === 'PROPOSED', mineDirect: u.mine.includes('direct') });
+      }
+    }
+    return out;
+  }, [data, personId]);
+
+  if (!person) return null;
+
+  const retract = (kind: 'PARENTAGE' | 'UNION', id: string) => {
+    if (!window.confirm('Cabut klaim Anda atas hubungan ini? Hubungan hilang bila tidak ada lagi yang mencatatnya.')) return;
+    void onMutate(async () => {
+      await graphApi.retractRelation(kind, id);
+    }, 'Gagal mencabut hubungan').then((ok) => ok && flash('Hubungan dicabut'));
+  };
+
+  const remove = () => {
+    if (!window.confirm(`Hapus ${person.displayName} dari silsilah? Semua hubungannya ikut dihapus.`)) return;
+    void onMutate(async () => {
+      await graphApi.deletePerson(person.id);
+    }, 'Gagal menghapus orang').then((ok) => {
+      if (ok) { flash('Orang dihapus dari silsilah'); onClose(); }
+    });
+  };
+
+  const born = [person.birthPlace, fmtDate(person.birthDate)].filter(Boolean).join(', ');
+
+  return (
+    <div className="absolute top-0 right-0 bottom-0 w-full sm:w-[380px] bg-slate-900/95 border-l border-white/10 backdrop-blur-md z-20 flex flex-col">
+      <div className="flex items-start gap-3 p-4 border-b border-white/10">
+        <Avatar person={person} size={52} />
+        <div className="flex-1 min-w-0">
+          <h2 className="text-white font-semibold truncate">{person.displayName}</h2>
+          <p className="text-xs text-white/50">
+            {[person.isMe ? 'Saya' : person.relation?.label, person.hasAccount ? 'Punya akun Digsan' : null].filter(Boolean).join(' · ')}
+          </p>
+          {person.privacy !== 'PUBLIC' && (
+            <p className="text-xs text-white/40 flex items-center gap-1 mt-0.5"><Shield size={11} /> {person.privacy === 'PRIVATE' ? 'Privat' : 'Hanya keluarga'}</p>
+          )}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10"><X size={18} /></button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        {editing ? (
+          <EditForm
+            person={person}
+            onCancel={() => setEditing(false)}
+            onSaved={(msg) => { setEditing(false); flash(msg); }}
+            onMutate={onMutate}
+          />
+        ) : (
+          <>
+            <div className="space-y-1.5 text-sm">
+              {born && <Row icon="🎂" text={`Lahir ${born}`} />}
+              {person.vitalStatus === 'DECEASED' && <Row icon="†" text={`Wafat ${fmtDate(person.deathDate)}`.trim()} />}
+              {person.edit === 'PROPOSAL' && <p className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">Perubahan profil orang ini dikirim sebagai usulan kepada pengelolanya.</p>}
+              {person.edit === 'DENY' && !person.isMe && <p className="text-xs text-white/40">Anda tidak berwenang mengubah profil orang ini.</p>}
+            </div>
+
+            {person.edit !== 'DENY' && (
+              <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 px-3 py-2 text-sm text-white w-full">
+                <Pencil size={14} /> Ubah profil{person.edit === 'PROPOSAL' ? ' (usulan)' : ''}
+              </button>
+            )}
+
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-white/40 mb-2">Tambah keluarga</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ['parent', '+ Orang tua'], ['partner', '+ Pasangan'], ['child', '+ Anak'], ['sibling', '+ Saudara'],
+                ] as const).map(([as, label]) => (
+                  <button key={as} type="button" onClick={() => onAdd(as)} className="rounded-lg bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/30 px-3 py-2 text-sm text-blue-200">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {relations.length > 0 && (
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-white/40 mb-2">Hubungan</h3>
+                <ul className="space-y-1.5">
+                  {relations.map((r) => (
+                    <li key={r.key} className="flex items-center gap-2 rounded-lg bg-white/5 border border-white/10 px-3 py-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-white truncate">{r.label}</p>
+                        {r.proposed && <p className="text-[11px] text-amber-300">Menunggu konfirmasi</p>}
+                      </div>
+                      {r.mineDirect && (
+                        <button type="button" title="Cabut hubungan" onClick={() => retract(r.kind, r.id)} className="rounded-md p-1.5 text-red-300/80 hover:bg-red-500/15">
+                          <Link2Off size={15} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {!person.isMe && !person.hasAccount && (
+              <button type="button" onClick={remove} className="flex items-center gap-2 text-sm text-red-300/80 hover:text-red-300">
+                <Trash2 size={14} /> Hapus orang ini
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Row({ icon, text }: { icon: string; text: string }) {
+  return (
+    <p className="flex items-center gap-2 text-white/70">
+      <span className="w-4 text-center text-white/40">{icon}</span> {text}
+    </p>
+  );
+}
+
+export function Avatar({ person, size }: { person: EditorPerson; size: number }) {
+  const deceased = person.vitalStatus === 'DECEASED';
+  const ring = person.sex === 'FEMALE' ? 'border-pink-400/50' : person.sex === 'MALE' ? 'border-blue-400/50' : 'border-white/20';
+  return (
+    <div className={`rounded-full border-2 ${ring} bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center`} style={{ width: size, height: size }}>
+      {person.photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={person.photo} alt={person.displayName} className={`w-full h-full object-cover ${deceased ? 'grayscale' : ''}`} />
+      ) : (
+        <span className="text-white/60 font-semibold" style={{ fontSize: size * 0.34 }}>
+          {person.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?'}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ─── Profile edit form ───────────────────────────────────────
+
+function EditForm({ person, onCancel, onSaved, onMutate }: {
+  person: EditorPerson;
+  onCancel: () => void;
+  onSaved: (msg: string) => void;
+  onMutate: (run: () => Promise<unknown>, fallback: string) => Promise<boolean>;
+}) {
+  const [form, setForm] = useState({
+    displayName: person.displayName ?? '',
+    sex: person.sex === 'MALE' || person.sex === 'FEMALE' ? person.sex : 'UNKNOWN',
+    vitalStatus: ['LIVING', 'DECEASED', 'UNKNOWN'].includes(person.vitalStatus) ? person.vitalStatus : 'UNKNOWN',
+    birthDate: toInputDate(person.birthDate),
+    deathDate: toInputDate(person.deathDate),
+    birthPlace: person.birthPlace ?? '',
+    photo: person.photo ?? null as string | null,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const onPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setForm((f) => ({ ...f, photo: reader.result as string }));
+    reader.readAsDataURL(file);
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    const changes: Record<string, unknown> = {};
+    if (form.displayName.trim() && form.displayName.trim() !== person.displayName) changes.displayName = form.displayName.trim();
+    if (form.sex !== person.sex) changes.sex = form.sex;
+    if (form.vitalStatus !== person.vitalStatus) changes.vitalStatus = form.vitalStatus;
+    if (form.birthDate !== toInputDate(person.birthDate)) changes.birthDate = form.birthDate || null;
+    if (form.deathDate !== toInputDate(person.deathDate)) changes.deathDate = form.deathDate || null;
+    if ((form.birthPlace || null) !== (person.birthPlace ?? null)) changes.birthPlace = form.birthPlace || null;
+    if ((form.photo ?? null) !== (person.photo ?? null)) changes.photo = form.photo;
+    if (!Object.keys(changes).length) { onCancel(); return; }
+    const ok = await onMutate(async () => {
+      const res = await graphApi.changePerson(person.id, changes);
+      return res;
+    }, 'Gagal menyimpan perubahan');
+    setSaving(false);
+    if (ok) {
+      onSaved(person.edit === 'DIRECT' ? 'Profil diperbarui' : 'Usulan perubahan dikirim kepada pengelola');
+    } else {
+      setError('Gagal menyimpan. Coba lagi.');
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <div className="relative">
+          <Avatar person={{ ...person, photo: form.photo }} size={56} />
+          <button type="button" onClick={() => fileRef.current?.click()} className="absolute -bottom-1 -right-1 rounded-full bg-blue-500 p-1.5 text-white hover:bg-blue-600" title="Ganti foto">
+            <Camera size={12} />
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
+        </div>
+        {form.photo && (
+          <button type="button" onClick={() => setForm((f) => ({ ...f, photo: null }))} className="text-xs text-red-300/80 hover:text-red-300">Hapus foto</button>
+        )}
+      </div>
+      <div>
+        <label className={labelCls}>Nama lengkap</label>
+        <input className={inputCls} value={form.displayName} onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={labelCls}>Jenis kelamin</label>
+          <select className={inputCls} value={form.sex} onChange={(e) => setForm((f) => ({ ...f, sex: e.target.value as typeof f.sex }))}>
+            <option value="MALE">Laki-laki</option>
+            <option value="FEMALE">Perempuan</option>
+            <option value="UNKNOWN">Tidak diketahui</option>
+          </select>
+        </div>
+        <div>
+          <label className={labelCls}>Status</label>
+          <select className={inputCls} value={form.vitalStatus} onChange={(e) => setForm((f) => ({ ...f, vitalStatus: e.target.value }))}>
+            <option value="LIVING">Hidup</option>
+            <option value="DECEASED">Wafat</option>
+            <option value="UNKNOWN">Tidak diketahui</option>
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={labelCls}>Tanggal lahir</label>
+          <input type="date" className={inputCls} value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} />
+        </div>
+        {form.vitalStatus === 'DECEASED' && (
+          <div>
+            <label className={labelCls}>Tanggal wafat</label>
+            <input type="date" className={inputCls} value={form.deathDate} onChange={(e) => setForm((f) => ({ ...f, deathDate: e.target.value }))} />
+          </div>
+        )}
+      </div>
+      <div>
+        <label className={labelCls}>Tempat lahir</label>
+        <input className={inputCls} value={form.birthPlace} onChange={(e) => setForm((f) => ({ ...f, birthPlace: e.target.value }))} />
+      </div>
+      {error && <p className="text-sm text-red-300">{error}</p>}
+      <div className="flex gap-2 pt-1">
+        <button type="button" onClick={onCancel} className="flex-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-2 text-sm text-white/70">Batal</button>
+        <button type="button" onClick={save} disabled={saving} className="flex-1 rounded-lg bg-blue-500 hover:bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+          {saving ? 'Menyimpan…' : person.edit === 'PROPOSAL' ? 'Kirim usulan' : 'Simpan'}
+        </button>
+      </div>
+    </div>
+  );
+}

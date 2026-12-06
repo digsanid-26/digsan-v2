@@ -108,6 +108,87 @@ export interface UnitView {
   unions: { aId: string; bId: string | null; status?: string }[];
 }
 
+// ─── Graph editor (F3-08b): /genealogy/me/editor ─────────────
+
+export interface EditorPerson {
+  id: string;
+  displayName: string;
+  sex: 'MALE' | 'FEMALE' | 'UNKNOWN';
+  vitalStatus: string;
+  photo: string | null;
+  isPlaceholder: boolean;
+  privacy: PersonPrivacy;
+  birthDate: string | null;
+  deathDate: string | null;
+  birthPlace: string | null;
+  hasAccount: boolean;
+  isMe: boolean;
+  /** DIRECT = edit applies at once, PROPOSAL = edit becomes a proposal, DENY = read-only. */
+  edit: 'DIRECT' | 'PROPOSAL' | 'DENY';
+  relation: { code: string; label: string } | null;
+}
+
+export interface EditorParentage {
+  id: string;
+  parentId: string;
+  childId: string;
+  kind: string;
+  certainty: string;
+  /** Derived (F2-03): PROPOSED until the account it touches confirms. */
+  status: string;
+  unionId: string | null;
+  birthOrder: number | null;
+  /** Who of mine asserts it: 'direct' (written through the graph) and/or 'tree' (my legacy tree). */
+  mine: string[];
+}
+
+export interface EditorUnion {
+  id: string;
+  aId: string;
+  bId: string | null;
+  kind: string;
+  status: string;
+  confirmStatus: string;
+  mine: string[];
+}
+
+export interface GraphEditorData {
+  egoId: string;
+  persons: EditorPerson[];
+  parentages: EditorParentage[];
+  unions: EditorUnion[];
+  positions: Record<string, { x: number; y: number }>;
+  positionsUpdatedAt: string | null;
+}
+
+export interface AddRelativePayload {
+  as: 'parent' | 'child' | 'partner' | 'sibling';
+  of: string;
+  personId?: string;
+  username?: string;
+  person?: {
+    displayName?: string;
+    sex?: 'MALE' | 'FEMALE';
+    vitalStatus?: 'LIVING' | 'DECEASED' | 'UNKNOWN';
+    photo?: string | null;
+    birthDate?: string;
+    deathDate?: string;
+    birthPlace?: string;
+  };
+  kind?: string;
+  otherParentId?: string;
+  sharedParentIds?: string[];
+  unionStatus?: 'ONGOING' | 'DIVORCED' | 'WIDOWED' | 'UNKNOWN';
+  birthOrder?: number;
+}
+
+export interface AddRelativeResult {
+  personId: string;
+  placeholderParentId: string | null;
+  relations: { kind: 'PARENTAGE' | 'UNION'; id: string }[];
+  warnings: string[];
+}
+
 export interface RecentMerge {
   id: string;
   keep: { id: string; displayName: string };
@@ -760,3 +841,31 @@ export function clearPendingClaim() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(PENDING_CLAIM_KEY);
 }
+
+// ─── Graph editor API (F3-08b) ───────────────────────────────
+export const graphApi = {
+  getEditor: () =>
+    authRequest<GraphEditorData>('/genealogy/me/editor'),
+
+  addRelative: (payload: AddRelativePayload) =>
+    authRequest<AddRelativeResult>('/genealogy/me/relatives', { method: 'POST', body: JSON.stringify(payload) }),
+
+  retractRelation: (kind: 'PARENTAGE' | 'UNION', id: string) =>
+    authRequest<{ kind: string; id: string; removed: boolean }>(`/genealogy/relations/${kind.toLowerCase()}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  deletePerson: (personId: string) =>
+    authRequest<{ personId: string; deleted: boolean }>(`/genealogy/persons/${encodeURIComponent(personId)}`, { method: 'DELETE' }),
+
+  savePositions: (positions: Record<string, { x: number; y: number }>, baseUpdatedAt?: string | null) =>
+    authRequest<{ updatedAt: string }>('/genealogy/me/positions', {
+      method: 'PUT',
+      body: JSON.stringify({ positions, baseUpdatedAt: baseUpdatedAt || undefined }),
+    }),
+
+  /** Applied at once with DIRECT authority, otherwise sent as a proposal. */
+  changePerson: (personId: string, changes: Record<string, unknown>, note?: string) =>
+    authRequest<{ applied?: boolean; proposalId?: string }>(`/genealogy/persons/${encodeURIComponent(personId)}/proposals`, {
+      method: 'POST',
+      body: JSON.stringify({ changes, note }),
+    }),
+};
