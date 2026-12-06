@@ -208,8 +208,23 @@ function EditForm({ person, onCancel, onSaved, onMutate }: {
   const onPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Downscale to a small JPEG data URL — raw phone photos are megabytes and
+    // the photo is stored in the database, not on object storage.
     const reader = new FileReader();
-    reader.onload = () => setForm((f) => ({ ...f, photo: reader.result as string }));
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 256;
+        const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setForm((f) => ({ ...f, photo: canvas.toDataURL('image/jpeg', 0.82) }));
+      };
+      img.onerror = () => setForm((f) => ({ ...f, photo: reader.result as string }));
+      img.src = reader.result as string;
+    };
     reader.readAsDataURL(file);
   };
 
