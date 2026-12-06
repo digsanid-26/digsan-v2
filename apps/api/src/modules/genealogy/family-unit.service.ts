@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { UnionStatus } from '@prisma/client';
 import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GraphRepository, type Db } from './graph.repository';
@@ -10,7 +11,7 @@ const VIEW_MODES: Record<string, ParentageKindT[]> = {
   hukum: ['BIOLOGICAL', 'ADOPTIVE'],
   sosial: ['BIOLOGICAL', 'ADOPTIVE', 'STEP', 'FOSTER', 'GUARDIAN'],
 };
-const ENDED = ['DIVORCED', 'ANNULLED'];
+const ENDED: UnionStatus[] = ['DIVORCED', 'ANNULLED'];
 const ANONYMOUS = 'Anggota keluarga';
 
 const UNIT_REF = { id: true, slug: true, unionId: true, singlePersonId: true, treeId: true, createdAt: true } as const;
@@ -73,25 +74,79 @@ export class FamilyUnitService {
     }, egoId);
     if (!plan) return;
 
+    await this.applyPlan(db, plan, this.familyName(tree), {
+      description: tree.description, coverImage: tree.coverImage, familyImage: tree.familyImage, familyBio: tree.familyBio,
+      marriageDate: tree.marriageDate, marriageStatus: tree.marriageStatus, headName: tree.headName,
+    });
+  }
+
+  /** Create or update the unit a plan decided on; absorb + alias the rest. */
+  private async applyPlan(db: Db, plan: NonNullable<ReturnType<typeof planUnit>>, name: string, profile: Record<string, unknown> = {}) {
     let keepId = plan.keepId;
     if (!keepId) {
-      const name = this.familyName(tree);
       const slug = plan.slug ?? (await this.uniqueSlug(db, name.endsWith('-fam') ? name : `${name}-fam`));
-      const created = await db.familyUnit.create({
-        data: {
-          slug, name, ...plan.set,
-          description: tree.description, coverImage: tree.coverImage, familyImage: tree.familyImage, familyBio: tree.familyBio,
-          marriageDate: tree.marriageDate, marriageStatus: tree.marriageStatus, headName: tree.headName,
-        },
-      });
+      const created = await db.familyUnit.create({ data: { slug, name, ...plan.set, ...profile } });
       keepId = created.id;
-      this.logger.log(`Family unit "${slug}" created for tree ${treeId}`);
+      this.logger.log(`Family unit "${slug}" created`);
     } else {
       await db.familyUnit.update({ where: { id: keepId }, data: plan.set });
     }
-
     for (const id of plan.absorb) await this.absorb(db, keepId, id);
     for (const slug of plan.aliases) await this.addAlias(db, keepId, slug);
+  }
+
+  /**
+   * F3-08b — derive couple units straight from the graph. Every ongoing union
+   * touching one of these people gets a public page: the personal page of a
+   * partner converts to the couple's (the other partner's folds in as an
+   * alias), or a fresh one is minted. Idempotent; called after direct graph
+   * writes. Units made here have no legacy tree (`treeId` null).
+   */
+  async syncUnionsFor(personIds: string[], db: Db = this.prisma): Promise<void> {
+    const ids = [...new Set(personIds)].filter(Boolean);
+    if (!ids.length) return;
+    const unions = await db.union.findMany({
+      where: { status: { notIn: ENDED }, OR: [{ partnerAId: { in: ids } }, { partnerBId: { in: ids } }] },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, partnerAId: true, partnerBId: true },
+    });
+    for (const union of unions) {
+      const [a, b] = [union.partnerAId, union.partnerBId].filter((x): x is string => !!x);
+      if (a == null || b == null) continue;
+      const [unionUnit, aSingle, bSingle] = await Promise.all([
+        db.familyUnit.findUnique({ where: { unionId: union.id }, select: UNIT_REF }),
+        db.familyUnit.findUnique({ where: { singlePersonId: a }, select: UNIT_REF }),
+        db.familyUnit.findUnique({ where: { singlePersonId: b }, select: UNIT_REF }),
+      ]);
+      // A tree-synced unit belongs to the legacy derivation — never rewrite it here.
+      if (unionUnit?.treeId) continue;
+      const candidateTrees = [unionUnit, aSingle, bSingle].map((u) => u?.treeId).filter((t): t is string => !!t);
+      const headTreeIds = new Set(
+        (await db.familyNodeMember.findMany({ where: { treeId: { in: candidateTrees }, isHead: false }, select: { treeId: true }, distinct: ['treeId'] })).map((m) => m.treeId),
+      );
+      const plan = planUnit({
+        treeId: null, treeSlug: null, unionId: union.id,
+        unionUnit, egoSingle: aSingle, spouseSingle: bSingle, egoUnionUnit: null, headTreeIds, takenSlugs: new Set(),
+      }, a);
+      if (!plan) continue;
+      const names = await db.person.findMany({ where: { id: { in: [a, b] } }, select: { id: true, displayName: true } });
+      const first = (id: string) => (names.find((p) => p.id === id)?.displayName ?? 'Keluarga').split(' ')[0];
+      await this.applyPlan(db, plan, `Keluarga ${first(a)} & ${first(b)}`);
+    }
+  }
+
+  /**
+   * A union derived from the graph was retracted: its unit only makes sense as
+   * that couple's page. Legacy-tree units are left to the tree sync; purely
+   * graph-derived ones are removed (their slug stays as an alias nowhere —
+   * the page is gone with the couple).
+   */
+  async unionRetracted(unionId: string, db: Db = this.prisma): Promise<void> {
+    const unit = await db.familyUnit.findUnique({ where: { unionId }, select: { id: true, treeId: true, slug: true } });
+    if (!unit || unit.treeId) return;
+    await db.familySlugAlias.deleteMany({ where: { unitId: unit.id } });
+    await db.familyUnit.delete({ where: { id: unit.id } });
+    this.logger.log(`Family unit "${unit.slug}" removed with its union`);
   }
 
   /** Fold another unit into `keepId`: profile fills gaps, its slug + aliases redirect. */

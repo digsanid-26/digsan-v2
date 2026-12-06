@@ -12,6 +12,7 @@ import { PermissionService } from './permission.service';
 import { decide } from './permissions.util';
 import { changesFrom, toPersonData } from './profile-change.util';
 import { RelationService } from './relation.service';
+import { FamilyUnitService } from './family-unit.service';
 
 type Kind = 'PARENTAGE' | 'UNION';
 export interface Actor { userId: string; roles: string[] }
@@ -56,6 +57,7 @@ export class GraphWriteService {
     private readonly genealogy: GenealogyService,
     private readonly permissions: PermissionService,
     private readonly relations: RelationService,
+    private readonly units: FamilyUnitService,
   ) {}
 
   /** The user's own Person; created from the account when they never drew a tree. */
@@ -200,6 +202,9 @@ export class GraphWriteService {
       };
     }, TX);
     await this.relations.notifyPendingBy(actor.userId, notify);
+    // Couple units are derived from the graph itself (F3-08b) — a partner added
+    // here never goes through a legacy tree sync.
+    await this.units.syncUnionsFor([req.of, result.personId]).catch((e) => this.logger.warn(`unit sync after addRelative: ${e?.message}`));
     return result;
   }
 
@@ -298,7 +303,10 @@ export class GraphWriteService {
       }
       if (!(await tx.graphAssertion.count({ where: { kind, targetId: id } }))) {
         if (kind === 'PARENTAGE') await tx.parentage.deleteMany({ where: { id } });
-        else await tx.union.deleteMany({ where: { id } });
+        else {
+          await tx.union.deleteMany({ where: { id } });
+          await this.units.unionRetracted(id, tx);
+        }
         await tx.relationConfirmation.deleteMany({ where: { kind, targetId: id } });
         return { kind, id, removed: true };
       }

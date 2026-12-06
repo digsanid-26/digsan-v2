@@ -89,4 +89,15 @@ describe('preferredUnitSlug', () => {
     ])).toBe('divorced');
     expect(preferredUnitSlug([])).toBeNull();
   });
+  it('graph-derived couples (F3-08b): no tree, a fresh page is minted without a slug reuse', () => {
+    const plan = planUnit(base({ treeId: null, treeSlug: null, unionId: 'u1' }), 'p-a')!;
+    expect(plan).toMatchObject({ keepId: null, slug: null, set: { unionId: 'u1', singlePersonId: null, treeId: null } });
+  });
+
+  it("graph-derived: a partner's legacy personal page converts to the couple page and keeps its tree", () => {
+    const own = unit('ego', { singlePersonId: 'p-a', treeId: 't-a' });
+    const plan = planUnit(base({ treeId: null, unionId: 'u1', egoSingle: own }), 'p-a')!;
+    expect(plan).toMatchObject({ keepId: 'ego', set: { unionId: 'u1', treeId: 't-a' } });
+  });
+
 });

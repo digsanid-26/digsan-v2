@@ -17,7 +17,8 @@ export interface UnitRef {
 }
 
 export interface UnitInput {
-  treeId: string;
+  /** Null for units derived straight from the graph (no legacy tree). */
+  treeId: string | null;
   /** Tree's own slug (legacy), if any. */
   treeSlug: string | null;
   /** Union between the tree's `self` and `spouse-0`, if both are drawn and related. */
@@ -40,7 +41,7 @@ export interface UnitPlan {
   /** Existing unit to keep, or null to create one. */
   keepId: string | null;
   /** Fields to set on the kept / created unit. */
-  set: { unionId: string | null; singlePersonId: string | null; treeId: string };
+  set: { unionId: string | null; singlePersonId: string | null; treeId: string | null };
   /** For a new unit: reuse this slug (null → mint a fresh one). */
   slug: string | null;
   /** Other units folded into the kept one; their slugs become aliases. */
