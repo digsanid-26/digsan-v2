@@ -6,8 +6,7 @@ import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
 import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/home/screens/home_screen.dart';
-import '../../features/tree/screens/tree_list_screen.dart';
-import '../../features/tree/screens/tree_detail_screen.dart';
+import '../../features/tree/screens/family_graph_screen.dart';
 import '../../features/chat/screens/chat_list_screen.dart';
 import '../../features/chat/screens/chat_room_screen.dart';
 import '../../features/gamification/screens/gamification_screen.dart';
@@ -81,16 +80,8 @@ class AppRouter {
           GoRoute(
             path: '/tree',
             pageBuilder: (context, state) => const NoTransitionPage(
-              child: TreeListScreen(),
+              child: FamilyGraphScreen(),
             ),
-            routes: [
-              GoRoute(
-                path: ':id',
-                builder: (context, state) => TreeDetailScreen(
-                  treeId: state.pathParameters['id']!,
-                ),
-              ),
-            ],
           ),
           GoRoute(
             path: '/chat',

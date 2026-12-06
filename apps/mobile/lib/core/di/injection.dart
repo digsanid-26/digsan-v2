@@ -2,13 +2,13 @@ import 'package:get_it/get_it.dart';
 import '../network/api_client.dart';
 import '../network/socket_service.dart';
 import '../../data/repositories/auth_repository.dart';
-import '../../data/repositories/tree_repository.dart';
+import '../../data/repositories/genealogy_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/notification_repository.dart';
 import '../../data/repositories/gamification_repository.dart';
 import '../../data/repositories/job_repository.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
-import '../../features/tree/bloc/tree_bloc.dart';
+import '../../features/tree/bloc/family_graph_bloc.dart';
 import '../../features/chat/bloc/chat_bloc.dart';
 import '../../features/notifications/bloc/notification_bloc.dart';
 import '../../features/gamification/bloc/gamification_bloc.dart';
@@ -26,8 +26,8 @@ void setupDependencies() {
   getIt.registerLazySingleton<AuthRepository>(
     () => AuthRepository(getIt<ApiClient>()),
   );
-  getIt.registerLazySingleton<TreeRepository>(
-    () => TreeRepository(getIt<ApiClient>()),
+  getIt.registerLazySingleton<GenealogyRepository>(
+    () => GenealogyRepository(getIt<ApiClient>()),
   );
   getIt.registerLazySingleton<ChatRepository>(
     () => ChatRepository(getIt<ApiClient>()),
@@ -46,8 +46,8 @@ void setupDependencies() {
   getIt.registerFactory<AuthBloc>(
     () => AuthBloc(getIt<AuthRepository>()),
   );
-  getIt.registerFactory<TreeBloc>(
-    () => TreeBloc(getIt<TreeRepository>()),
+  getIt.registerFactory<FamilyGraphBloc>(
+    () => FamilyGraphBloc(getIt<GenealogyRepository>()),
   );
   getIt.registerFactory<ChatBloc>(
     () => ChatBloc(getIt<ChatRepository>()),

@@ -4,7 +4,7 @@ import 'core/constants/app_colors.dart';
 import 'core/di/injection.dart';
 import 'core/router/app_router.dart';
 import 'features/auth/bloc/auth_bloc.dart';
-import 'features/tree/bloc/tree_bloc.dart';
+import 'features/tree/bloc/family_graph_bloc.dart';
 import 'features/chat/bloc/chat_bloc.dart';
 import 'features/notifications/bloc/notification_bloc.dart';
 import 'features/gamification/bloc/gamification_bloc.dart';
@@ -23,7 +23,7 @@ class DigsanApp extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => getIt<AuthBloc>()),
-        BlocProvider(create: (_) => getIt<TreeBloc>()),
+        BlocProvider(create: (_) => getIt<FamilyGraphBloc>()),
         BlocProvider(create: (_) => getIt<ChatBloc>()),
         BlocProvider(create: (_) => getIt<NotificationBloc>()),
         BlocProvider(create: (_) => getIt<GamificationBloc>()),

@@ -16,7 +16,7 @@ class DashboardContent extends StatefulWidget {
 
 class _DashboardContentState extends State<DashboardContent> {
   final _api = getIt<ApiClient>();
-  int _treeCount = 0;
+  int _familyCount = 0;
   int _chatCount = 0;
   int _points = 0;
   bool _loading = true;
@@ -30,19 +30,19 @@ class _DashboardContentState extends State<DashboardContent> {
   Future<void> _loadStats() async {
     try {
       final results = await Future.wait([
-        _api.dio.get('/trees').catchError((_) => _emptyResponse()),
+        _api.dio.get('/genealogy/me/editor').catchError((_) => _emptyResponse()),
         _api.dio.get('/chat/rooms').catchError((_) => _emptyResponse()),
         _api.dio.get('/gamification/points/balance').catchError((_) => _emptyResponse()),
       ]);
 
       if (!mounted) return;
 
-      final trees = _unwrapList(results[0].data);
+      final persons = _unwrapMap(results[0].data)['persons'];
       final rooms = _unwrapList(results[1].data);
       final balance = _unwrapMap(results[2].data);
 
       setState(() {
-        _treeCount = trees.length;
+        _familyCount = persons is List ? persons.where((p) => p is Map && p['isPlaceholder'] != true).length : 0;
         _chatCount = rooms.length;
         _points = (balance['balance'] ?? 0) as int;
         _loading = false;
@@ -113,8 +113,8 @@ class _DashboardContentState extends State<DashboardContent> {
                 children: [
                   _StatCard(
                     icon: Icons.account_tree,
-                    label: 'Silsilah',
-                    value: '$_treeCount',
+                    label: 'Keluarga',
+                    value: '$_familyCount',
                     color: AppColors.secondary,
                     onTap: () => context.go('/tree'),
                   ),
@@ -190,8 +190,8 @@ class _DashboardContentState extends State<DashboardContent> {
               const SizedBox(height: 12),
               _QuickAction(
                 icon: Icons.account_tree_outlined,
-                title: 'Buat Pohon Keluarga',
-                subtitle: 'Mulai silsilah keluarga baru',
+                title: 'Lengkapi Silsilah',
+                subtitle: 'Tambah orang tua, pasangan, anak, saudara',
                 color: AppColors.secondary,
                 onTap: () => context.go('/tree'),
               ),
