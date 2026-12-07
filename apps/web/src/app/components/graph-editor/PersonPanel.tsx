@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { X, Pencil, Trash2, Link2Off, Camera, Shield, KeyRound } from 'lucide-react';
+import { X, Pencil, Trash2, Link2Off, Camera, Shield, KeyRound, MailPlus } from 'lucide-react';
 import { graphApi, type GraphEditorData, type EditorPerson, type PersonPrivacy } from '@/lib/tree';
 import { getUser } from '@/lib/auth';
 
@@ -36,6 +36,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
   const person = data.persons.find((p) => p.id === personId);
   const [editing, setEditing] = useState(false);
   const [showEarlyAccess, setShowEarlyAccess] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
   const [editUnion, setEditUnion] = useState<string | null>(null);
 
   const relations = useMemo(() => {
@@ -176,6 +177,22 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                     </li>
                   ))}
                 </ul>
+              </section>
+            )}
+
+            {!person.isMe && !person.hasAccount && !person.isPlaceholder && person.edit === 'DIRECT' && (
+              <section>
+                {showInvite ? (
+                  <InviteForm
+                    person={person}
+                    onCancel={() => setShowInvite(false)}
+                    onDone={(msg) => { setShowInvite(false); flash(msg); }}
+                  />
+                ) : (
+                  <button type="button" onClick={() => setShowInvite(true)} className="flex items-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 px-3 py-2 text-sm text-white w-full">
+                    <MailPlus size={14} /> Undang pemiliknya ke Digsan
+                  </button>
+                )}
               </section>
             )}
 
@@ -369,6 +386,55 @@ function isSuperUser() {
 }
 
 /** Credentials form for a relative without an account (super_user only; server enforces). */
+
+function InviteForm({ person, onCancel, onDone }: { person: EditorPerson; onCancel: () => void; onDone: (msg: string) => void }) {
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async () => {
+    if (!email.trim()) { setError('Email wajib diisi'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await graphApi.invitePerson(person.id, { email: email.trim(), message: message.trim() || undefined });
+      onDone(`Undangan terkirim ke ${email.trim()}. Mereka akan terhubung sebagai "${person.displayName}" setelah menerima.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal mengirim undangan');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border border-white/10 bg-white/5 p-3">
+      <p className="text-sm text-white/80">Undang pemilik profil ini lewat email — mereka mendaftar sendiri dan langsung terhubung sebagai &quot;{person.displayName}&quot;.</p>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+      <input
+        type="email"
+        placeholder="Email mereka"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none"
+      />
+      <input
+        type="text"
+        placeholder="Pesan (opsional)"
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+        className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none"
+      />
+      <div className="flex gap-2">
+        <button type="button" onClick={submit} disabled={busy} className="flex-1 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 py-2 text-sm font-medium text-white">
+          {busy ? 'Mengirim…' : 'Kirim undangan'}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 text-sm text-white/70">Batal</button>
+      </div>
+    </div>
+  );
+}
+
 function EarlyAccessForm({ person, onCancel, onDone, onMutate }: {
   person: EditorPerson;
   onCancel: () => void;

@@ -879,6 +879,22 @@ export const graphApi = {
   exportGedcom: () =>
     authRequest<{ gedcom: string; filename: string }>('/genealogy/me/export-gedcom'),
 
+  /** Graph-native invite: ask someone by email/phone to claim this person. */
+  invitePerson: (personId: string, payload: { email?: string; phone?: string; message?: string }) =>
+    authRequest<{ inviteId: string; token: string; resent: boolean; expiresAt: string }>(`/genealogy/persons/${encodeURIComponent(personId)}/invite`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  myInvites: () =>
+    authRequest<{ token: string; person: { id: string; displayName: string; photo: string | null }; inviterName: string | null; message: string | null; expiresAt: string }[]>('/genealogy/invites'),
+
+  peekInvite: (token: string) =>
+    authRequest<{ personName: string; inviterName: string | null; message: string | null; alreadyClaimed: boolean; email: string | null }>(`/genealogy/invites/${encodeURIComponent(token)}`),
+
+  acceptInvite: (token: string) =>
+    authRequest<{ status: 'OPEN' | 'MERGED'; message: string }>(`/genealogy/invites/${encodeURIComponent(token)}/accept`, { method: 'POST' }),
+
   /** Graph-native claim: "this person is me" — merge proposal decided by their stewards. */
   claimPerson: (personId: string) =>
     authRequest<{ id: string; status: 'OPEN' | 'MERGED' | 'REJECTED'; waitingFor?: number }>(`/genealogy/persons/${encodeURIComponent(personId)}/claim`, { method: 'POST' }),

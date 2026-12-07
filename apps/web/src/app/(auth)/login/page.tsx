@@ -321,7 +321,7 @@ function LoginForm() {
 
           <p className="text-center text-sm text-slate-500 dark:text-white/50 mt-6">
             Belum punya akun?{' '}
-            <Link href="/register" className="text-blue-500 dark:text-blue-400 hover:underline font-medium">
+            <Link href={redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : '/register'} className="text-blue-500 dark:text-blue-400 hover:underline font-medium">
               Daftar
             </Link>
           </p>

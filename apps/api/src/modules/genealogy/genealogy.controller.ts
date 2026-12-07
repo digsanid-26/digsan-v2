@@ -13,6 +13,7 @@ import { HistoryService } from './history.service';
 import { DisputeService } from './dispute.service';
 import { FamilyUnitService } from './family-unit.service';
 import { GraphWriteService } from './graph-write.service';
+import { InviteService } from './invite.service';
 
 class ResolveDisputeDto {
   @IsInt()
@@ -50,6 +51,19 @@ const PARENTAGE_KINDS = ['BIOLOGICAL', 'ADOPTIVE', 'STEP', 'FOSTER', 'GUARDIAN',
 const UNION_STATUSES = ['ONGOING', 'DIVORCED', 'WIDOWED', 'ANNULLED', 'SEPARATED', 'UNKNOWN'] as const;
 
 /** F3-08 — add a relative (new person or one already in my family) to someone in my graph. */
+class InviteDto {
+  @ValidateIf((o) => !o.phone)
+  @IsEmail()
+  email?: string;
+
+  @ValidateIf((o) => !o.email)
+  @IsString() @MaxLength(30)
+  phone?: string;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  message?: string;
+}
+
 class EarlyAccessDto {
   @IsEmail()
   email!: string;
@@ -151,6 +165,7 @@ export class GenealogyController {
     private readonly disputes: DisputeService,
     private readonly units: FamilyUnitService,
     private readonly writes: GraphWriteService,
+    private readonly invites: InviteService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -193,6 +208,36 @@ export class GenealogyController {
   @ApiOperation({ summary: 'Delete a person only I record (no account, no other stewards or trees) (F3-08)' })
   async deletePerson(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
     return this.writes.deletePerson({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Post('persons/:personId/invite')
+  @ApiOperation({ summary: 'Graph-native invite: ask someone by email/phone to claim this person (F3-08)' })
+  async createInvite(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Body() dto: InviteDto) {
+    return this.invites.create({ userId, roles: roles ?? [] }, personId, dto);
+  }
+
+  @Get('invites')
+  @ApiOperation({ summary: 'Open person invites addressed to my account' })
+  async myInvites(@CurrentUser('id') userId: string) {
+    return this.invites.listForUser(userId);
+  }
+
+  @Get('invites/:token')
+  @ApiOperation({ summary: 'Peek at a person invite before accepting' })
+  async peekInvite(@Param('token') token: string) {
+    return this.invites.peek(token);
+  }
+
+  @Post('invites/:token/accept')
+  @ApiOperation({ summary: 'Accept a person invite — links my account through the merge flow' })
+  async acceptInvite(@CurrentUser('id') userId: string, @Param('token') token: string) {
+    return this.invites.accept(token, userId);
+  }
+
+  @Delete('invites/:token')
+  @ApiOperation({ summary: 'Cancel an invite I sent' })
+  async cancelInvite(@CurrentUser('id') userId: string, @Param('token') token: string) {
+    return this.invites.cancel(token, userId);
   }
 
   @Post('persons/:personId/claim')

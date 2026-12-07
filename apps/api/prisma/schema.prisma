@@ -91,6 +91,7 @@ model User {
   graphAssertions GraphAssertion[]
   treeView        TreeView?
 
+  personInvites    PersonInvite[]
   @@map("users")
 }
 
@@ -329,6 +330,7 @@ model Person {
   unionsAsA   Union[]          @relation("PartnerA")
   unionsAsB   Union[]          @relation("PartnerB")
   legacyNodes LegacyNodeMap[]
+  invites     PersonInvite[]
 
   @@index([displayName])
   @@index([mergedIntoId])
@@ -837,6 +839,33 @@ enum ConnectionStatus {
   PENDING
   ACCEPTED
   REJECTED
+}
+
+model PersonInvite {
+  id        String       @id @default(cuid())
+  personId  String       @map("person_id")
+  inviterId String       @map("inviter_id")
+  email     String?
+  phone     String?
+  message   String?
+  token     String       @unique
+  status    InviteStatus @default(PENDING)
+  expiresAt DateTime     @map("expires_at")
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  person  Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  inviter User   @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([status])
+  @@map("person_invites")
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+  EXPIRED
 }
 
 model TreeInvitation {
