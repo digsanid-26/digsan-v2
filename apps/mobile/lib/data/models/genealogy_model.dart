@@ -198,6 +198,9 @@ class AddRelativeRequest {
   final List<String>? sharedParentIds;
   final String? unionStatus;
 
+  /// Parentage kind: BIOLOGICAL (default), ADOPTIVE, STEP, FOSTER, GUARDIAN.
+  final String? kind;
+
   const AddRelativeRequest({
     required this.as,
     required this.of,
@@ -207,6 +210,7 @@ class AddRelativeRequest {
     this.otherParentId,
     this.sharedParentIds,
     this.unionStatus,
+    this.kind,
   });
 
   Map<String, dynamic> toJson() => {
@@ -218,6 +222,7 @@ class AddRelativeRequest {
         'otherParentId': ?otherParentId,
         'sharedParentIds': ?sharedParentIds,
         'unionStatus': ?unionStatus,
+        'kind': ?kind,
       };
 }
 

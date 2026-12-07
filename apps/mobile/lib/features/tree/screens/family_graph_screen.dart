@@ -476,6 +476,7 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
   String? _existingId;
   String? _otherParentId;
   String _unionStatus = 'ONGOING';
+  String _kind = 'BIOLOGICAL';
   late Set<String> _sharedParents;
   String? _error;
 
@@ -538,6 +539,7 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
         otherParentId: widget.as == 'child' && _otherParentId != _existingId ? _otherParentId : null,
         sharedParentIds: widget.as == 'sibling' && _sharedParents.isNotEmpty && _sharedParents.length < _parents.length ? _sharedParents.toList() : null,
         unionStatus: widget.as == 'partner' ? _unionStatus : null,
+        kind: (widget.as == 'child' || widget.as == 'parent') && _kind != 'BIOLOGICAL' ? _kind : null,
       ),
     );
   }
@@ -610,6 +612,21 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
                 ),
                 const SizedBox(height: 6),
                 Text('Hubungan menunggu konfirmasi pemilik akun.', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              ],
+              if (widget.as == 'child' || widget.as == 'parent') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _kind,
+                  decoration: const InputDecoration(labelText: 'Jenis hubungan', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'BIOLOGICAL', child: Text('Kandung')),
+                    DropdownMenuItem(value: 'ADOPTIVE', child: Text('Angkat')),
+                    DropdownMenuItem(value: 'STEP', child: Text('Tiri')),
+                    DropdownMenuItem(value: 'FOSTER', child: Text('Asuh')),
+                    DropdownMenuItem(value: 'GUARDIAN', child: Text('Wali')),
+                  ],
+                  onChanged: (v) => setState(() => _kind = v ?? 'BIOLOGICAL'),
+                ),
               ],
               if (widget.as == 'child' && _partners.isNotEmpty) ...[
                 const SizedBox(height: 16),
