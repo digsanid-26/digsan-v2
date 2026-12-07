@@ -4,7 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GraphRepository, type Db } from './graph.repository';
 import { relationOf, type ParentageKindT } from './graph-rules.util';
-import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef } from './family-unit.util';
+import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode } from './family-unit.util';
 
 const VIEW_MODES: Record<string, ParentageKindT[]> = {
   nasab: ['BIOLOGICAL'],
@@ -272,12 +272,15 @@ export class FamilyUnitService {
     const viewerIsFamily = !!viewer && ids.includes(viewer.id);
     const egoId = persons.find((p) => members.includes(p.id) && p.userId)?.id ?? members[0];
     const kinds = VIEW_MODES[mode] ?? VIEW_MODES.hukum;
+    // F5-07 — the chosen lineage mode shapes the whole view: other parentage
+    // kinds vanish, and so does anyone then disconnected from the members.
+    const filtered = filterViewByMode(persons, g.parentages, g.unions, members, kinds);
     return {
       unit: { slug: unit.slug, name: unit.name, redirectTo: resolved.redirectTo, members },
       egoId,
       viewerIsFamily,
       mode: VIEW_MODES[mode] ? mode : 'hukum',
-      persons: persons.map(({ userId, user, ...p }) => {
+      persons: filtered.persons.map(({ userId, user, ...p }) => {
         const hidden = !viewerIsFamily && p.privacy === 'PRIVATE' && p.vitalStatus !== 'DECEASED' && !members.includes(p.id);
         return {
           ...p,
@@ -292,8 +295,8 @@ export class FamilyUnitService {
           nodeId: nodeOf.get(p.id) ?? null,
         };
       }),
-      parentages: g.parentages,
-      unions: g.unions,
+      parentages: filtered.parentages,
+      unions: filtered.unions,
     };
   }
 

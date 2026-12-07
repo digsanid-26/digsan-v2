@@ -127,3 +127,48 @@ export function preferredUnitSlug(
   const rank = (u: (typeof units)[number]) => (u.kind === 'COUPLE' ? (u.ended ? 1 : 2) : 0);
   return [...units].sort((a, b) => rank(b) - rank(a) || b.createdAt.getTime() - a.createdAt.getTime())[0]?.slug ?? null;
 }
+
+// ─── F5-07 — lineage display modes ────────────────────────────
+
+export interface ModeParentage { parentId: string; childId: string; kind: string }
+export interface ModeUnion { aId: string; bId: string | null }
+
+/**
+ * Filter a graph view to a lineage mode (`nasab` = biological only, `hukum` =
+ * +adoptive, `sosial` = everything). Parentages of other kinds vanish, and so
+ * do people who are then no longer connected to the unit's members — an
+ * adopted child is not part of the nasab line, a foster child only exists in
+ * the social view. Partners stay: unions are not lineage.
+ */
+export function filterViewByMode<P extends { id: string }, PA extends ModeParentage, U extends ModeUnion>(
+  persons: P[],
+  parentages: PA[],
+  unions: U[],
+  roots: string[],
+  kinds: readonly string[],
+): { persons: P[]; parentages: PA[]; unions: U[] } {
+  const kept = parentages.filter((p) => kinds.includes(p.kind));
+  const adj = new Map<string, Set<string>>();
+  const link = (a: string, b: string) => {
+    if (!adj.has(a)) adj.set(a, new Set());
+    if (!adj.has(b)) adj.set(b, new Set());
+    adj.get(a)!.add(b);
+    adj.get(b)!.add(a);
+  };
+  for (const p of kept) link(p.parentId, p.childId);
+  for (const u of unions) if (u.bId) link(u.aId, u.bId);
+  const seen = new Set<string>();
+  const queue = roots.filter((r) => persons.some((p) => p.id === r));
+  for (const r of queue) seen.add(r);
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const next of adj.get(cur) ?? []) {
+      if (!seen.has(next)) { seen.add(next); queue.push(next); }
+    }
+  }
+  return {
+    persons: persons.filter((p) => seen.has(p.id)),
+    parentages: kept.filter((p) => seen.has(p.parentId) && seen.has(p.childId)),
+    unions: unions.filter((u) => seen.has(u.aId) && (!u.bId || seen.has(u.bId))),
+  };
+}

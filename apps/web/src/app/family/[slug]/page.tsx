@@ -33,6 +33,7 @@ export default function PublicFamilyPage() {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [graphView, setGraphView] = useState<UnitView | null>(null);
+  const [mode, setMode] = useState<'nasab' | 'hukum' | 'sosial'>('hukum');
   const [graphFailed, setGraphFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
@@ -77,11 +78,11 @@ export default function PublicFamilyPage() {
       .catch((e: Error) => { if (!cancelled) setError(e.message || 'Gagal memuat keluarga'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     publicTreeApi
-      .getFamilyView(slug, linkToken ?? undefined, tokens?.accessToken)
+      .getFamilyView(slug, linkToken ?? undefined, tokens?.accessToken, mode)
       .then((v) => { if (cancelled) return; setGraphView(v.persons.length ? v : null); setGraphFailed(!v.persons.length); })
       .catch(() => { if (!cancelled) { setGraphView(null); setGraphFailed(true); } });
     return () => { cancelled = true; };
-  }, [slug, linkToken, router]);
+  }, [slug, linkToken, router, mode]);
 
   const members: Members = useMemo(() => data?.members ?? {}, [data?.members]);
 
@@ -342,6 +343,29 @@ export default function PublicFamilyPage() {
 
             {/* Tree */}
             <section className="px-2 sm:px-4 pb-8 flex-1">
+              {graphView && (
+                <div className="flex flex-col items-center gap-1 mb-2">
+                  <div className="inline-flex rounded-lg border border-white/10 bg-white/[0.03] p-0.5 text-xs">
+                    {([['nasab', 'Nasab'], ['hukum', 'Hukum'], ['sosial', 'Sosial']] as const).map(([v, label]) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setMode(v)}
+                        className={`rounded-md px-3 py-1.5 transition-colors ${mode === v ? 'bg-blue-500 text-white' : 'text-white/50 hover:text-white/80'}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-white/30 max-w-md text-center">
+                    {mode === 'nasab'
+                      ? 'Mode nasab hanya menampilkan garis keturunan biologis. Ini pandangan tampilan, bukan nasihat hukum/agama.'
+                      : mode === 'hukum'
+                        ? 'Mode hukum menampilkan keturunan biologis dan anak angkat.'
+                        : 'Mode sosial menampilkan seluruh keluarga, termasuk hubungan tiri, asuh, dan perwalian.'}
+                  </p>
+                </div>
+              )}
               {graphView ? (
                 <GraphFamilyCanvas
                   view={graphView}

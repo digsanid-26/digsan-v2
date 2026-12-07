@@ -1,4 +1,4 @@
-import { fillProfile, planUnit, preferredUnitSlug, type UnitInput, type UnitRef } from './family-unit.util';
+import { fillProfile, filterViewByMode, planUnit, preferredUnitSlug, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -100,4 +100,63 @@ describe('preferredUnitSlug', () => {
     expect(plan).toMatchObject({ keepId: 'ego', set: { unionId: 'u1', treeId: 't-a' } });
   });
 
+});
+
+describe('filterViewByMode (F5-07)', () => {
+  // ayah+ibu (union) → ego biological, anak angkat adoptive; suami ibu-2 → anak tiri (STEP not needed: tiri is child of step-parent)
+  const persons = (ids: string[]) => ids.map((id) => ({ id }));
+  const pa = (parentId: string, childId: string, kind = 'BIOLOGICAL') => ({ parentId, childId, kind });
+  const u = (aId: string, bId: string) => ({ aId, bId });
+  const NASAB = ['BIOLOGICAL'];
+  const HUKUM = ['BIOLOGICAL', 'ADOPTIVE'];
+
+  it('nasab drops adoptive parentages and the people only connected through them', () => {
+    const r = filterViewByMode(
+      persons(['ayah', 'ibu', 'ego', 'angkat', 'istri']),
+      [pa('ayah', 'ego'), pa('ibu', 'ego'), pa('ayah', 'angkat', 'ADOPTIVE'), pa('ibu', 'angkat', 'ADOPTIVE')],
+      [u('ayah', 'ibu'), u('ego', 'istri')],
+      ['ayah', 'ibu'],
+      NASAB,
+    );
+    expect(r.persons.map((p) => p.id).sort()).toEqual(['ayah', 'ego', 'ibu', 'istri']);
+    expect(r.parentages.every((p) => p.kind === 'BIOLOGICAL')).toBe(true);
+    // The wife stays: unions are not lineage.
+    expect(r.unions).toEqual([{ aId: 'ayah', bId: 'ibu' }, { aId: 'ego', bId: 'istri' }]);
+  });
+
+  it('hukum keeps the adopted child; sosial-only kinds still drop', () => {
+    const input = filterViewByMode(
+      persons(['ayah', 'ibu', 'ego', 'angkat', 'asuh']),
+      [pa('ayah', 'ego'), pa('ibu', 'ego'), pa('ayah', 'angkat', 'ADOPTIVE'), pa('ayah', 'asuh', 'FOSTER')],
+      [u('ayah', 'ibu')],
+      ['ayah', 'ibu'],
+      HUKUM,
+    );
+    expect(input.persons.map((p) => p.id).sort()).toEqual(['angkat', 'ayah', 'ego', 'ibu']);
+  });
+
+  it('a step-child connected only through the union of their parent stays in nasab', () => {
+    // Step-sibling case: ego child of ayah+ibu; step-child is child of ibu's new partner — blood of nobody in the unit.
+    const r = filterViewByMode(
+      persons(['ayah', 'ibu', 'ego', 'baru', 'tiri']),
+      [pa('ayah', 'ego'), pa('ibu', 'ego'), pa('baru', 'tiri')],
+      [u('ayah', 'ibu'), u('ibu', 'baru')],
+      ['ayah', 'ibu'],
+      NASAB,
+    );
+    expect(r.persons.map((p) => p.id).sort()).toEqual(['ayah', 'baru', 'ego', 'ibu', 'tiri']);
+  });
+
+  it('unions without both ends and half-linked islands drop consistently', () => {
+    const r = filterViewByMode(
+      persons(['a', 'x', 'y']),
+      [pa('x', 'y', 'ADOPTIVE')],
+      [u('x', 'y')],
+      ['a'],
+      NASAB,
+    );
+    expect(r.persons.map((p) => p.id)).toEqual(['a']);
+    expect(r.unions).toEqual([]);
+    expect(r.parentages).toEqual([]);
+  });
 });
