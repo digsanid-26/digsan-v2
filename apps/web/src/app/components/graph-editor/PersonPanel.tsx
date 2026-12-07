@@ -36,10 +36,11 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
   const person = data.persons.find((p) => p.id === personId);
   const [editing, setEditing] = useState(false);
   const [showEarlyAccess, setShowEarlyAccess] = useState(false);
+  const [editUnion, setEditUnion] = useState<string | null>(null);
 
   const relations = useMemo(() => {
     const name = (id: string) => data.persons.find((x) => x.id === id)?.displayName ?? 'Belum diketahui';
-    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean }[] = [];
+    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean; unionStatus?: string }[] = [];
     for (const p of data.parentages) {
       if (p.childId === personId) {
         out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Orang tua: ${name(p.parentId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct') });
@@ -50,7 +51,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
     for (const u of data.unions) {
       if (!u.bId) continue;
       if (u.aId === personId || u.bId === personId) {
-        out.push({ key: u.id, kind: 'UNION', id: u.id, label: `Pasangan: ${name(u.aId === personId ? u.bId : u.aId)}${UNION_LABEL[u.status] ?? ''}`, proposed: u.confirmStatus === 'PROPOSED', mineDirect: u.mine.includes('direct') });
+        out.push({ key: u.id, kind: 'UNION', id: u.id, label: `Pasangan: ${name(u.aId === personId ? u.bId : u.aId)}${UNION_LABEL[u.status] ?? ''}`, proposed: u.confirmStatus === 'PROPOSED', mineDirect: u.mine.includes('direct'), unionStatus: u.status });
       }
     }
     return out;
@@ -133,15 +134,44 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-white/40 mb-2">Hubungan</h3>
                 <ul className="space-y-1.5">
                   {relations.map((r) => (
-                    <li key={r.key} className="flex items-center gap-2 rounded-lg bg-white/5 border border-white/10 px-3 py-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-white truncate">{r.label}</p>
-                        {r.proposed && <p className="text-[11px] text-amber-300">Menunggu konfirmasi</p>}
+                    <li key={r.key} className="rounded-lg bg-white/5 border border-white/10 px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-white truncate">{r.label}</p>
+                          {r.proposed && <p className="text-[11px] text-amber-300">Menunggu konfirmasi</p>}
+                        </div>
+                        {r.kind === 'UNION' && r.mineDirect && !r.proposed && (
+                          <button type="button" title="Ubah status ikatan" onClick={() => setEditUnion(editUnion === r.id ? null : r.id)} className="rounded-md p-1.5 text-white/50 hover:bg-white/10">
+                            <Pencil size={14} />
+                          </button>
+                        )}
+                        {r.mineDirect && (
+                          <button type="button" title="Cabut hubungan" onClick={() => retract(r.kind, r.id)} className="rounded-md p-1.5 text-red-300/80 hover:bg-red-500/15">
+                            <Link2Off size={15} />
+                          </button>
+                        )}
                       </div>
-                      {r.mineDirect && (
-                        <button type="button" title="Cabut hubungan" onClick={() => retract(r.kind, r.id)} className="rounded-md p-1.5 text-red-300/80 hover:bg-red-500/15">
-                          <Link2Off size={15} />
-                        </button>
+                      {r.kind === 'UNION' && editUnion === r.id && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <select
+                            className="flex-1 rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white"
+                            defaultValue={r.unionStatus ?? 'UNKNOWN'}
+                            onChange={(e) => {
+                              const status = e.target.value;
+                              void onMutate(async () => {
+                                await graphApi.updateRelation('UNION', r.id, { status });
+                              }, 'Gagal mengubah status ikatan').then((ok) => ok && flash('Status ikatan diperbarui'));
+                              setEditUnion(null);
+                            }}
+                          >
+                            <option value="ONGOING">Menikah / berjalan</option>
+                            <option value="DIVORCED">Cerai</option>
+                            <option value="WIDOWED">Ditinggal wafat</option>
+                            <option value="SEPARATED">Pisah</option>
+                            <option value="ANNULLED">Batal</option>
+                            <option value="UNKNOWN">Tidak diketahui</option>
+                          </select>
+                        </div>
                       )}
                     </li>
                   ))}

@@ -850,6 +850,12 @@ export const graphApi = {
   addRelative: (payload: AddRelativePayload) =>
     authRequest<AddRelativeResult>('/genealogy/me/relatives', { method: 'POST', body: JSON.stringify(payload) }),
 
+  updateRelation: (kind: 'PARENTAGE' | 'UNION', id: string, details: Record<string, unknown>) =>
+    authRequest<{ updated: boolean }>(`/genealogy/relations/${kind.toLowerCase()}/${encodeURIComponent(id)}/details`, {
+      method: 'PATCH',
+      body: JSON.stringify(details),
+    }),
+
   retractRelation: (kind: 'PARENTAGE' | 'UNION', id: string) =>
     authRequest<{ kind: string; id: string; removed: boolean }>(`/genealogy/relations/${kind.toLowerCase()}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
