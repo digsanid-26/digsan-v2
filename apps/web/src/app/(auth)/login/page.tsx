@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, saveTokens, saveUser } from '@/lib/auth';
-import { treeApi, getPendingClaim, clearPendingClaim } from '@/lib/tree';
+import { treeApi, graphApi, getPendingClaim, clearPendingClaim } from '@/lib/tree';
 
 type LoginTab = 'email' | 'whatsapp';
 
@@ -21,14 +21,18 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [info, setInfo] = useState('');
 
-  const handleLoginSuccess = (res: any) => {
+  const handleLoginSuccess = async (res: any) => {
     saveTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
     saveUser(res.user);
 
     const pending = getPendingClaim();
     if (pending) {
       try {
-        treeApi.claimNode(pending.slug, pending.nodeId);
+        if (pending.personId) {
+          await graphApi.claimPerson(pending.personId);
+        } else {
+          treeApi.claimNode(pending.slug, pending.nodeId);
+        }
       } catch {
       } finally {
         clearPendingClaim();

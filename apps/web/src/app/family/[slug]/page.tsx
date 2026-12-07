@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Users, ArrowRight, Loader2, X, KeyRound, BadgeCheck, LogIn, PanelLeft } from 'lucide-react';
-import { publicTreeApi, treeApi, savePendingClaim } from '@/lib/tree';
+import { publicTreeApi, treeApi, savePendingClaim, graphApi } from '@/lib/tree';
 import type { PublicFamily, UnitView, UnitViewPerson } from '@/lib/tree';
 import { auth, getTokens, getUser, saveTokens, saveUser } from '@/lib/auth';
 import type { TreeConfig, Members } from '@/app/components/treeTypes';
@@ -103,19 +103,24 @@ export default function PublicFamilyPage() {
   const closeModal = () => { setSelected(null); setClaimError(null); setEaError(''); setEaSuccess(''); setEaOpen(false); setEaLoginError(''); };
 
   const confirmClaim = async () => {
-    if (!selectedNodeId) return;
+    if (!selectedNodeId || !selected) return;
     if (!getTokens()?.accessToken) {
-      savePendingClaim({ slug, nodeId: selectedNodeId! });
+      savePendingClaim({ slug, nodeId: selectedNodeId!, personId: selected.id });
       router.push(`/register?tree=${encodeURIComponent(slug)}&node=${encodeURIComponent(selectedNodeId!)}`);
       return;
     }
     setClaiming(true);
     setClaimError(null);
     try {
-      const res = await treeApi.claimNode(slug, selectedNodeId!);
+      // Graph-native claim (F3-08): a merge proposal the person's stewards approve.
+      const res = await graphApi.claimPerson(selected.id);
       setClaimError(null);
       closeModal();
-      alert(res.message || 'Klaim Anda telah dikirim. Pemilik pohon akan meninjau klaim Anda.');
+      alert(
+        res.status === 'MERGED'
+          ? 'Akun Anda sudah terhubung dengan profil ini.'
+          : `Klaim Anda telah dikirim. Pengelola profil ini akan meninjau dan menyetujui klaim Anda${res.waitingFor ? ` (${res.waitingFor} persetujuan lagi)` : ''}.`,
+      );
     } catch (e: any) {
       setClaimError(e.message || 'Gagal mengklaim bagian ini');
     } finally {

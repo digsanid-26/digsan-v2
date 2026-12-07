@@ -176,6 +176,68 @@ export class MergeService {
     return (await this.prisma.person.findMany({ where: { id: { in: shared } }, select: { displayName: true } })).map((p) => p.displayName);
   }
 
+  /**
+   * Graph-native claim (F3-08 lanjutan): "orang di halaman keluarga ini adalah saya".
+   * Implemented as a merge proposal ego↔target that the claimant pre-approves;
+   * the target person's stewards decide through the normal merge approval flow
+   * (notifications, undo, and relation rewiring all reuse the merge machinery).
+   */
+  async claimPerson(userId: string, targetPersonId: string) {
+    const target = await this.prisma.person.findUnique({
+      where: { id: targetPersonId },
+      select: { id: true, displayName: true, userId: true, mergedIntoId: true, isPlaceholder: true },
+    });
+    if (!target || target.mergedIntoId) throw new NotFoundException('Orang tidak ditemukan');
+    if (target.userId) throw new ConflictException('Orang ini sudah terhubung dengan sebuah akun');
+    if (target.isPlaceholder) throw new BadRequestException('Orang ini hanya penanda sementara dan tidak bisa diklaim');
+
+    // The claimant's own Person; created from the account when they never drew a tree.
+    let ego = await this.prisma.person.findUnique({ where: { userId }, select: { id: true } });
+    if (!ego) {
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true, avatar: true } });
+      if (!user) throw new NotFoundException('Akun tidak ditemukan');
+      ego = await this.prisma.person.create({
+        data: { userId, displayName: user.name || 'Saya', photo: user.avatar, createdById: userId, isPlaceholder: false },
+        select: { id: true },
+      });
+      await this.prisma.personSteward.create({ data: { personId: ego.id, userId, role: 'OWNER' } });
+    }
+    if (ego.id === target.id) throw new BadRequestException('Orang ini sudah terhubung dengan akun Anda');
+
+    // Ordered pair matches the unique index (detection uses sorted ids).
+    const [personAId, personBId] = [ego.id, target.id].sort();
+    let candidate = await this.prisma.mergeCandidate.findUnique({
+      where: { personAId_personBId: { personAId, personBId } },
+    });
+    if (candidate && candidate.status !== 'OPEN') {
+      // A rejected/obsolete pair may be proposed again when a human explicitly claims it.
+      candidate = await this.prisma.mergeCandidate.update({
+        where: { id: candidate.id },
+        data: { status: 'OPEN', score: 1, reasons: ['Klaim: pengguna menyatakan ini adalah dirinya'], resolvedAt: null },
+      });
+    }
+    if (!candidate) {
+      candidate = await this.prisma.mergeCandidate.create({
+        data: { personAId, personBId, score: 1, reasons: ['Klaim: pengguna menyatakan ini adalah dirinya'] },
+      });
+    }
+
+    // Notify the target's stewards with claim-specific wording (skip the claimant).
+    for (const approver of await this.approversOf([personAId, personBId])) {
+      if (approver === userId) continue;
+      this.notifications.create({
+        userId: approver,
+        type: 'SYSTEM' as any,
+        title: 'Klaim profil keluarga',
+        message: `Seseorang menyatakan bahwa "${target.displayName}" adalah dirinya dan meminta persetujuan Anda untuk menghubungkan akunnya.`,
+        data: { kind: 'MERGE_CANDIDATE', candidateId: candidate.id, claim: true },
+      }).catch(() => undefined);
+      this.notifications.sendPushSafe(approver, 'Klaim profil keluarga', `"${target.displayName}" diklaim sebagai diri seseorang — setujui?`).catch(() => undefined);
+    }
+    // The claimant approves immediately; the merge executes once every approver agrees.
+    return this.decide(userId, candidate.id, true);
+  }
+
   /** Approve or reject; when every approver agreed the merge executes. */
   async decide(userId: string, candidateId: string, approve: boolean) {
     const candidate = await this.prisma.mergeCandidate.findUnique({ where: { id: candidateId }, include: { approvals: true } });

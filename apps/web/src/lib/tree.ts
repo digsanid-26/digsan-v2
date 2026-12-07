@@ -824,7 +824,7 @@ export const publicTreeApi = {
 
 const PENDING_CLAIM_KEY = 'digsan_pending_claim';
 
-export interface PendingClaim { slug: string; nodeId: string; }
+export interface PendingClaim { slug: string; nodeId: string; /** Graph person when the claim started from the graph page (F3-08); legacy nodeId kept for the transition. */ personId?: string; }
 
 export function savePendingClaim(claim: PendingClaim) {
   if (typeof window === 'undefined') return;
@@ -878,6 +878,10 @@ export const graphApi = {
   /** F4-05 — my family scope as a GEDCOM 5.5.1 file. */
   exportGedcom: () =>
     authRequest<{ gedcom: string; filename: string }>('/genealogy/me/export-gedcom'),
+
+  /** Graph-native claim: "this person is me" — merge proposal decided by their stewards. */
+  claimPerson: (personId: string) =>
+    authRequest<{ id: string; status: 'OPEN' | 'MERGED' | 'REJECTED'; waitingFor?: number }>(`/genealogy/persons/${encodeURIComponent(personId)}/claim`, { method: 'POST' }),
 
   /** super_user only: login credentials for a person without an account. */
   createEarlyAccess: (personId: string, payload: { email: string; password: string; phone?: string }) =>

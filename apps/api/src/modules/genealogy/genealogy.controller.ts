@@ -195,6 +195,12 @@ export class GenealogyController {
     return this.writes.deletePerson({ userId, roles: roles ?? [] }, personId);
   }
 
+  @Post('persons/:personId/claim')
+  @ApiOperation({ summary: 'Graph-native claim: "this person is me" — merge proposal approved by the target person stewards' })
+  async claimPerson(@CurrentUser('id') userId: string, @Param('personId') personId: string) {
+    return this.merge.claimPerson(userId, personId);
+  }
+
   @Post('persons/:personId/early-access')
   @ApiOperation({ summary: 'Create login credentials (early access) for a person without an account; the creator becomes its guardian (F3-08)' })
   async createEarlyAccess(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Body() dto: EarlyAccessDto) {
