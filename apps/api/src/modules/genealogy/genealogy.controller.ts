@@ -403,6 +403,13 @@ export class GenealogyController {
     return this.genealogy.relationToMe(userId, personId, mode);
   }
 
+  @Get('admin/metrics')
+  @ApiOperation({ summary: 'F4-06 — reconciliation metrics snapshot (admin): open merges, stale proposals, disputes, invariants' })
+  async metrics(@CurrentUser('roles') roles?: string[]) {
+    requireAdmin(roles);
+    return this.genealogy.reconciliationMetrics();
+  }
+
   @Get('admin/check')
   @ApiOperation({ summary: 'Graph invariant check (admin)' })
   async check(@CurrentUser('roles') roles?: string[]) {

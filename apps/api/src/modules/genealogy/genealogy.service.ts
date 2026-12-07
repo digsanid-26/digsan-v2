@@ -215,6 +215,36 @@ export class GenealogyService {
     return exportGedcom({ persons, parentages, unions });
   }
 
+  /**
+   * F4-06 — reconciliation metrics: open duplicates, stale proposals,
+   * disputed relations, and graph invariants in one snapshot. Designed to be
+   * cheap enough for a daily job (or an admin dashboard) — counts only.
+   */
+  async reconciliationMetrics() {
+    const now = new Date();
+    const [openMergeCandidates, staleProposals, disputedParentages, disputedUnions, hangingTombstones, placeholderPersons] = await Promise.all([
+      this.prisma.mergeCandidate.count({ where: { status: 'OPEN' } }),
+      this.prisma.changeProposal.count({ where: { status: 'PENDING', expiresAt: { lt: now } } }),
+      this.prisma.parentage.count({ where: { status: 'DISPUTED' } }),
+      this.prisma.union.count({ where: { confirmStatus: 'DISPUTED' } }),
+      // Tombstoned persons that still have a user account or stewards attached.
+      this.prisma.person.count({ where: { mergedIntoId: { not: null }, OR: [{ userId: { not: null } }, { stewards: { some: {} } }] } }),
+      this.prisma.person.count({ where: { isPlaceholder: true, mergedIntoId: null } }),
+    ]);
+    const issues = checkGraph(await this.graph.loadAll());
+    const invariants: Record<string, number> = {};
+    for (const i of issues) invariants[i.code] = (invariants[i.code] ?? 0) + 1;
+    return {
+      at: now.toISOString(),
+      openMergeCandidates,
+      staleProposals,
+      disputed: { parentages: disputedParentages, unions: disputedUnions },
+      hangingTombstones,
+      placeholderPersons,
+      invariants,
+    };
+  }
+
   /** Admin: invariant check over the whole graph (F1-07). */
   async check() {
     const issues = checkGraph(await this.graph.loadAll());
