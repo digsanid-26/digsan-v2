@@ -127,6 +127,7 @@ export interface EditorPerson {
   isMe: boolean;
   /** DIRECT = edit applies at once, PROPOSAL = edit becomes a proposal, DENY = read-only. */
   edit: 'DIRECT' | 'PROPOSAL' | 'DENY';
+  manage?: 'DIRECT' | 'PROPOSAL' | 'DENY';
   relation: { code: string; label: string } | null;
 }
 

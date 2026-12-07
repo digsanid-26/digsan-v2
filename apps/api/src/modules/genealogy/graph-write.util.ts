@@ -97,13 +97,13 @@ export function planAddRelative(g: Graph, input: AddRelativeInput): PlanResult {
         // Siblings are derived from parents: record an unknown parent both share.
         placeholderParentId = PLACEHOLDER_PARENT;
         parentages.push({ parentId: PLACEHOLDER_PARENT, childId: of, kind: 'BIOLOGICAL', birthOrder: null, union: null });
-        parentages.push({ parentId: PLACEHOLDER_PARENT, childId: rel, kind: 'BIOLOGICAL', birthOrder, union: null });
+        parentages.push({ parentId: PLACEHOLDER_PARENT, childId: rel, kind: input.kind ?? 'BIOLOGICAL', birthOrder, union: null });
         break;
       }
       const pair = shared.length === 2 && hasUnion(g, shared[0].parentId, shared[1].parentId)
         ? [shared[0].parentId, shared[1].parentId] as [string, string]
         : null;
-      for (const p of shared) parentages.push({ parentId: p.parentId, childId: rel, kind: p.kind, birthOrder, union: pair });
+      for (const p of shared) parentages.push({ parentId: p.parentId, childId: rel, kind: input.kind ?? p.kind, birthOrder, union: pair });
       break;
     }
   }

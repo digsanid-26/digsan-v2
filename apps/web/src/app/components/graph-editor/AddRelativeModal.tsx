@@ -39,7 +39,9 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
   const [otherParentId, setOtherParentId] = useState<string>('');
   const [unionStatus, setUnionStatus] = useState<'ONGOING' | 'DIVORCED' | 'WIDOWED' | 'UNKNOWN'>('ONGOING');
   const [parentageKind, setParentageKind] = useState<'BIOLOGICAL' | 'ADOPTIVE' | 'STEP' | 'FOSTER' | 'GUARDIAN'>('BIOLOGICAL');
-  const [sharedParents, setSharedParents] = useState<Set<string>>(new Set());
+  const [sibType, setSibType] = useState<'kandung' | 'seayah' | 'seibu' | 'tiri' | 'angkat'>('kandung');
+  const [sharedParentPick, setSharedParentPick] = useState('');
+  const [stepParentId, setStepParentId] = useState('');
   const [suggestions, setSuggestions] = useState<PersonSuggestion[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +64,23 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
     return ids.map((id) => data.persons.find((p) => p.id === id)).filter((p): p is EditorPerson => !!p);
   }, [data, of.id]);
 
+  // Step-parent candidates (F5-03): partners of my parents who are not themselves my parents.
+  const stepParents = useMemo(() => {
+    const parentIds = new Set(parents.map((p) => p.id));
+    const out = new Map<string, EditorPerson>();
+    for (const u of data.unions) {
+      if (!u.bId) continue;
+      for (const pid of parentIds) {
+        if (u.aId !== pid && u.bId !== pid) continue;
+        const otherId = u.aId === pid ? u.bId : u.aId;
+        if (!otherId || parentIds.has(otherId) || otherId === of.id) continue;
+        const person = data.persons.find((p) => p.id === otherId);
+        if (person && !person.isPlaceholder) out.set(otherId, person);
+      }
+    }
+    return [...out.values()];
+  }, [data.unions, data.persons, parents, of.id]);
+
   const candidates = useMemo(
     () => data.persons.filter((p) => p.id !== of.id && !p.isPlaceholder).sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [data.persons, of.id],
@@ -72,10 +91,6 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
     const ongoing = data.unions.find((u) => u.bId && u.status === 'ONGOING' && (u.aId === of.id || u.bId === of.id));
     if (as === 'child' && ongoing) setOtherParentId(ongoing.aId === of.id ? ongoing.bId! : ongoing.aId);
   }, [as, data.unions, of.id]);
-
-  useEffect(() => {
-    setSharedParents(new Set(parents.map((p) => p.id)));
-  }, [parents]);
 
   // Search before create: while typing a new name, show persons already in the graph.
   useEffect(() => {
@@ -114,7 +129,20 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
     if (as === 'child' && otherParentId && otherParentId !== payload.personId) payload.otherParentId = otherParentId;
     if (as === 'partner') payload.unionStatus = unionStatus;
     if ((as === 'child' || as === 'parent') && parentageKind !== 'BIOLOGICAL') payload.kind = parentageKind;
-    if (as === 'sibling' && sharedParents.size > 0 && sharedParents.size < parents.length) payload.sharedParentIds = [...sharedParents];
+    if (as === 'sibling') {
+      if (sibType === 'tiri') {
+        // A step-sibling is the child of a step-parent — record them as that person's child.
+        if (!stepParentId) return setError('Pilih orang tua tiri (pasangan orang tua Anda)');
+        payload.as = 'child';
+        payload.of = stepParentId;
+      } else if (sibType === 'seayah' || sibType === 'seibu') {
+        if (!sharedParentPick) return setError(sibType === 'seayah' ? 'Pilih ayah yang dibagi' : 'Pilih ibu yang dibagi');
+        payload.sharedParentIds = [sharedParentPick];
+      } else if (sibType === 'angkat') {
+        payload.kind = 'ADOPTIVE';
+      }
+      // kandung: all lineage parents are shared (the default).
+    }
 
     setSaving(true);
     try {
@@ -254,31 +282,73 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
             </div>
           )}
 
-          {as === 'sibling' && parents.length > 1 && (
-            <div>
-              <label className={labelCls}>Orang tua bersama</label>
-              <div className="space-y-1">
-                {parents.map((p) => (
-                  <label key={p.id} className="flex items-center gap-2 text-sm text-white/70">
-                    <input
-                      type="checkbox"
-                      checked={sharedParents.has(p.id)}
-                      onChange={(e) => {
-                        const next = new Set(sharedParents);
-                        if (e.target.checked) next.add(p.id); else next.delete(p.id);
-                        setSharedParents(next);
-                      }}
-                    />
-                    {p.displayName}
-                  </label>
-                ))}
+          {as === 'sibling' && (
+            <div className="space-y-3">
+              <div>
+                <label className={labelCls}>Jenis saudara</label>
+                <select
+                  className={inputCls}
+                  value={sibType}
+                  onChange={(e) => {
+                    const v = e.target.value as typeof sibType;
+                    setSibType(v);
+                    if (v === 'seayah' || v === 'seibu') {
+                      const want = v === 'seayah' ? 'MALE' : 'FEMALE';
+                      const match = parents.filter((p) => p.sex === want);
+                      setSharedParentPick(match.length === 1 ? match[0].id : '');
+                    }
+                    if (v === 'tiri' && stepParents.length === 1) setStepParentId(stepParents[0].id);
+                  }}
+                >
+                  <option value="kandung">Kandung — satu ayah &amp; ibu</option>
+                  <option value="seayah">Seayah — hanya satu ayah</option>
+                  <option value="seibu">Seibu — hanya satu ibu</option>
+                  <option value="tiri">Tiri — anak pasangan orang tua</option>
+                  <option value="angkat">Angkat — anak angkat orang tua</option>
+                </select>
               </div>
-              <p className="mt-1 text-[11px] text-white/40">{sharedParents.size === parents.length ? 'Saudara kandung' : 'Saudara seayah/seibu'}</p>
-            </div>
-          )}
 
-          {as === 'sibling' && parents.length === 0 && (
-            <p className="text-[11px] text-white/40">Orang tua belum tercatat; keduanya akan dihubungkan lewat orang tua yang belum diketahui.</p>
+              {(sibType === 'seayah' || sibType === 'seibu') && (
+                parents.length === 0 ? (
+                  <p className="text-[11px] text-amber-200/70">Orang tua belum tercatat — tambahkan ayah/ibu lebih dulu, atau pilih saudara kandung.</p>
+                ) : (
+                  <div>
+                    <label className={labelCls}>{sibType === 'seayah' ? 'Ayah yang dibagi' : 'Ibu yang dibagi'}</label>
+                    <select className={inputCls} value={sharedParentPick} onChange={(e) => setSharedParentPick(e.target.value)}>
+                      <option value="">— pilih —</option>
+                      {parents.map((p) => (
+                        <option key={p.id} value={p.id}>{p.displayName}{p.sex === 'MALE' ? ' (ayah)' : p.sex === 'FEMALE' ? ' (ibu)' : ''}</option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              )}
+
+              {sibType === 'tiri' && (
+                stepParents.length === 0 ? (
+                  <p className="text-[11px] text-amber-200/70">Saudara tiri adalah anak dari pasangan ayah/ibu Anda. Belum ada pasangan orang tua yang tercatat — tambahkan dulu pasangan ayah/ibu, lalu ulangi.</p>
+                ) : (
+                  <div>
+                    <label className={labelCls}>Anak dari (orang tua tiri)</label>
+                    <select className={inputCls} value={stepParentId} onChange={(e) => setStepParentId(e.target.value)}>
+                      <option value="">— pilih —</option>
+                      {stepParents.map((p) => (
+                        <option key={p.id} value={p.id}>{p.displayName}</option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[11px] text-white/40">Saudara tiri tidak berbagi orang tua dengan Anda; ia dicatat sebagai anak orang tua tiri.</p>
+                  </div>
+                )
+              )}
+
+              {sibType === 'angkat' && (
+                <p className="text-[11px] text-white/40">Dicatat sebagai anak angkat dari orang tua Anda (garis putus panjang).</p>
+              )}
+
+              {sibType === 'kandung' && parents.length === 0 && (
+                <p className="text-[11px] text-white/40">Orang tua belum tercatat; keduanya akan dihubungkan lewat orang tua yang belum diketahui.</p>
+              )}
+            </div>
           )}
 
           {error && <p className="text-sm text-red-300">{error}</p>}

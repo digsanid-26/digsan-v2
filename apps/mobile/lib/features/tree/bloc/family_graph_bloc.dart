@@ -38,6 +38,27 @@ class FamilyGraphPersonDeleted extends FamilyGraphEvent {
   List<Object?> get props => [personId];
 }
 
+class FamilyGraphPersonInvited extends FamilyGraphEvent {
+  final InvitePersonRequest request;
+  const FamilyGraphPersonInvited(this.request);
+  @override
+  List<Object?> get props => [request];
+}
+
+class FamilyGraphInviteAccepted extends FamilyGraphEvent {
+  final String token;
+  const FamilyGraphInviteAccepted(this.token);
+  @override
+  List<Object?> get props => [token];
+}
+
+class FamilyGraphEarlyAccessCreated extends FamilyGraphEvent {
+  final EarlyAccessRequest request;
+  const FamilyGraphEarlyAccessCreated(this.request);
+  @override
+  List<Object?> get props => [request];
+}
+
 class FamilyGraphRelationDecided extends FamilyGraphEvent {
   final String kind;
   final String id;
@@ -62,6 +83,7 @@ class FamilyGraphLoading extends FamilyGraphState {}
 class FamilyGraphLoaded extends FamilyGraphState {
   final GraphEditor editor;
   final List<PendingRelation> pending;
+  final List<PersonInvite> invites;
 
   /// A write is running (the graph stays on screen).
   final bool busy;
@@ -76,16 +98,18 @@ class FamilyGraphLoaded extends FamilyGraphState {
   const FamilyGraphLoaded({
     required this.editor,
     this.pending = const [],
+    this.invites = const [],
     this.busy = false,
     this.message,
     this.isError = false,
     this.seq = 0,
   });
 
-  FamilyGraphLoaded copyWith({GraphEditor? editor, List<PendingRelation>? pending, bool? busy, String? message, bool isError = false}) =>
+  FamilyGraphLoaded copyWith({GraphEditor? editor, List<PendingRelation>? pending, List<PersonInvite>? invites, bool? busy, String? message, bool isError = false}) =>
       FamilyGraphLoaded(
         editor: editor ?? this.editor,
         pending: pending ?? this.pending,
+        invites: invites ?? this.invites,
         busy: busy ?? this.busy,
         message: message,
         isError: isError,
@@ -93,7 +117,7 @@ class FamilyGraphLoaded extends FamilyGraphState {
       );
 
   @override
-  List<Object?> get props => [editor, pending, busy, message, isError, seq];
+  List<Object?> get props => [editor, pending, invites, busy, message, isError, seq];
 }
 
 class FamilyGraphError extends FamilyGraphState {
@@ -124,6 +148,18 @@ class FamilyGraphBloc extends Bloc<FamilyGraphEvent, FamilyGraphState> {
           await _repository.deletePerson(e.personId);
           return 'Orang dihapus dari silsilah';
         }, 'Gagal menghapus orang'));
+    on<FamilyGraphPersonInvited>((e, emit) => _write(emit, () async {
+          await _repository.invitePerson(e.request);
+          return 'Undangan terkirim';
+        }, 'Gagal mengirim undangan'));
+    on<FamilyGraphInviteAccepted>((e, emit) => _write(emit, () async {
+          final result = await _repository.acceptInvite(e.token);
+          return result.message;
+        }, 'Gagal menerima undangan'));
+    on<FamilyGraphEarlyAccessCreated>((e, emit) => _write(emit, () async {
+          await _repository.createEarlyAccess(e.request);
+          return 'Akun early access dibuat';
+        }, 'Gagal membuat early access'));
     on<FamilyGraphRelationDecided>((e, emit) => _write(emit, () async {
           await _repository.decideRelation(e.kind, e.id, approve: e.approve);
           return e.approve ? 'Hubungan dikonfirmasi' : 'Hubungan ditolak';
@@ -139,14 +175,18 @@ class FamilyGraphBloc extends Bloc<FamilyGraphEvent, FamilyGraphState> {
     return fallback;
   }
 
-  Future<(GraphEditor, List<PendingRelation>)> _fetch() async {
+  Future<(GraphEditor, List<PendingRelation>, List<PersonInvite>)> _fetch() async {
     final editor = await _repository.getEditor();
     // Confirmations are secondary: never fail the whole screen on them.
+    var pending = const <PendingRelation>[];
+    var invites = const <PersonInvite>[];
     try {
-      return (editor, await _repository.pendingRelations());
-    } catch (_) {
-      return (editor, const <PendingRelation>[]);
-    }
+      pending = await _repository.pendingRelations();
+    } catch (_) {}
+    try {
+      invites = await _repository.myInvites();
+    } catch (_) {}
+    return (editor, pending, invites);
   }
 
   Future<void> _onLoad(FamilyGraphLoadRequested event, Emitter<FamilyGraphState> emit) async {
@@ -157,8 +197,8 @@ class FamilyGraphBloc extends Bloc<FamilyGraphEvent, FamilyGraphState> {
       emit(FamilyGraphLoading());
     }
     try {
-      final (editor, pending) = await _fetch();
-      emit(FamilyGraphLoaded(editor: editor, pending: pending, seq: current is FamilyGraphLoaded ? current.seq : 0));
+      final (editor, pending, invites) = await _fetch();
+      emit(FamilyGraphLoaded(editor: editor, pending: pending, invites: invites, seq: current is FamilyGraphLoaded ? current.seq : 0));
     } catch (e) {
       if (current is FamilyGraphLoaded) {
         emit(current.copyWith(busy: false, message: errorText(e, 'Gagal memuat silsilah'), isError: true));
@@ -174,8 +214,8 @@ class FamilyGraphBloc extends Bloc<FamilyGraphEvent, FamilyGraphState> {
     emit(current.copyWith(busy: true));
     try {
       final message = await run();
-      final (editor, pending) = await _fetch();
-      emit(current.copyWith(editor: editor, pending: pending, busy: false, message: message));
+      final (editor, pending, invites) = await _fetch();
+      emit(current.copyWith(editor: editor, pending: pending, invites: invites, busy: false, message: message));
     } catch (e) {
       emit(current.copyWith(busy: false, message: errorText(e, fallback), isError: true));
     }

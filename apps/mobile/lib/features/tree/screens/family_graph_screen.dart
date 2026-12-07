@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/genealogy_model.dart';
+import '../../auth/bloc/auth_bloc.dart';
+import '../../auth/bloc/auth_state.dart';
 import '../bloc/family_graph_bloc.dart';
 import '../graph/graph_expand.dart';
 import '../graph/graph_layout.dart';
@@ -75,10 +77,10 @@ class _FamilyGraphScreenState extends State<FamilyGraphScreen> {
             children: [
               _Header(
                 count: e.persons.where((p) => !p.isPlaceholder).length,
-                pending: state.pending.length,
+                pending: state.pending.length + state.invites.length,
                 busy: state.busy,
                 onRefresh: _reload,
-                onPending: () => _showPending(state.pending),
+                onPending: () => _showPending(state.pending, state.invites),
               ),
               if (d.branches.isNotEmpty) _BranchBar(editor: e, branches: d.branches, onFront: _openBranch, onClose: _closeBranch),
               Expanded(
@@ -112,55 +114,95 @@ class _FamilyGraphScreenState extends State<FamilyGraphScreen> {
   void _openBranch(Branch b) => setState(() => _open = openBranch(_open, b));
   void _closeBranch(Branch b) => setState(() => _open = closeBranch(_open, b));
 
-  void _showPending(List<PendingRelation> pending) {
+  void _showPending(List<PendingRelation> pending, List<PersonInvite> invites) {
     final bloc = context.read<FamilyGraphBloc>();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: pending.isEmpty
-            ? const Padding(padding: EdgeInsets.all(24), child: Text('Tidak ada hubungan yang menunggu konfirmasi Anda.'))
+        child: pending.isEmpty && invites.isEmpty
+            ? const Padding(padding: EdgeInsets.all(24), child: Text('Tidak ada undangan atau hubungan yang menunggu konfirmasi Anda.'))
             : ListView(
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
-                  const Text('Menunggu konfirmasi Anda', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  for (final r in pending)
-                    Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.border)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(r.description, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            if (r.proposedBy != null)
-                              Text('Dicatat oleh ${r.proposedBy}', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(ctx);
-                                    bloc.add(FamilyGraphRelationDecided(r.kind, r.id, approve: false));
-                                  },
-                                  child: const Text('Tolak', style: TextStyle(color: AppColors.error)),
+                  if (invites.isNotEmpty) ...[
+                    const Text('Undangan silsilah', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    for (final invite in invites)
+                      Card(
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.border)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Terhubung sebagai ${invite.personName}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                              if (invite.inviterName != null)
+                                Text('Diundang oleh ${invite.inviterName}', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              if (invite.message != null && invite.message!.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(invite.message!, style: TextStyle(color: AppColors.textSecondary)),
                                 ),
-                                FilledButton(
-                                  onPressed: () {
-                                    Navigator.pop(ctx);
-                                    bloc.add(FamilyGraphRelationDecided(r.kind, r.id, approve: true));
-                                  },
-                                  child: const Text('Benar'),
-                                ),
-                              ],
-                            ),
-                          ],
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  FilledButton(
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      bloc.add(FamilyGraphInviteAccepted(invite.token));
+                                    },
+                                    child: const Text('Terima undangan'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (pending.isNotEmpty) ...[
+                    const Text('Menunggu konfirmasi Anda', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    for (final r in pending)
+                      Card(
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.border)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(r.description, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              if (r.proposedBy != null)
+                                Text('Dicatat oleh ${r.proposedBy}', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton(
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      bloc.add(FamilyGraphRelationDecided(r.kind, r.id, approve: false));
+                                    },
+                                    child: const Text('Tolak', style: TextStyle(color: AppColors.error)),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () {
+                                      Navigator.pop(ctx);
+                                      bloc.add(FamilyGraphRelationDecided(r.kind, r.id, approve: true));
+                                    },
+                                    child: const Text('Benar'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
               ),
       ),
@@ -178,6 +220,7 @@ class _FamilyGraphScreenState extends State<FamilyGraphScreen> {
       builder: (ctx) => _PersonSheet(
         editor: e,
         person: person,
+        canEarlyAccess: person.manage == 'DIRECT' && _isSuperUser(context),
         onAdd: (as) async {
           Navigator.pop(ctx);
           final req = await showModalBottomSheet<AddRelativeRequest>(
@@ -187,6 +230,26 @@ class _FamilyGraphScreenState extends State<FamilyGraphScreen> {
             builder: (_) => AddRelativeSheet(editor: e, of: person, as: as),
           );
           if (req != null) bloc.add(FamilyGraphRelativeAdded(req));
+        },
+        onInvite: () async {
+          Navigator.pop(ctx);
+          final req = await showModalBottomSheet<InvitePersonRequest>(
+            context: context,
+            isScrollControlled: true,
+            showDragHandle: true,
+            builder: (_) => InvitePersonSheet(person: person),
+          );
+          if (req != null) bloc.add(FamilyGraphPersonInvited(req));
+        },
+        onEarlyAccess: () async {
+          Navigator.pop(ctx);
+          final req = await showModalBottomSheet<EarlyAccessRequest>(
+            context: context,
+            isScrollControlled: true,
+            showDragHandle: true,
+            builder: (_) => EarlyAccessSheet(person: person),
+          );
+          if (req != null) bloc.add(FamilyGraphEarlyAccessCreated(req));
         },
         onRetract: (kind, id) async {
           Navigator.pop(ctx);
@@ -317,13 +380,39 @@ class _Message extends StatelessWidget {
 
 String _date(DateTime? d) => d == null ? '' : DateFormat('d MMM yyyy').format(d.toLocal());
 
+bool _isSuperUser(BuildContext context) {
+  try {
+    final state = context.read<AuthBloc>().state;
+    if (state is! AuthAuthenticated) return false;
+    final roles = state.user['roles'];
+    if (roles is! List) return false;
+    return roles.any((r) =>
+        r == 'super_user' ||
+        (r is Map && (r['name'] == 'super_user' || (r['role'] is Map && r['role']['name'] == 'super_user'))));
+  } catch (_) {
+    return false;
+  }
+}
+
 class _PersonSheet extends StatelessWidget {
   final GraphEditor editor;
   final GraphPerson person;
+  final bool canEarlyAccess;
   final void Function(String as) onAdd;
+  final VoidCallback onInvite;
+  final VoidCallback onEarlyAccess;
   final void Function(String kind, String id) onRetract;
   final VoidCallback onDelete;
-  const _PersonSheet({required this.editor, required this.person, required this.onAdd, required this.onRetract, required this.onDelete});
+  const _PersonSheet({
+    required this.editor,
+    required this.person,
+    required this.canEarlyAccess,
+    required this.onAdd,
+    required this.onInvite,
+    required this.onEarlyAccess,
+    required this.onRetract,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -385,6 +474,22 @@ class _PersonSheet extends StatelessWidget {
                   ActionChip(avatar: Icon(icon, size: 16), label: Text(label), onPressed: () => onAdd(relation)),
               ],
             ),
+            if (!person.isMe && !person.hasAccount && !person.isPlaceholder && person.edit == 'DIRECT') ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: onInvite,
+                icon: const Icon(Icons.mail_outline, size: 18),
+                label: const Text('Undang pemiliknya ke Digsan'),
+              ),
+            ],
+            if (!person.isMe && !person.hasAccount && !person.isPlaceholder && canEarlyAccess) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: onEarlyAccess,
+                icon: const Icon(Icons.key_outlined, size: 18),
+                label: const Text('Buatkan akun early access'),
+              ),
+            ],
             if (relations.isNotEmpty) ...[
               const SizedBox(height: 16),
               const Text('Hubungan', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -477,7 +582,9 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
   String? _otherParentId;
   String _unionStatus = 'ONGOING';
   String _kind = 'BIOLOGICAL';
-  late Set<String> _sharedParents;
+  String _sibType = 'kandung';
+  String? _sharedParentPick;
+  String? _stepParentId;
   String? _error;
 
   GraphEditor get e => widget.editor;
@@ -492,12 +599,28 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
           if (p.childId == widget.of.id && ['BIOLOGICAL', 'ADOPTIVE'].contains(p.kind)) ?e.person(p.parentId),
       ];
 
+  List<GraphPerson> get _stepParents {
+    final parentIds = _parents.map((p) => p.id).toSet();
+    final out = <String, GraphPerson>{};
+    for (final u in e.unions) {
+      if (u.bId == null) continue;
+      for (final pid in parentIds) {
+        if (u.aId != pid && u.bId != pid) continue;
+        final otherId = u.aId == pid ? u.bId! : u.aId;
+        if (parentIds.contains(otherId) || otherId == widget.of.id) continue;
+        final person = e.person(otherId);
+        if (person != null && !person.isPlaceholder) out[otherId] = person;
+      }
+    }
+    return out.values.toList();
+  }
+
   @override
   void initState() {
     super.initState();
     final ongoing = e.unions.where((u) => u.status == 'ONGOING' && u.bId != null && (u.aId == widget.of.id || u.bId == widget.of.id)).firstOrNull;
     if (widget.as == 'child' && ongoing != null) _otherParentId = ongoing.aId == widget.of.id ? ongoing.bId : ongoing.aId;
-    _sharedParents = {for (final p in _parents) p.id};
+    if (_stepParents.length == 1) _stepParentId = _stepParents.single.id;
   }
 
   @override
@@ -528,18 +651,34 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
         if (_username.text.trim().isEmpty) return setState(() => _error = 'Username wajib diisi');
         username = _username.text.trim().replaceFirst(RegExp('^@'), '');
     }
+    var as = widget.as;
+    var of = widget.of.id;
+    List<String>? sharedParentIds;
+    String? kind = (widget.as == 'child' || widget.as == 'parent') && _kind != 'BIOLOGICAL' ? _kind : null;
+    if (widget.as == 'sibling') {
+      if (_sibType == 'tiri') {
+        if (_stepParentId == null) return setState(() => _error = 'Pilih orang tua tiri (pasangan orang tua Anda)');
+        as = 'child';
+        of = _stepParentId!;
+      } else if (_sibType == 'seayah' || _sibType == 'seibu') {
+        if (_sharedParentPick == null) return setState(() => _error = _sibType == 'seayah' ? 'Pilih ayah yang dibagi' : 'Pilih ibu yang dibagi');
+        sharedParentIds = [_sharedParentPick!];
+      } else if (_sibType == 'angkat') {
+        kind = 'ADOPTIVE';
+      }
+    }
     Navigator.pop(
       context,
       AddRelativeRequest(
-        as: widget.as,
-        of: widget.of.id,
+        as: as,
+        of: of,
         person: person,
         personId: personId,
         username: username,
         otherParentId: widget.as == 'child' && _otherParentId != _existingId ? _otherParentId : null,
-        sharedParentIds: widget.as == 'sibling' && _sharedParents.isNotEmpty && _sharedParents.length < _parents.length ? _sharedParents.toList() : null,
+        sharedParentIds: sharedParentIds,
         unionStatus: widget.as == 'partner' ? _unionStatus : null,
-        kind: (widget.as == 'child' || widget.as == 'parent') && _kind != 'BIOLOGICAL' ? _kind : null,
+        kind: kind,
       ),
     );
   }
@@ -655,30 +794,255 @@ class _AddRelativeSheetState extends State<AddRelativeSheet> {
                   onChanged: (v) => setState(() => _unionStatus = v ?? 'ONGOING'),
                 ),
               ],
-              if (widget.as == 'sibling' && _parents.length > 1) ...[
+              if (widget.as == 'sibling') ...[
                 const SizedBox(height: 12),
-                const Text('Orang tua bersama', style: TextStyle(fontWeight: FontWeight.w600)),
-                for (final p in _parents)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _sharedParents.contains(p.id),
-                    title: Text(p.displayName),
-                    onChanged: (v) => setState(() => v == true ? _sharedParents.add(p.id) : _sharedParents.remove(p.id)),
+                DropdownButtonFormField<String>(
+                  initialValue: _sibType,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Jenis saudara', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'kandung', child: Text('Kandung — satu ayah & ibu')),
+                    DropdownMenuItem(value: 'seayah', child: Text('Seayah — hanya satu ayah')),
+                    DropdownMenuItem(value: 'seibu', child: Text('Seibu — hanya satu ibu')),
+                    DropdownMenuItem(value: 'tiri', child: Text('Tiri — anak pasangan orang tua')),
+                    DropdownMenuItem(value: 'angkat', child: Text('Angkat — anak angkat orang tua')),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _sibType = v ?? 'kandung';
+                    _error = null;
+                    if (_sibType == 'seayah' || _sibType == 'seibu') {
+                      final want = _sibType == 'seayah' ? 'MALE' : 'FEMALE';
+                      final matches = _parents.where((p) => p.sex == want).toList();
+                      _sharedParentPick = matches.length == 1 ? matches.single.id : null;
+                    }
+                    if (_sibType == 'tiri' && _stepParents.length == 1) _stepParentId = _stepParents.single.id;
+                  }),
+                ),
+                if (_sibType == 'seayah' || _sibType == 'seibu') ...[
+                  const SizedBox(height: 12),
+                  if (_parents.isEmpty)
+                    Text('Orang tua belum tercatat — tambahkan ayah/ibu lebih dulu, atau pilih saudara kandung.',
+                        style: TextStyle(fontSize: 12, color: AppColors.amber))
+                  else
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('shared-$_sibType'),
+                      initialValue: _sharedParentPick,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: _sibType == 'seayah' ? 'Ayah yang dibagi' : 'Ibu yang dibagi',
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final p in _parents)
+                          DropdownMenuItem(
+                            value: p.id,
+                            child: Text('${p.displayName}${p.sex == 'MALE' ? ' (ayah)' : p.sex == 'FEMALE' ? ' (ibu)' : ''}'),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _sharedParentPick = v),
+                    ),
+                ],
+                if (_sibType == 'tiri') ...[
+                  const SizedBox(height: 12),
+                  if (_stepParents.isEmpty)
+                    Text('Saudara tiri adalah anak dari pasangan ayah/ibu Anda. Belum ada pasangan orang tua yang tercatat.',
+                        style: TextStyle(fontSize: 12, color: AppColors.amber))
+                  else
+                    DropdownButtonFormField<String>(
+                      initialValue: _stepParentId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Anak dari (orang tua tiri)', border: OutlineInputBorder()),
+                      items: [for (final p in _stepParents) DropdownMenuItem(value: p.id, child: Text(p.displayName))],
+                      onChanged: (v) => setState(() => _stepParentId = v),
+                    ),
+                ],
+                if (_sibType == 'angkat')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text('Dicatat sebagai anak angkat dari orang tua Anda.', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   ),
-                Text(
-                  _sharedParents.length == _parents.length ? 'Saudara kandung' : 'Saudara seayah/seibu',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                ),
+                if (_sibType == 'kandung' && _parents.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text('Orang tua belum tercatat; keduanya akan dihubungkan lewat orang tua yang belum diketahui.',
+                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  ),
               ],
-              if (widget.as == 'sibling' && _parents.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text('Orang tua belum tercatat; keduanya akan dihubungkan lewat orang tua yang belum diketahui.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                ),
               if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: AppColors.error))),
               const SizedBox(height: 20),
               FilledButton(onPressed: _submit, child: const Text('Simpan')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class InvitePersonSheet extends StatefulWidget {
+  final GraphPerson person;
+  const InvitePersonSheet({super.key, required this.person});
+
+  @override
+  State<InvitePersonSheet> createState() => _InvitePersonSheetState();
+}
+
+class _InvitePersonSheetState extends State<InvitePersonSheet> {
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _message = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _phone.dispose();
+    _message.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final email = _email.text.trim();
+    final phone = _phone.text.trim();
+    final message = _message.text.trim();
+    if (email.isEmpty && phone.isEmpty) return setState(() => _error = 'Email atau nomor telepon wajib diisi');
+    if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      return setState(() => _error = 'Format email tidak valid');
+    }
+    Navigator.pop(
+      context,
+      InvitePersonRequest(
+        personId: widget.person.id,
+        email: email.isEmpty ? null : email,
+        phone: phone.isEmpty ? null : phone,
+        message: message.isEmpty ? null : message,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Undang ${widget.person.displayName}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Text(
+                'Mereka mendaftar sendiri dan langsung terhubung sebagai orang ini setelah menerima undangan.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Nomor telepon', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 6),
+              Text('Isi email atau nomor telepon.', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _message,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Pesan (opsional)', border: OutlineInputBorder()),
+              ),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: AppColors.error))),
+              const SizedBox(height: 20),
+              FilledButton(onPressed: _submit, child: const Text('Kirim undangan')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class EarlyAccessSheet extends StatefulWidget {
+  final GraphPerson person;
+  const EarlyAccessSheet({super.key, required this.person});
+
+  @override
+  State<EarlyAccessSheet> createState() => _EarlyAccessSheetState();
+}
+
+class _EarlyAccessSheetState extends State<EarlyAccessSheet> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _phone = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final email = _email.text.trim();
+    final password = _password.text;
+    final phone = _phone.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) return setState(() => _error = 'Format email tidak valid');
+    if (password.length < 8) return setState(() => _error = 'Kata sandi minimal 8 karakter');
+    Navigator.pop(
+      context,
+      EarlyAccessRequest(
+        personId: widget.person.id,
+        email: email,
+        password: password,
+        phone: phone.isEmpty ? null : phone,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Early access ${widget.person.displayName}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Text(
+                'Akun dibuat untuk orang ini dan Anda tetap menjadi walinya. Bagikan email serta kata sandi ini kepada mereka.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _password,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Kata sandi (min. 8 karakter)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Telepon (opsional)', border: OutlineInputBorder()),
+              ),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: AppColors.error))),
+              const SizedBox(height: 20),
+              FilledButton(onPressed: _submit, child: const Text('Buat akun')),
             ],
           ),
         ),

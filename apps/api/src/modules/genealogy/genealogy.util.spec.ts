@@ -263,6 +263,20 @@ describe('relationOf — kinship calculator (F1-09)', () => {
     expect(relationOf(g, 'E', 'A', ['BIOLOGICAL'])).toBeNull();
   });
 
+  it('labels adoptive and step siblings', () => {
+    const step = buildGraph(
+      [P('F', 'MALE'), P('M', 'FEMALE'), P('SP', 'FEMALE'), P('E', 'MALE'), P('AS', 'FEMALE'), P('ST', 'MALE')],
+      [
+        bio('F', 'E'), bio('M', 'E'),
+        { parentId: 'F', childId: 'AS', kind: 'ADOPTIVE' },
+        bio('SP', 'ST'),
+      ],
+      [{ aId: 'F', bId: 'M' }, { aId: 'F', bId: 'SP' }],
+    );
+    expect(relationOf(step, 'E', 'AS')?.label).toBe('Saudara angkat');
+    expect(relationOf(step, 'E', 'ST')?.label).toBe('Saudara tiri');
+  });
+
   it('computes deep cousin degrees (12th cousin)', () => {
     const persons: GPerson[] = [P('root', 'MALE')];
     const parentages: GParentage[] = [];

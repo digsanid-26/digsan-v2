@@ -11,7 +11,7 @@ import {
   type AddRelativeInput, type RelationAuthority,
 } from './graph-write.util';
 import { PermissionService } from './permission.service';
-import { decide } from './permissions.util';
+import { decide, type PersonContext } from './permissions.util';
 import { changesFrom, toPersonData } from './profile-change.util';
 import { RelationService } from './relation.service';
 import { FamilyUnitService } from './family-unit.service';
@@ -118,13 +118,15 @@ export class GraphWriteService {
     return {
       egoId,
       persons: persons.map(({ userId, createdById, mergedIntoId, stewards, user, ...p }) => {
-        const verdict = decide(actor, 'person.edit', {
+        const target: PersonContext = {
           personId: p.id, accountUserId: userId, accountStatus: user?.status ?? null, accountCreatedById: user?.createdById ?? null,
           vitalStatus: p.vitalStatus as 'LIVING' | 'DECEASED' | 'UNKNOWN', mergedIntoId,
-          stewards: stewards.length || userId ? stewards : [{ userId: createdById, role: 'PRIMARY' }],
+          stewards: (stewards.length || userId ? stewards : [{ userId: createdById, role: 'PRIMARY' }]) as PersonContext['stewards'],
           actorHasConsent: !!userId && consented.has(userId), inActorFamily: inScope.has(p.id),
-        });
-        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: verdict.decision, relation: relationOf(g, egoId, p.id) };
+        };
+        const edit = decide(actor, 'person.edit', target);
+        const manage = decide(actor, 'person.manageStewards', target);
+        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id) };
       }),
       parentages: parentages.map((p) => ({
         id: p.id, parentId: p.parentId, childId: p.childId, kind: p.kind, certainty: p.certainty, status: p.status,

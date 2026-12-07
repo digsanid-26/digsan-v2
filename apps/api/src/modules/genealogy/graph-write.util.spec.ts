@@ -32,6 +32,22 @@ describe('planAddRelative (F3-08)', () => {
     expect(planAddRelative(family(), { as: 'sibling', of: 'me', relativeId: 'NEW', sharedParentIds: ['istri'] }).ok).toBe(false);
   });
 
+  it('sibling kind override: adoptive sibling of biological ego (F5-03)', () => {
+    const r = planAddRelative(family(), { as: 'sibling', of: 'me', relativeId: 'NEW', kind: 'ADOPTIVE' });
+    expect(r.ok && r.plan.parentages.map((p) => [p.parentId, p.kind])).toEqual([['ayah', 'ADOPTIVE'], ['ibu', 'ADOPTIVE']]);
+    const half = planAddRelative(family(), { as: 'sibling', of: 'me', relativeId: 'NEW', kind: 'ADOPTIVE', sharedParentIds: ['ibu'] });
+    expect(half.ok && half.plan.parentages).toEqual([{ parentId: 'ibu', childId: 'NEW', kind: 'ADOPTIVE', birthOrder: null, union: null }]);
+    // No recorded parents: the placeholder linkage keeps the requested kind for the new sibling only.
+    const noParents = planAddRelative(family(), { as: 'sibling', of: 'istri', relativeId: 'NEW', kind: 'ADOPTIVE' });
+    expect(noParents.ok && noParents.plan.parentages.map((p) => `${p.childId}:${p.kind}`)).toEqual([`istri:BIOLOGICAL`, `NEW:ADOPTIVE`]);
+  });
+
+  it('sibling without a kind override copies the existing parentage kind', () => {
+    const g = buildGraph([P('ibu', 'FEMALE'), P('me')], [{ parentId: 'ibu', childId: 'me', kind: 'ADOPTIVE', status: 'CONFIRMED', certainty: 'ASSUMED' }], []);
+    const r = planAddRelative(g, { as: 'sibling', of: 'me', relativeId: 'NEW' });
+    expect(r.ok && r.plan.parentages[0].kind).toBe('ADOPTIVE');
+  });
+
   it('sibling of someone without parents gets a shared placeholder parent', () => {
     const r = planAddRelative(family(), { as: 'sibling', of: 'istri', relativeId: 'NEW' });
     expect(r.ok && r.plan.placeholderParentId).toBe(PLACEHOLDER_PARENT);

@@ -10,6 +10,8 @@ import 'package:mocktail/mocktail.dart';
 class MockGenealogyRepository extends Mock implements GenealogyRepository {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(const AddRelativeRequest(as: 'sibling', of: 'me')));
+
   final editor = GraphEditor.fromJson({
     'egoId': 'me',
     'persons': [
@@ -37,6 +39,7 @@ void main() {
     final repo = MockGenealogyRepository();
     when(() => repo.getEditor()).thenAnswer((_) async => editor);
     when(() => repo.pendingRelations()).thenAnswer((_) async => const []);
+    when(() => repo.myInvites()).thenAnswer((_) async => const []);
 
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: BlocProvider(create: (_) => FamilyGraphBloc(repo), child: const FamilyGraphScreen())),
@@ -59,6 +62,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tambah keluarga'), findsOneWidget);
     expect(find.textContaining('Menunggu konfirmasi'), findsWidgets);
+    expect(find.text('Undang pemiliknya ke Digsan'), findsOneWidget);
+
+    await tester.tap(find.text('Undang pemiliknya ke Digsan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Undang Sri'), findsOneWidget);
+    expect(find.text('Kirim undangan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sibling wizard records a half sibling through the shared parent', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final repo = MockGenealogyRepository();
+    when(() => repo.getEditor()).thenAnswer((_) async => editor);
+    when(() => repo.pendingRelations()).thenAnswer((_) async => const []);
+    when(() => repo.myInvites()).thenAnswer((_) async => const []);
+    when(() => repo.addRelative(any())).thenAnswer((_) async => const AddRelativeResult(personId: 'new'));
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: BlocProvider(create: (_) => FamilyGraphBloc(repo), child: const FamilyGraphScreen())),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Adi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saudara'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Jenis saudara'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Dina');
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seayah — hanya satu ayah').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    final captured = verify(() => repo.addRelative(captureAny<AddRelativeRequest>())).captured.single as AddRelativeRequest;
+    expect(captured.as, 'sibling');
+    expect(captured.sharedParentIds, ['dad']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows and accepts a person invite', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final repo = MockGenealogyRepository();
+    const invite = PersonInvite(token: 'tok', personId: 'p9', personName: 'Sri', inviterName: 'Adi');
+    when(() => repo.getEditor()).thenAnswer((_) async => editor);
+    when(() => repo.pendingRelations()).thenAnswer((_) async => const []);
+    when(() => repo.myInvites()).thenAnswer((_) async => const [invite]);
+    when(() => repo.acceptInvite('tok')).thenAnswer((_) async => const AcceptInviteResult(status: 'MERGED', message: 'Akun Anda sudah terhubung'));
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: BlocProvider(create: (_) => FamilyGraphBloc(repo), child: const FamilyGraphScreen())),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Menunggu konfirmasi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Undangan silsilah'), findsOneWidget);
+    expect(find.text('Terhubung sebagai Sri'), findsOneWidget);
+
+    await tester.tap(find.text('Terima undangan'));
+    await tester.pumpAndSettle();
+    verify(() => repo.acceptInvite('tok')).called(1);
     expect(tester.takeException(), isNull);
   });
 }

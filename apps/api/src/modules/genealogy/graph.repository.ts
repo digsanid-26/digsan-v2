@@ -65,7 +65,8 @@ export class GraphRepository {
 
   /**
    * A family view around `egoId`: ancestors up to `up` generations, everyone
-   * descending from them down to `down` generations below ego, plus partners.
+   * descending from them down to `down` generations below ego, plus partners
+   * and their children (blended families).
    */
   async neighborhood(egoId: string, up = 3, down = 2, db: Db = this.prisma): Promise<string[]> {
     const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -81,12 +82,22 @@ export class GraphRepository {
         SELECT p.child_id, fam.gen + 1 FROM parentages p JOIN fam ON p.parent_id = fam.id
         WHERE fam.gen < ${down} AND p.kind IN (${this.kinds(LINEAGE)}) AND p.status NOT IN ('REJECTED', 'RETRACTED')
       ),
-      ids AS (SELECT DISTINCT id FROM fam)
-      SELECT id FROM ids
+      ids AS (SELECT DISTINCT id FROM fam),
+      partners AS (
+        SELECT CASE WHEN u.partner_a_id = ids.id THEN u.partner_b_id ELSE u.partner_a_id END AS id
+        FROM unions u JOIN ids ON ids.id IN (u.partner_a_id, u.partner_b_id)
+        WHERE u.partner_b_id IS NOT NULL AND u.confirm_status NOT IN ('REJECTED', 'RETRACTED')
+      ),
+      withpartners AS (
+        SELECT id FROM ids
+        UNION
+        SELECT id FROM partners
+      )
+      SELECT id FROM withpartners
       UNION
-      SELECT CASE WHEN u.partner_a_id = ids.id THEN u.partner_b_id ELSE u.partner_a_id END
-      FROM unions u JOIN ids ON ids.id IN (u.partner_a_id, u.partner_b_id)
-      WHERE u.partner_b_id IS NOT NULL AND u.confirm_status NOT IN ('REJECTED', 'RETRACTED')`);
+      -- F5-03: children of partners (step-children/step-siblings of the blended family), one hop.
+      SELECT p.child_id FROM parentages p JOIN partners w ON p.parent_id = w.id
+      WHERE p.kind IN (${this.kinds(LINEAGE)}) AND p.status NOT IN ('REJECTED', 'RETRACTED')`);
     return rows.map((r) => r.id).filter(Boolean);
   }
 

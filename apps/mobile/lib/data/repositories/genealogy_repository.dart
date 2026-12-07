@@ -33,6 +33,26 @@ class GenealogyRepository {
     await _api.dio.delete('/genealogy/persons/$personId');
   }
 
+  Future<void> invitePerson(InvitePersonRequest req) async {
+    await _api.dio.post('/genealogy/persons/${req.personId}/invite', data: req.toJson());
+  }
+
+  Future<List<PersonInvite>> myInvites() async {
+    final res = await _api.dio.get('/genealogy/invites');
+    final list = _unwrap(res.data);
+    if (list is! List) return [];
+    return list.map((e) => PersonInvite.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<AcceptInviteResult> acceptInvite(String token) async {
+    final res = await _api.dio.post('/genealogy/invites/$token/accept');
+    return AcceptInviteResult.fromJson(_unwrap(res.data) as Map<String, dynamic>);
+  }
+
+  Future<void> createEarlyAccess(EarlyAccessRequest req) async {
+    await _api.dio.post('/genealogy/persons/${req.personId}/early-access', data: req.toJson());
+  }
+
   Future<List<PendingRelation>> pendingRelations() async {
     final res = await _api.dio.get('/genealogy/relations/pending');
     final list = _unwrap(res.data);

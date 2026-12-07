@@ -21,6 +21,7 @@ class GraphPerson {
 
   /// `DIRECT` (may edit), `PROPOSAL` (may propose a change) or `DENY`.
   final String edit;
+  final String? manage;
 
   /// Kinship label from the ego, e.g. "Ibu", "Kakak (seayah)"; null when unrelated.
   final String? relationLabel;
@@ -40,6 +41,7 @@ class GraphPerson {
     this.hasAccount = false,
     this.isMe = false,
     this.edit = 'DENY',
+    this.manage,
     this.relationLabel,
     this.relationCode,
   });
@@ -62,6 +64,7 @@ class GraphPerson {
       hasAccount: json['hasAccount'] as bool? ?? false,
       isMe: json['isMe'] as bool? ?? false,
       edit: json['edit'] as String? ?? 'DENY',
+      manage: json['manage'] as String?,
       relationLabel: relation is Map ? relation['label'] as String? : null,
       relationCode: relation is Map ? relation['code'] as String? : null,
     );
@@ -233,4 +236,79 @@ class AddRelativeResult {
 
   factory AddRelativeResult.fromJson(Map<String, dynamic> json) =>
       AddRelativeResult(personId: json['personId'] as String, warnings: _strings(json['warnings']));
+}
+
+class InvitePersonRequest {
+  final String personId;
+  final String? email;
+  final String? phone;
+  final String? message;
+
+  const InvitePersonRequest({required this.personId, this.email, this.phone, this.message});
+
+  Map<String, dynamic> toJson() => {
+        'email': ?email,
+        'phone': ?phone,
+        'message': ?message,
+      };
+}
+
+class PersonInvite {
+  final String token;
+  final String personId;
+  final String personName;
+  final String? personPhoto;
+  final String? inviterName;
+  final String? message;
+  final DateTime? expiresAt;
+
+  const PersonInvite({
+    required this.token,
+    required this.personId,
+    required this.personName,
+    this.personPhoto,
+    this.inviterName,
+    this.message,
+    this.expiresAt,
+  });
+
+  factory PersonInvite.fromJson(Map<String, dynamic> json) {
+    final person = json['person'];
+    return PersonInvite(
+      token: json['token'] as String,
+      personId: person is Map ? person['id'] as String? ?? '' : '',
+      personName: person is Map ? person['displayName'] as String? ?? 'Belum diketahui' : 'Belum diketahui',
+      personPhoto: person is Map ? person['photo'] as String? : null,
+      inviterName: json['inviterName'] as String?,
+      message: json['message'] as String?,
+      expiresAt: _date(json['expiresAt']),
+    );
+  }
+}
+
+class AcceptInviteResult {
+  final String status;
+  final String message;
+
+  const AcceptInviteResult({required this.status, required this.message});
+
+  factory AcceptInviteResult.fromJson(Map<String, dynamic> json) => AcceptInviteResult(
+        status: json['status'] as String? ?? 'OPEN',
+        message: json['message'] as String? ?? 'Undangan diterima',
+      );
+}
+
+class EarlyAccessRequest {
+  final String personId;
+  final String email;
+  final String password;
+  final String? phone;
+
+  const EarlyAccessRequest({required this.personId, required this.email, required this.password, this.phone});
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'password': password,
+        'phone': ?phone,
+      };
 }

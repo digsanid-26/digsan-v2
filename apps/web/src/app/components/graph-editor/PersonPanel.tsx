@@ -196,7 +196,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
               </section>
             )}
 
-            {!person.isMe && !person.hasAccount && isSuperUser() && (
+            {!person.isMe && !person.hasAccount && isSuperUser() && person.manage === 'DIRECT' && (
               <section>
                 {showEarlyAccess ? (
                   <EarlyAccessForm
