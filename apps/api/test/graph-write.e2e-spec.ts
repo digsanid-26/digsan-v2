@@ -203,13 +203,10 @@ describe('Graph write API (e2e)', () => {
     ids.anakUji = child.personId;
     const personId = child.personId;
     const body = { email: `ea_${stamp}@digsan.test`, password: 'EarlyAcc123!', phone: `+628${String(stamp).slice(-9)}` };
-    // Neither a non-super_user nor a non-manager may create it.
-    await http().post(`/api/genealogy/persons/${personId}/early-access`).set(as('a')).send(body).expect(403);
-    const role = await prisma.role.findUniqueOrThrow({ where: { name: 'super_user' } });
-    await prisma.userRole.create({ data: { userId: users.a.id, roleId: role.id } });
-    // Refresh the token so it carries the new role.
-    const login = await http().post('/api/auth/login').send({ email: users.a.email, password });
-    users.a.token = login.body.accessToken;
+    // Budi is neither a super_user nor a manager of this child. (Adi IS a
+    // super_user by then — first-time tree creators are granted the role,
+    // intentional product behaviour, see F0-02.)
+    await http().post(`/api/genealogy/persons/${personId}/early-access`).set(as('b')).send(body).expect(403);
     const res = (await http().post(`/api/genealogy/persons/${personId}/early-access`).set(as('a')).send(body).expect(201)).body;
     expect(res.user).toMatchObject({ email: body.email, status: 'EARLY_ACCESS' });
     expect(res.user.username).toBeTruthy();
