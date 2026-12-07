@@ -107,6 +107,26 @@ export default function GraphTreeEditor() {
       {/* Top bar */}
       <div className="absolute top-3 right-3 flex items-center gap-2">
         {busy && <div className="w-4 h-4 rounded-full border-2 border-white/20 border-t-white/80 animate-spin" />}
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              const { gedcom, filename } = await graphApi.exportGedcom();
+              const url = URL.createObjectURL(new Blob([gedcom], { type: 'text/plain;charset=utf-8' }));
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = filename || 'silsilah.ged';
+              a.click();
+              URL.revokeObjectURL(url);
+            } catch (e) {
+              flash(e instanceof Error ? e.message : 'Gagal mengunduh GEDCOM');
+            }
+          }}
+          className="flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 px-3 py-2 text-xs text-white backdrop-blur-sm"
+          title="Unduh silsilah Anda sebagai berkas GEDCOM 5.5.1 (standar silsilah, bisa dibuka di aplikasi lain)"
+        >
+          Unduh .ged
+        </button>
         <a
           href="/tree/legacy"
           className="flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 px-3 py-2 text-xs text-white backdrop-blur-sm"

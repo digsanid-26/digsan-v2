@@ -493,7 +493,9 @@ Format: `- [ ] ID — tugas` · **File** · **Kriteria selesai (DoD)**.
 
 - [ ] **F4-03 — Lazy loading graf**: API paginasi per generasi & per cabang; cache Redis untuk view publik (invalidate per Person version).
 - [ ] **F4-04 — Konkurensi tinggi**: semua tulis per-Person/per-Relationship (bukan blob), `version` per baris → konflik granular, bukan last-write-wins satu pohon.
-- [ ] **F4-05 — Import/Export GEDCOM** (standar silsilah) untuk interoperabilitas & backup; import otomatis melewati deteksi duplikat.
+- [~] **F4-05 — Import/Export GEDCOM** (standar silsilah) untuk interoperabilitas & backup; import otomatis melewati deteksi duplikat. *(Export selesai 2026-12-07 — import belum.)*
+
+> **F4-05 export (kode, 2026-12-07):** `GET /genealogy/me/export-gedcom` mengembalikan `{ gedcom, filename }` (JSON — interceptor membungkus semua respons, jadi unduhan dibuat di klien). Serialisasi murni di `gedcom.util.ts` (uji unit 9/9): Person → INDI (NAME/SEX/BIRT/DEAT dengan presisi tanggal, tempat lahir), Union → FAM (HUSB/WIFE menurut jenis kelamin, MARR/DIV dari status+tanggal), Parentage → CHIL pada FAM pasangan orang tuanya (atau `unionId`); kelompok orang tua tanpa ikatan mendapat FAM sintetis ber-NOTE agar tidak ada garis yang hilang. Jenis non-biologis tampil sebagai `2 PEDI adopted`/`foster` pada FAMC. Pengguna tanpa pohon otomatis mendapat Person ego (`ensureEgoPerson`). UI: tombol "Unduh .ged" di editor graf web (blob download). Diuji end-to-end ke dev server (keluarga 4 orang: FAMC/FAMS/HUSB/WIFE/CHIL silang-rujuk benar). *Belum:* import GEDCOM (parser + deteksi duplikat F2-04), versi mobile.
 - [ ] **F4-06 — Observability**: metrik jumlah `MergeCandidate` terbuka, proposal kedaluwarsa, relasi `DISPUTED`; job harian rekonsiliasi (siklus, orang tua > 2, tombstone menggantung).
 - [ ] **F4-07 — Load test** graf ≥ 50.000 Person / 10 generasi; target `GET view` p95 < 300 ms.
 

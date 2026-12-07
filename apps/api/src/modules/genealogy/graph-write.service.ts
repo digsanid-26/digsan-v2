@@ -62,6 +62,11 @@ export class GraphWriteService {
     private readonly units: FamilyUnitService,
   ) {}
 
+  /** Public read-side access to ensureEgo (e.g. GEDCOM export). */
+  async ensureEgoPerson(userId: string): Promise<string> {
+    return this.ensureEgo(this.prisma, userId);
+  }
+
   /** The user's own Person; created from the account when they never drew a tree. */
   private async ensureEgo(db: Db, userId: string): Promise<string> {
     const own = await db.person.findUnique({ where: { userId }, select: { id: true } });

@@ -155,6 +155,13 @@ export class GenealogyController {
 
   // ─── F3-08 — writing the graph directly ─────────────────────
 
+  @Get('me/export-gedcom')
+  @ApiOperation({ summary: 'F4-05 — export my family scope as GEDCOM 5.5.1 (JSON-wrapped; the client saves the .ged file)' })
+  async exportGedcom(@CurrentUser('id') userId: string) {
+    await this.writes.ensureEgoPerson(userId);
+    return { gedcom: await this.genealogy.exportGedcom(userId), filename: 'silsilah.ged' };
+  }
+
   @Get('me/editor')
   @ApiOperation({ summary: 'My family graph for editing: relation ids, edit rights per person, what I assert, my positions (F3-08)' })
   async editor(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined) {

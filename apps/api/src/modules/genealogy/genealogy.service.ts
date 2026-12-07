@@ -3,6 +3,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { GraphRepository } from './graph.repository';
 import { checkGraph, relationOf, type Kinship, type ParentageKindT } from './graph-rules.util';
 import { nameSimilarity } from './merge-rules.util';
+import { exportGedcom } from './gedcom.util';
 
 /** How far around the user's own Person suggestions (and links) may reach. */
 const SCOPE_UP = 4;
@@ -185,6 +186,33 @@ export class GenealogyService {
       })),
       familyAccounts: accounts.map((a) => ({ userId: a.userId!, name: a.user?.name ?? null, relation: relationTo(a.id) })),
     };
+  }
+
+  /** F4-05 — export the user's family scope as a GEDCOM 5.5.1 file. */
+  async exportGedcom(userId: string): Promise<string> {
+    const ego = await this.prisma.person.findUnique({ where: { userId }, select: { id: true } });
+    if (!ego) throw new NotFoundException('Data silsilah Anda belum tersedia di model graf');
+    const ids = [...(await this.scopeOf(userId))];
+    if (!ids.includes(ego.id)) ids.push(ego.id);
+    const [persons, parentages, unions] = await Promise.all([
+      this.prisma.person.findMany({
+        where: { id: { in: ids }, mergedIntoId: null },
+        select: {
+          id: true, displayName: true, sex: true,
+          birthDate: true, birthDatePrecision: true, birthPlace: true,
+          deathDate: true, deathDatePrecision: true, vitalStatus: true,
+        },
+      }),
+      this.prisma.parentage.findMany({
+        where: { parentId: { in: ids }, childId: { in: ids } },
+        select: { parentId: true, childId: true, kind: true, unionId: true },
+      }),
+      this.prisma.union.findMany({
+        where: { partnerAId: { in: ids } },
+        select: { id: true, partnerAId: true, partnerBId: true, status: true, startDate: true, endDate: true },
+      }),
+    ]);
+    return exportGedcom({ persons, parentages, unions });
   }
 
   /** Admin: invariant check over the whole graph (F1-07). */
