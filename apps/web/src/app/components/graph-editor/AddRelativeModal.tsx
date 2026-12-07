@@ -38,6 +38,7 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
   const [existingId, setExistingId] = useState('');
   const [otherParentId, setOtherParentId] = useState<string>('');
   const [unionStatus, setUnionStatus] = useState<'ONGOING' | 'DIVORCED' | 'WIDOWED' | 'UNKNOWN'>('ONGOING');
+  const [parentageKind, setParentageKind] = useState<'BIOLOGICAL' | 'ADOPTIVE' | 'STEP' | 'FOSTER' | 'GUARDIAN'>('BIOLOGICAL');
   const [sharedParents, setSharedParents] = useState<Set<string>>(new Set());
   const [suggestions, setSuggestions] = useState<PersonSuggestion[]>([]);
   const [saving, setSaving] = useState(false);
@@ -112,6 +113,7 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
     }
     if (as === 'child' && otherParentId && otherParentId !== payload.personId) payload.otherParentId = otherParentId;
     if (as === 'partner') payload.unionStatus = unionStatus;
+    if ((as === 'child' || as === 'parent') && parentageKind !== 'BIOLOGICAL') payload.kind = parentageKind;
     if (as === 'sibling' && sharedParents.size > 0 && sharedParents.size < parents.length) payload.sharedParentIds = [...sharedParents];
 
     setSaving(true);
@@ -212,6 +214,19 @@ export default function AddRelativeModal({ data, of, as, onClose, onDone, onErro
                 <input className={`${inputCls} pl-7`} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" />
               </div>
               <p className="mt-1.5 text-[11px] text-amber-200/70">Hubungan menunggu konfirmasi pemilik akun sebelum dianggap pasti.</p>
+            </div>
+          )}
+
+          {(as === 'child' || as === 'parent') && (
+            <div>
+              <label className={labelCls}>Jenis hubungan</label>
+              <select className={inputCls} value={parentageKind} onChange={(e) => setParentageKind(e.target.value as typeof parentageKind)}>
+                <option value="BIOLOGICAL">Kandung</option>
+                <option value="ADOPTIVE">Angkat</option>
+                <option value="STEP">Tiri</option>
+                <option value="FOSTER">Asuh</option>
+                <option value="GUARDIAN">Wali</option>
+              </select>
             </div>
           )}
 
