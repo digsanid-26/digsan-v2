@@ -698,6 +698,61 @@ export class AuthService {
     };
   }
 
+  /**
+   * Graph-native variant (F3-08): sign in as an EARLY_ACCESS account linked
+   * to a graph Person. The guardian check (`createdById`) alone authorizes —
+   * no tree/node lookup needed, so this survives the legacy layout removal.
+   */
+  async loginAsEarlyAccessPerson(
+    superUserId: string,
+    personId: string,
+    meta?: { ip?: string; userAgent?: string; device?: string },
+  ) {
+    const callerRoles = await this.prisma.userRole.findMany({
+      where: { userId: superUserId },
+      include: { role: { select: { name: true } } },
+    });
+    if (!callerRoles.some((ur) => ur.role.name === 'super_user')) {
+      throw new ForbiddenException('Hanya super_user yang dapat login early access');
+    }
+
+    const person = await this.prisma.person.findUnique({ where: { id: personId }, select: { id: true, userId: true } });
+    if (!person?.userId) throw new BadRequestException('Orang ini belum memiliki akun early access');
+
+    const target = await this.prisma.user.findUnique({ where: { id: person.userId } });
+    if (!target) throw new NotFoundException('Akun early access tidak ditemukan');
+    if (target.status !== 'EARLY_ACCESS') {
+      throw new ForbiddenException('Akun ini sudah aktif — login harus dilakukan pemiliknya sendiri');
+    }
+    if (target.createdById !== superUserId) {
+      throw new ForbiddenException('Akun early access ini tidak dibuat oleh Anda');
+    }
+
+    const tokens = await this.generateTokens(target.id, target.email);
+    await this.storeRefreshToken(target.id, tokens.refreshToken);
+    await this.prisma.user.update({ where: { id: target.id }, data: { lastLoginAt: new Date() } });
+    await this.logLogin(target.id, target.email, 'SUCCESS', `Early access via super_user ${superUserId} (graph)`, meta);
+
+    const targetRoles = await this.prisma.userRole.findMany({
+      where: { userId: target.id },
+      include: { role: { select: { name: true } } },
+    });
+
+    return {
+      user: {
+        id: target.id,
+        email: target.email,
+        name: target.name,
+        username: target.username,
+        avatar: target.avatar,
+        status: target.status,
+        roles: targetRoles.map((ur) => ur.role.name),
+      },
+      personId,
+      ...tokens,
+    };
+  }
+
   // ─── PRIVATE HELPERS ───────────────────────────────────────
 
   private async generateTokens(userId: string, email: string) {

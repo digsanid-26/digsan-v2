@@ -118,6 +118,22 @@ export class AuthController {
     });
   }
 
+  @Post('early-access/login-as-person')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @ApiOperation({ summary: 'Super user signs in as an EARLY_ACCESS account linked to a graph person (F3-08)' })
+  async loginAsEarlyAccessPerson(
+    @Body() body: { personId: string },
+    @Req() req: Request,
+  ) {
+    const superUserId = (req.user as { id: string }).id;
+    return this.authService.loginAsEarlyAccessPerson(superUserId, body.personId, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+  }
+
   @Post('logout')
   @ApiBearerAuth()
   @UseGuards(AuthGuard('jwt'))

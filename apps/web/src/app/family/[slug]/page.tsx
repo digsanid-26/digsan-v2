@@ -136,7 +136,7 @@ export default function PublicFamilyPage() {
     if (eaPassword.length < 6) { setEaError('Password minimal 6 karakter'); return; }
     setEaLoading(true);
     try {
-      const res = await treeApi.createEarlyAccessForNode(selectedNodeId!, eaEmail, eaPassword, eaPhone || undefined);
+      const res = await graphApi.createEarlyAccess(selected!.id, { email: eaEmail, password: eaPassword, phone: eaPhone || undefined });
       setEaSuccess(`Early access berhasil dibuat untuk ${res.user.email}`);
       const refreshed = await publicTreeApi.getFamily<Partial<TreeConfig>, Members>(slug, linkToken ?? undefined, getTokens()?.accessToken);
       setData(refreshed);
@@ -161,7 +161,7 @@ export default function PublicFamilyPage() {
     setEaLoginError('');
     setEaLoginLoading(true);
     try {
-      const res = await auth.loginAsEarlyAccess(tokens.accessToken, selectedNodeId!, slug);
+      const res = await auth.loginAsEarlyAccessPerson(tokens.accessToken, selected!.id);
       saveTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
       saveUser(res.user);
       router.push('/profile');
@@ -188,7 +188,7 @@ export default function PublicFamilyPage() {
   const isVerifiedNode = !!selected && !isSelfNode && (selected.hasAccount || !!selectedMember?.verified);
   // A node the super_user issued temporary credentials for — they may sign in
   // as this person to complete their profile.
-  const isEarlyAccessNode = !!(selectedMember?.earlyAccess && selectedMember?.hasAccount);
+  const isEarlyAccessNode = !!(selected?.earlyAccess || (selectedMember?.earlyAccess && selectedMember?.hasAccount));
   // A relative with a family page of their own (only for logged-in viewers).
   const selectedPage = selected?.unitSlug && selected.unitSlug !== graphView?.unit.slug ? selected.unitSlug : null;
 

@@ -107,6 +107,14 @@ export const auth = {
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ nodeId, slug }),
     }),
+
+  /** Graph-native variant (F3-08): sign in as the EARLY_ACCESS account of a graph person. */
+  loginAsEarlyAccessPerson: (accessToken: string, personId: string) =>
+    request<LoginResponse & { personId: string }>('/auth/early-access/login-as-person', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ personId }),
+    }),
 };
 
 // ─── Token Storage ───────────────────────────────────────────

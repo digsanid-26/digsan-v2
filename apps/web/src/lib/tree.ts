@@ -89,6 +89,8 @@ export interface UnitViewPerson {
   privacy: PersonPrivacy;
   private?: boolean;
   hasAccount: boolean;
+  /** Family viewers only: guardian-created account not yet activated. */
+  earlyAccess?: boolean;
   /** For the profile page (/id/:username); null when hidden or without account. */
   username?: string | null;
   relation: { code: string; label: string; side?: string } | null;

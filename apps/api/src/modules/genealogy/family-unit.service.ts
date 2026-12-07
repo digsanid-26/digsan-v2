@@ -261,7 +261,7 @@ export class FamilyUnitService {
         where: { id: { in: ids }, mergedIntoId: null },
         select: {
           id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, userId: true, privacy: true,
-          user: { select: { username: true } },
+          user: { select: { username: true, status: true } },
         },
       }),
       viewerId ? this.prisma.person.findUnique({ where: { userId: viewerId }, select: { id: true } }) : null,
@@ -283,6 +283,8 @@ export class FamilyUnitService {
           ...p,
           ...(hidden ? { displayName: ANONYMOUS, photo: null, private: true } : {}),
           hasAccount: !!userId,
+          /** Family viewers only: whether the account is guardian-created and not yet activated. */
+          earlyAccess: viewerIsFamily && user?.status === 'EARLY_ACCESS' ? true : undefined,
           username: hidden ? null : (user?.username ?? null),
           relation: relationOf(g, egoId, p.id, kinds),
           unitSlug: hidden ? null : (slugs.get(p.id) ?? null),
