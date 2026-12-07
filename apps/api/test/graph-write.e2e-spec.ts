@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/database/prisma.service';
 import { GraphSyncService } from '../src/modules/genealogy/graph-sync.service';
 import { MergeService } from '../src/modules/genealogy/merge.service';
+import { FamilyUnitService } from '../src/modules/genealogy/family-unit.service';
 
 jest.setTimeout(180000);
 
@@ -68,6 +69,11 @@ describe('Graph write API (e2e)', () => {
       await prisma.loginHistory.deleteMany({ where: { userId: { in: uids } } });
       await prisma.userRole.deleteMany({ where: { userId: { in: uids } } });
       await prisma.point.deleteMany({ where: { userId: { in: uids } } }).catch(() => undefined);
+      const extraUsers = (await prisma.user.findMany({ where: { createdById: { in: uids } }, select: { id: true } })).map((u) => u.id);
+      await prisma.refreshToken.deleteMany({ where: { userId: { in: extraUsers } } });
+      await prisma.loginHistory.deleteMany({ where: { userId: { in: extraUsers } } });
+      await prisma.userRole.deleteMany({ where: { userId: { in: extraUsers } } });
+      await prisma.user.deleteMany({ where: { id: { in: extraUsers } } });
       await prisma.user.deleteMany({ where: { id: { in: uids } } });
     }
     if (app) await app.close();
@@ -99,6 +105,16 @@ describe('Graph write API (e2e)', () => {
     expect(await prisma.personSteward.count({ where: { personId: { in: [ids.father, ids.mother, ids.dina] }, userId: users.a.id, role: 'PRIMARY' } })).toBe(3);
   });
 
+  it('derives a public couple page straight from the graph (F3-08b)', async () => {
+    const union = await prisma.union.findFirstOrThrow({
+      where: { OR: [{ partnerAId: ids.father, partnerBId: ids.mother }, { partnerAId: ids.mother, partnerBId: ids.father }] },
+    });
+    const unit = await prisma.familyUnit.findUnique({ where: { unionId: union.id } });
+    expect(unit).toMatchObject({ treeId: null, singlePersonId: null });
+    expect(unit!.slug).toMatch(/^keluarga-bapak-ibu/);
+    ids.parentsUnitSlug = unit!.slug;
+  });
+
   it('rejects cycles, duplicates and people outside my family', async () => {
     expect((await add('a', { as: 'parent', of: ids.father, personId: ids.adi }).expect(400)).body.message).toMatch(/leluhurnya sendiri/);
     expect((await add('a', { as: 'child', of: ids.father, personId: ids.adi }).expect(400)).body.message).toMatch(/sudah tercatat/);
@@ -117,6 +133,11 @@ describe('Graph write API (e2e)', () => {
     expect(JSON.stringify(pending)).toContain(unionId);
     await http().patch(`/api/genealogy/relations/union/${unionId}`).set(as('b')).send({ approve: true }).expect(200);
     expect((await prisma.union.findUniqueOrThrow({ where: { id: unionId } })).confirmStatus).toBe('CONFIRMED');
+    // The proposed-then-confirmed union already has its public page (F3-08b).
+    expect(await prisma.familyUnit.count({ where: { unionId } })).toBe(1);
+    // Adi's own page: the couple unit, not a personal one.
+    const slugs = await app.get(FamilyUnitService).unitSlugsForPersons([ids.adi]);
+    expect(slugs.get(ids.adi)).toBeTruthy();
   });
 
   it('the legacy tree sync never retracts what was written directly', async () => {
@@ -164,6 +185,43 @@ describe('Graph write API (e2e)', () => {
     const v = await editor('a');
     expect(v.positions).toEqual({ [ids.father]: { x: 0, y: -100 } });
     expect(new Date(v.positionsUpdatedAt).toISOString()).toBe(new Date(second.updatedAt).toISOString());
+  });
+
+  it('a retracted union removes its graph-derived unit but never a legacy one', async () => {
+    const partner = (await add('b', { as: 'partner', of: ids.budi ?? (await editor('b')).egoId, unionStatus: 'ONGOING', person: { displayName: 'Citra', sex: 'FEMALE' } }).expect(201)).body;
+    const unionId = partner.relations.find((r: any) => r.kind === 'UNION').id;
+    const unit = await prisma.familyUnit.findUnique({ where: { unionId } });
+    expect(unit).toMatchObject({ treeId: null });
+    const res = (await http().delete(`/api/genealogy/relations/union/${unionId}`).set(as('b')).expect(200)).body;
+    expect(res.removed).toBe(true);
+    expect(await prisma.familyUnit.count({ where: { unionId } })).toBe(0);
+    expect(await prisma.familySlugAlias.count({ where: { slug: unit!.slug } })).toBe(0);
+  });
+
+  it('early access links a guardian-created account straight to the person (F3-08b)', async () => {
+    const child = (await add('a', { as: 'child', of: ids.adi, person: { displayName: 'Anak Uji', sex: 'MALE' } }).expect(201)).body;
+    ids.anakUji = child.personId;
+    const personId = child.personId;
+    const body = { email: `ea_${stamp}@digsan.test`, password: 'EarlyAcc123!', phone: `+628${String(stamp).slice(-9)}` };
+    // Neither a non-super_user nor a non-manager may create it.
+    await http().post(`/api/genealogy/persons/${personId}/early-access`).set(as('a')).send(body).expect(403);
+    const role = await prisma.role.findUniqueOrThrow({ where: { name: 'super_user' } });
+    await prisma.userRole.create({ data: { userId: users.a.id, roleId: role.id } });
+    // Refresh the token so it carries the new role.
+    const login = await http().post('/api/auth/login').send({ email: users.a.email, password });
+    users.a.token = login.body.accessToken;
+    const res = (await http().post(`/api/genealogy/persons/${personId}/early-access`).set(as('a')).send(body).expect(201)).body;
+    expect(res.user).toMatchObject({ email: body.email, status: 'EARLY_ACCESS' });
+    expect(res.user.username).toBeTruthy();
+    ids.earlyUser = res.user.id;
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: res.user.id } });
+    expect(user.createdById).toBe(users.a.id);
+    expect((await prisma.person.findUniqueOrThrow({ where: { id: personId } })).userId).toBe(res.user.id);
+    // The credentials really log in.
+    const eaLogin = await http().post('/api/auth/login').send({ email: body.email, password: body.password });
+    expect(eaLogin.status).toBe(201);
+    // A second account for the same person is rejected.
+    await http().post(`/api/genealogy/persons/${personId}/early-access`).set(as('a')).send({ email: `ea2_${stamp}@digsan.test`, password: 'EarlyAcc123!' }).expect(400);
   });
 
   it('merge + unmerge keep directly asserted relations', async () => {

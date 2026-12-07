@@ -868,4 +868,11 @@ export const graphApi = {
       method: 'POST',
       body: JSON.stringify({ changes, note }),
     }),
+
+  /** super_user only: login credentials for a person without an account. */
+  createEarlyAccess: (personId: string, payload: { email: string; password: string; phone?: string }) =>
+    authRequest<{ publicProfileUrl: string; user: { id: string; email: string; username: string } }>(`/genealogy/persons/${encodeURIComponent(personId)}/early-access`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

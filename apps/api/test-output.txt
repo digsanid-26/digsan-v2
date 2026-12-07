@@ -1,0 +1,21 @@
+PASS test/graph-write.e2e-spec.ts (609.371 s)
+  Graph write API (e2e)
+    √ a user without a tree gets their own Person on first use (2729 ms)
+    √ adds parents as a couple and a sister hanging from their union (2408 ms)
+    √ derives a public couple page straight from the graph (F3-08b) (85 ms)
+    √ rejects cycles, duplicates and people outside my family (947 ms)
+    √ links an account by username; the relation waits for their confirmation (1431 ms)
+    √ the legacy tree sync never retracts what was written directly (1651 ms)
+    √ only those who decide for an end, or the sole asserter, may change details (1053 ms)
+    √ removing a relation withdraws my assertion; it disappears when nobody asserts it (388 ms)
+    √ a person is deleted only by their only manager (283 ms)
+    √ positions are saved per user with compare-and-swap (316 ms)
+    √ a retracted union removes its graph-derived unit but never a legacy one (606 ms)
+    √ merge + unmerge keep directly asserted relations (917 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       12 passed, 12 total
+Snapshots:   0 total
+Time:        613.705 s
+Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

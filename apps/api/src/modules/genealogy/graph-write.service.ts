@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma, type Certainty, type ParentageKind, type UnionKind, type UnionStatus } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../common/database/prisma.service';
+import { slugify } from '../../common/utils/slug.util';
 import { GenealogyService } from './genealogy.service';
 import { GraphRepository, type Db } from './graph.repository';
 import { relationOf } from './graph-rules.util';
@@ -343,6 +345,62 @@ export class GraphWriteService {
       this.logger.log(`Person ${personId} deleted by ${actor.userId} (${rels.length} relations)`);
       return { personId, deleted: true, relationsRemoved: rels.length };
     }, TX);
+  }
+
+  // ─── Early access (account for a relative without one) ────────
+
+  /**
+   * F3-08b — graph-native early access: a super_user who manages a person
+   * without an account creates login credentials for them. The account is
+   * linked straight to the Person (`userId`), the creator becomes its
+   * guardian (`User.createdById`) — the authority matrix already routes
+   * decisions on early-access people through their guardian.
+   */
+  async createEarlyAccess(actor: Actor, personId: string, dto: { email: string; password: string; phone?: string }) {
+    if (!actor.roles.includes('super_user')) throw new ForbiddenException('Hanya super_user yang dapat membuat early access');
+    const person = await this.prisma.person.findUnique({
+      where: { id: personId },
+      select: { id: true, userId: true, mergedIntoId: true, displayName: true },
+    });
+    if (!person || person.mergedIntoId) throw new NotFoundException('Orang tidak ditemukan');
+    if (person.userId) throw new BadRequestException('Orang ini sudah memiliki akun');
+    const verdict = await this.permissions.can(actor, 'person.manageStewards', personId);
+    if (verdict.decision !== 'DIRECT') throw new ForbiddenException('Hanya pengelola utama orang ini yang dapat membuatkan akun');
+    if (await this.prisma.user.findUnique({ where: { email: dto.email } })) throw new ConflictException('Email sudah terdaftar');
+    if (dto.phone && (await this.prisma.user.findUnique({ where: { phone: dto.phone } }))) throw new ConflictException('Nomor telepon sudah terdaftar');
+
+    const username = await this.uniqueUsername(person.displayName);
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: dto.email, name: person.displayName, username, passwordHash,
+          phone: dto.phone || null, status: 'EARLY_ACCESS', createdById: actor.userId,
+        },
+      });
+      const role = await tx.role.findUnique({ where: { name: 'user' } });
+      if (role) await tx.userRole.create({ data: { userId: created.id, roleId: role.id } });
+      await tx.person.update({ where: { id: personId }, data: { userId: created.id, isPlaceholder: false, placeholderKind: null, version: { increment: 1 } } });
+      return created;
+    });
+
+    // Relations touching them now end at an account — recompute who must confirm.
+    for (const rel of await this.prisma.parentage.findMany({ where: { OR: [{ parentId: personId }, { childId: personId }] }, select: { id: true } })) {
+      await this.relations.refresh(this.prisma, 'PARENTAGE', rel.id);
+    }
+    for (const rel of await this.prisma.union.findMany({ where: { OR: [{ partnerAId: personId }, { partnerBId: personId }] }, select: { id: true } })) {
+      await this.relations.refresh(this.prisma, 'UNION', rel.id);
+    }
+    this.logger.log(`Early access @${username} created for person ${personId} by ${actor.userId}`);
+    return { message: 'Early access berhasil dibuat', publicProfileUrl: `/id/${username}`, user: { id: user.id, email: user.email, name: user.name, username, status: user.status } };
+  }
+
+  private async uniqueUsername(base: string): Promise<string> {
+    const root = slugify(base, 'user');
+    for (let n = 1; ; n += 1) {
+      const candidate = n === 1 ? root : `${root}-${n}`;
+      if (!(await this.prisma.user.findUnique({ where: { username: candidate }, select: { id: true } }))) return candidate;
+    }
   }
 
   // ─── Editor positions (TreeView) ───────────────────────────

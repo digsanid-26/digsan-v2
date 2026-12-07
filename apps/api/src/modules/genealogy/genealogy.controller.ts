@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -50,6 +50,17 @@ const PARENTAGE_KINDS = ['BIOLOGICAL', 'ADOPTIVE', 'STEP', 'FOSTER', 'GUARDIAN',
 const UNION_STATUSES = ['ONGOING', 'DIVORCED', 'WIDOWED', 'ANNULLED', 'SEPARATED', 'UNKNOWN'] as const;
 
 /** F3-08 — add a relative (new person or one already in my family) to someone in my graph. */
+class EarlyAccessDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString() @MinLength(8) @MaxLength(100)
+  password!: string;
+
+  @IsOptional() @IsString() @MaxLength(30)
+  phone?: string;
+}
+
 class AddRelativeDto {
   @IsIn(['parent', 'child', 'partner', 'sibling'])
   as!: 'parent' | 'child' | 'partner' | 'sibling';
@@ -175,6 +186,12 @@ export class GenealogyController {
   @ApiOperation({ summary: 'Delete a person only I record (no account, no other stewards or trees) (F3-08)' })
   async deletePerson(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
     return this.writes.deletePerson({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Post('persons/:personId/early-access')
+  @ApiOperation({ summary: 'Create login credentials (early access) for a person without an account; the creator becomes its guardian (F3-08)' })
+  async createEarlyAccess(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Body() dto: EarlyAccessDto) {
+    return this.writes.createEarlyAccess({ userId, roles: roles ?? [] }, personId, dto);
   }
 
   @Put('me/positions')

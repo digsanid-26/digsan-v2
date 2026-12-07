@@ -7,6 +7,7 @@ import { chooseSurvivor, findMergeCandidates, mergeBlocker, type MergePerson } f
 import { GenealogyService } from './genealogy.service';
 import { PermissionService } from './permission.service';
 import { RelationService } from './relation.service';
+import { FamilyUnitService } from './family-unit.service';
 
 /** F3-08 — a relation users asserted directly, recorded so unmerge can give it back. */
 type DirectRelation =
@@ -38,13 +39,14 @@ export class MergeService {
     private readonly notifications: NotificationService,
     private readonly permissions: PermissionService,
     private readonly relations: RelationService,
+    private readonly units: FamilyUnitService,
   ) {}
 
   /** For scripts without the Nest container (no notifications). */
   static standalone(prisma: PrismaService, graph: GraphRepository) {
     const noop: Notifier = { create: async () => null as any, sendPushSafe: async () => undefined };
     const permissions = new PermissionService(prisma, new GenealogyService(prisma, graph));
-    return new MergeService(prisma, graph, noop as NotificationService, permissions, RelationService.standalone(prisma, permissions));
+    return new MergeService(prisma, graph, noop as NotificationService, permissions, RelationService.standalone(prisma, permissions), new FamilyUnitService(prisma, graph));
   }
 
   private async loadPersons(db: Db) {
@@ -203,6 +205,8 @@ export class MergeService {
       return { id: candidateId, status: 'OPEN' as const, waitingFor: approvers.filter((u) => !yes.has(u)).length };
     }
     const keepPersonId = await this.executeMerge(candidateId);
+    // Rewired unions may lack a public page — derive them from the graph (F3-08b).
+    await this.units.syncUnionsFor([keepPersonId]).catch((e) => this.logger.warn(`unit sync after merge: ${e?.message}`));
     this.detectInBackground();
     return { id: candidateId, status: 'MERGED' as const, keepPersonId };
   }
@@ -290,7 +294,7 @@ export class MergeService {
     const undo = diff.undo as { maps: string[]; names: string[]; proposals: string[]; dropStewards: { userId: string; role: any; grantedById: string | null }[]; keepStewards: string[]; alias: string | null; direct?: DirectRelation[]; keepDirect?: DirectRelation[] };
     const filled = (diff.filled ?? {}) as Record<string, unknown>;
 
-    return this.prisma.$transaction(async (tx) => {
+    const work = this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('graph-merge'))`;
       await tx.person.update({ where: { id: dropId }, data: { mergedIntoId: null, version: { increment: 1 } } });
       const maps = await tx.legacyNodeMap.findMany({ where: { id: { in: undo.maps }, personId: keepId }, select: { treeId: true } });
@@ -326,6 +330,10 @@ export class MergeService {
       this.logger.log(`Unmerged person ${dropId} from ${keepId} (candidate ${candidateId})`);
       return { restoredPersonId: dropId, keepPersonId: keepId, trees: [...new Set(maps.map((m) => m.treeId))] };
     }, { timeout: 60_000, maxWait: 30_000 });
+    const result = await work;
+    // Relations the unmerge restored may lack a public page — derive from the graph (F3-08b).
+    await this.units.syncUnionsFor([result.restoredPersonId, result.keepPersonId]).catch((e) => this.logger.warn(`unit sync after unmerge: ${e?.message}`));
+    return result;
   }
 
   /** Merges of the last 90 days involving people I decide for (to offer "batalkan"). */

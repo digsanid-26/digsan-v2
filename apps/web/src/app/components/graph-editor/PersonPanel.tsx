@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { X, Pencil, Trash2, Link2Off, Camera, Shield } from 'lucide-react';
+import { X, Pencil, Trash2, Link2Off, Camera, Shield, KeyRound } from 'lucide-react';
 import { graphApi, type GraphEditorData, type EditorPerson, type PersonPrivacy } from '@/lib/tree';
+import { getUser } from '@/lib/auth';
 
 /**
  * F3-08b — side panel for one person in the graph editor: details, profile
@@ -34,6 +35,7 @@ const toInputDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, flash }: Props) {
   const person = data.persons.find((p) => p.id === personId);
   const [editing, setEditing] = useState(false);
+  const [showEarlyAccess, setShowEarlyAccess] = useState(false);
 
   const relations = useMemo(() => {
     const name = (id: string) => data.persons.find((x) => x.id === id)?.displayName ?? 'Belum diketahui';
@@ -144,6 +146,23 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                     </li>
                   ))}
                 </ul>
+              </section>
+            )}
+
+            {!person.isMe && !person.hasAccount && isSuperUser() && (
+              <section>
+                {showEarlyAccess ? (
+                  <EarlyAccessForm
+                    person={person}
+                    onCancel={() => setShowEarlyAccess(false)}
+                    onDone={(msg) => { setShowEarlyAccess(false); flash(msg); }}
+                    onMutate={onMutate}
+                  />
+                ) : (
+                  <button type="button" onClick={() => setShowEarlyAccess(true)} className="flex items-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 px-3 py-2 text-sm text-white w-full">
+                    <KeyRound size={14} /> Buatkan akun early access
+                  </button>
+                )}
               </section>
             )}
 
@@ -312,5 +331,50 @@ function EditForm({ person, onCancel, onSaved, onMutate }: {
         </button>
       </div>
     </div>
+  );
+}
+
+function isSuperUser() {
+  return getUser()?.roles?.includes('super_user') ?? false;
+}
+
+/** Credentials form for a relative without an account (super_user only; server enforces). */
+function EarlyAccessForm({ person, onCancel, onDone, onMutate }: {
+  person: EditorPerson;
+  onCancel: () => void;
+  onDone: (msg: string) => void;
+  onMutate: (run: () => Promise<unknown>, fallback: string) => Promise<boolean>;
+}) {
+  const [form, setForm] = useState({ email: '', password: '', phone: '' });
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await onMutate(async () => {
+      const res = await graphApi.createEarlyAccess(person.id, {
+        email: form.email.trim(),
+        password: form.password,
+        ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
+      });
+      return res;
+    }, 'Gagal membuat early access');
+    setBusy(false);
+    if (ok) onDone(`Akun early access untuk ${person.displayName} dibuat — bagikan email & kata sandi ini kepada mereka`);
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2 rounded-lg bg-white/5 border border-white/10 p-3">
+      <p className="text-xs text-white/50">Akun untuk {person.displayName}. Mereka masuk dengan email & kata sandi ini; Anda tetap menjadi walinya.</p>
+      <input type="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="Email" className={inputCls} />
+      <input type="text" required minLength={8} value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} placeholder="Kata sandi (min. 8 karakter)" className={inputCls} autoComplete="off" />
+      <input type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="Telepon (opsional)" className={inputCls} />
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className="flex-1 rounded-lg bg-blue-500/80 hover:bg-blue-500 px-3 py-2 text-sm text-white disabled:opacity-50">
+          {busy ? 'Membuat…' : 'Buat akun'}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 text-sm text-white">Batal</button>
+      </div>
+    </form>
   );
 }
