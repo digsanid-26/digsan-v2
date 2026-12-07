@@ -716,6 +716,7 @@ export class AuthService {
       throw new ForbiddenException('Hanya super_user yang dapat login early access');
     }
 
+    if (!personId) throw new BadRequestException('personId wajib diisi');
     const person = await this.prisma.person.findUnique({ where: { id: personId }, select: { id: true, userId: true } });
     if (!person?.userId) throw new BadRequestException('Orang ini belum memiliki akun early access');
 
