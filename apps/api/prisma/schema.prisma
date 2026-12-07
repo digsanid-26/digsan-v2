@@ -841,6 +841,22 @@ enum ConnectionStatus {
   REJECTED
 }
 
+
+/// F3-07 — one-time archive of legacy `FamilyTree.layoutMembers` JSON before the
+/// column is dropped. Never read by application code; purely for recovery.
+model LegacyTreeSnapshot {
+  id        String   @id @default(cuid())
+  treeId    String   @map("tree_id")
+  userId    String?  @map("user_id")
+  treeName  String?  @map("tree_name")
+  slug      String?
+  layout    Json
+  archivedAt DateTime @default(now()) @map("archived_at")
+
+  @@unique([treeId])
+  @@map("legacy_tree_snapshots")
+}
+
 model PersonInvite {
   id        String       @id @default(cuid())
   personId  String       @map("person_id")

@@ -4,6 +4,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { EmailService } from '../notification/email.service';
+import { WhatsappService } from '../notification/whatsapp.service';
 import { MergeService } from './merge.service';
 import { PermissionService } from './permission.service';
 
@@ -24,6 +25,7 @@ export class InviteService {
     private readonly merges: MergeService,
     private readonly notifications: NotificationService,
     private readonly email: EmailService,
+    private readonly whatsapp: WhatsappService,
     private readonly config: ConfigService,
   ) {}
 
@@ -79,6 +81,11 @@ export class InviteService {
       } catch (err) {
         this.logger.warn(`invite email failed: ${err}`);
       }
+    }
+    if (dto.phone) {
+      this.whatsapp
+        .sendTreeInvitation(dto.phone, inviter?.name || 'Seseorang', `sebagai "${personName}"`, acceptUrl, dto.message)
+        .catch((err) => this.logger.warn(`invite WA failed: ${err}`));
     }
     const invitee = dto.email
       ? await this.prisma.user.findFirst({ where: { email: { equals: dto.email, mode: 'insensitive' } }, select: { id: true } })

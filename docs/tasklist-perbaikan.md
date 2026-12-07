@@ -485,7 +485,21 @@ Format: `- [ ] ID — tugas` · **File** · **Kriteria selesai (DoD)**.
 - [x] **F3-06 — Pecah `tree.service.ts`** menjadi `family-unit.service`, `invitation.service`, `claim.service`, `consent.service`, `public-page.service`.
 
 > **F3-06 (kode, 2026-11-29):** refactor murni tanpa perubahan perilaku. `tree.service.ts` (3.598 baris) dipecah menjadi lapisan tanpa siklus — setiap service hanya menyuntik lapisan di bawahnya: `TreeAccessService` (cek kepemilikan/akses, pohon default, slug/username unik, tulis layout atomik) → `PublicPageService` (halaman publik, profil, token link) → `FamilyNodeService` (Family Node lama + identitas slug; dihapus di F3-05; nama `family-unit` sudah dipakai `FamilyUnitService` di modul genealogy) → `LinkService` (permintaan tautan akun) → `ConsentService`, `ClaimService` → `InvitationService` (undangan, koneksi keluarga/hub, pencarian onboarding). `TreeService` (1.187 baris) tinggal CRUD, layout, anggota, traversal, dan akses awal. Pemeriksaan mekanis: 94 method dibandingkan dengan versi sebelumnya, isinya identik (selain prefiks `this.<service>.` dan `private`). Controller memanggil service pemiliknya langsung.
-- [ ] **F3-07 — Drop kolom** `layoutMembers` (setelah arsip JSON ke tabel `legacy_tree_snapshots`), `FamilyMember` (atau jadikan view).
+- [~] **F3-07 — Drop kolom** `layoutMembers` (setelah arsip JSON ke tabel `legacy_tree_snapshots`), `FamilyMember` (atau jadikan view). *(Tahap A selesai 2026-12-07.)*
+
+> **F3-07 tahap A (2026-12-07) — arsip + audit.** Migration `20261207130000_legacy_tree_snapshots` (aditif): tabel arsip + salinan `layout_members` semua pohon terisi otomatis saat deploy (`ON CONFLICT DO NOTHING`, idempoten). Sudah diterapkan di dev. Undangan WhatsApp ikut di-port ke `InviteService` graf (memakai `WhatsappService` yang sama) — editor legacy tidak lagi punya fitur undangan unik.
+>
+> **Audit dependen legacy yang harus mati sebelum drop (hasil grep 2026-12-07):**
+> - Penulis `layout_members` yang masih hidup: `PUT /trees/layout` (dipakai `/tree/legacy` + onboarding), `saveFamilyNodeSlice` (halaman `/family-node/[id]`), `syncConnectedTree` (accept `TreeInvitation` legacy), `attachLinkedUser`/`syncLinkedUser` (persetujuan link request), `respondToClaim` (persetujuan klaim legacy).
+> - Pembaca: `GraphSyncService` (proyeksi dual-write), `ProposalService` (writeback profil ke lingkaran pohon), editor `/tree/legacy`, `family-node.service`, early-access login di `auth.service`.
+> - UI web di luar `/tree/legacy` yang masih memakai jalur legacy: halaman `/family-node/[id]`, early access di halaman publik (`createEarlyAccessForNode`), onboarding search/`requestFamilyConnection`.
+>
+> **Rencana tahap berikut (urutan wajib):**
+> - **Tahap B — eliminasi penulis**: rewire early access halaman publik ke endpoint graf; pensiunkan `/tree/legacy` (KEPUTUSAN PENGGUNA — fitur yang hilang: kartu undangan, ConnectFamilyModal, onboarding legacy, DoaArwahModal); port atau pensiunkan `/family-node/[id]`; terima-undangan legacy dihentikan (alur graf menggantikan).
+> - **Tahap C — bekukan**: `layout_members` read-only hanya untuk backfill graph-sync; tidak ada penulis tersisa (dijaga tes).
+> - **Tahap D — drop**: migration menghapus `layout_members`, `FamilyMember`, `TreeInvitation`, `NodeClaim`, `NodeLinkRequest`, `FamilyNodeMember` + hapus services legacy (F3-05 tahap 2 menyatu di sini).
+>
+> **Prasyarat operasional**: versi graf-native (undangan/klaim/editor) sebaiknya sudah ter-deploy & dipakai pengguna produksi sebelum tahap B — jangan memutus fitur yang masih dipakai.
 
 ### Fase 4 — Skalabilitas & Observability
 
