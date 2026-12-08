@@ -1,6 +1,9 @@
 import Image from 'next/image';
 import { Trees, MessageCircle, Trophy, Briefcase, Shield, Users, ChevronRight, ArrowRight, Star } from 'lucide-react';
 import FamilyTreeVisual from './components/FamilyTreeVisual';
+import HeroCarousel from './components/HeroCarousel';
+import { getCmsHome, fileUrl, fmtDate, type CmsCounter, type CmsSlide, type CmsTestimonial, type CmsArticleCard } from '@/lib/cms';
+import { CalendarDays, Newspaper } from 'lucide-react';
 
 const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://app.digsan.id';
 
@@ -84,7 +87,20 @@ const stats = [
   { value: '99.9%', label: 'Uptime' },
 ];
 
-export default function Landing() {
+export default async function Landing() {
+  const cms = await getCmsHome();
+  // CMS-13 — never empty: fall back to the hardcoded content whenever the API
+  // is unreachable or a section has no data.
+  const slides: CmsSlide[] = cms?.slides?.length
+    ? cms.slides.map((sl) => ({ ...sl, imageUrl: fileUrl(sl.imageUrl)! }))
+    : [];
+  const counters: { value: string; label: string }[] =
+    cms?.counters?.length ? cms.counters.map((c: CmsCounter) => ({ value: c.display, label: c.label })) : stats;
+  const testimonialList = cms?.testimonials?.length
+    ? cms.testimonials.map((t: CmsTestimonial) => ({ ...t, photoUrl: fileUrl(t.photoUrl) }))
+    : testimonials;
+  const news: CmsArticleCard[] = cms?.news ?? [];
+  const events: CmsArticleCard[] = cms?.events ?? [];
   return (
     <div className="min-h-screen bg-[#05050f] text-white overflow-x-hidden">
 
@@ -112,6 +128,12 @@ export default function Landing() {
             <a href="#testimoni" className="px-4 py-2 text-white/60 hover:text-white hover:bg-white/5 rounded-2xl transition-colors">
               Testimoni
             </a>
+            {news.length > 0 && (
+              <a href="/berita" className="px-4 py-2 text-white/60 hover:text-white hover:bg-white/5 rounded-2xl transition-colors">Berita</a>
+            )}
+            {events.length > 0 && (
+              <a href="/kegiatan" className="px-4 py-2 text-white/60 hover:text-white hover:bg-white/5 rounded-2xl transition-colors">Kegiatan</a>
+            )}
           </div>
 
           <div className="flex items-center gap-x-2 text-sm">
@@ -166,6 +188,12 @@ export default function Landing() {
           </div>
         </div>
 
+        {slides.length > 0 && (
+          <div className="mb-10">
+            <HeroCarousel slides={slides} />
+          </div>
+        )}
+
         {/* Interactive Tree Visual */}
         <div className="flex justify-center overflow-hidden">
           <div className="scale-[0.55] sm:scale-[0.75] md:scale-[0.85] lg:scale-100 origin-top transition-transform">
@@ -177,7 +205,7 @@ export default function Landing() {
       {/* ─── Stats ─── */}
       <section className="relative max-w-screen-xl mx-auto px-6 md:px-8 py-16">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-          {stats.map((s) => (
+          {counters.map((s) => (
             <div key={s.label} className="glass rounded-2xl p-6 text-center border border-white/10">
               <div className="font-display text-3xl md:text-4xl font-semibold text-white">{s.value}</div>
               <div className="mt-1.5 text-sm text-white/50">{s.label}</div>
@@ -251,22 +279,70 @@ export default function Landing() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {testimonials.map((t) => (
-            <div key={t.name} className="p-7 glass rounded-2xl border border-white/10">
+          {testimonialList.map((t: any, i: number) => (
+            <div key={t.id ?? t.name} className="p-7 glass rounded-2xl border border-white/10">
               <div className="flex gap-1 mb-4">
-                {Array.from({ length: t.rating }).map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                {Array.from({ length: t.rating }).map((_: any, j: number) => (
+                  <Star key={j} className="w-4 h-4 fill-amber-400 text-amber-400" />
                 ))}
               </div>
               <p className="text-white/70 leading-relaxed text-sm">&ldquo;{t.text}&rdquo;</p>
-              <div className="mt-6 pt-5 border-t border-white/10">
-                <p className="font-semibold text-white">{t.name}</p>
-                <p className="text-xs text-white/40 mt-0.5">{t.role}</p>
+              <div className="mt-6 pt-5 border-t border-white/10 flex items-center gap-3">
+                {t.photoUrl && <img src={t.photoUrl} alt="" className="w-9 h-9 rounded-full object-cover" />}
+                <div>
+                  <p className="font-semibold text-white">{t.name}</p>
+                  <p className="text-xs text-white/40 mt-0.5">{t.role}</p>
+                </div>
               </div>
             </div>
           ))}
         </div>
       </section>
+
+      {/* ─── News & Events (CMS-14) — only when published content exists ─── */}
+      {news.length > 0 && (
+        <section className="relative max-w-screen-xl mx-auto px-6 md:px-8 py-16">
+          <div className="flex items-end justify-between mb-8">
+            <div>
+              <p className="text-sm font-semibold text-blue-400 uppercase tracking-wider flex items-center gap-2"><Newspaper className="w-4 h-4" /> Kabar Terbaru</p>
+              <h2 className="font-display mt-2 text-2xl md:text-3xl font-semibold tracking-tight">Berita &amp; Informasi</h2>
+            </div>
+            <a href="/berita" className="text-sm text-blue-400 hover:underline flex items-center gap-1">Lihat semua <ChevronRight className="w-4 h-4" /></a>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {news.map((a) => (
+              <a key={a.id} href={`/berita/${a.slug}`} className="glass rounded-2xl border border-white/10 overflow-hidden hover:border-white/25 transition-colors group">
+                {fileUrl(a.coverUrl) && <img src={fileUrl(a.coverUrl)!} alt="" className="w-full h-40 object-cover" />}
+                <div className="p-5">
+                  <p className="text-xs text-white/40">{fmtDate(a.publishedAt)}</p>
+                  <h3 className="mt-1.5 font-semibold group-hover:text-blue-400 transition-colors">{a.title}</h3>
+                  {a.excerpt && <p className="mt-1.5 text-sm text-white/50 line-clamp-2">{a.excerpt}</p>}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+      {events.length > 0 && (
+        <section className="relative max-w-screen-xl mx-auto px-6 md:px-8 pb-16">
+          <div className="flex items-end justify-between mb-8">
+            <div>
+              <p className="text-sm font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-2"><CalendarDays className="w-4 h-4" /> Akan Datang</p>
+              <h2 className="font-display mt-2 text-2xl md:text-3xl font-semibold tracking-tight">Kegiatan</h2>
+            </div>
+            <a href="/kegiatan" className="text-sm text-emerald-400 hover:underline flex items-center gap-1">Lihat semua <ChevronRight className="w-4 h-4" /></a>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {events.map((a) => (
+              <a key={a.id} href={`/kegiatan/${a.slug}`} className="glass rounded-2xl border border-white/10 p-5 hover:border-white/25 transition-colors group">
+                <p className="text-xs font-medium text-emerald-400">{fmtDate(a.eventStartAt)}{a.eventLocation ? ` · ${a.eventLocation}` : ''}</p>
+                <h3 className="mt-1.5 font-semibold group-hover:text-emerald-400 transition-colors">{a.title}</h3>
+                {a.excerpt && <p className="mt-1.5 text-sm text-white/50 line-clamp-2">{a.excerpt}</p>}
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ─── CTA ─── */}
       <section className="relative max-w-screen-xl mx-auto px-6 md:px-8 py-20 md:py-28">
