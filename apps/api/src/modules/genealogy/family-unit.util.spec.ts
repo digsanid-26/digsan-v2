@@ -1,4 +1,4 @@
-import { fillProfile, filterViewByMode, planUnit, preferredUnitSlug, type UnitInput, type UnitRef } from './family-unit.util';
+import { fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -158,5 +158,52 @@ describe('filterViewByMode (F5-07)', () => {
     expect(r.persons.map((p) => p.id)).toEqual(['a']);
     expect(r.unions).toEqual([]);
     expect(r.parentages).toEqual([]);
+  });
+});
+
+describe('withoutPlaceholders (F5-04)', () => {
+  const P = (id: string, isPlaceholder = false) => ({ id, isPlaceholder });
+  const pa = (parentId: string, childId: string) => ({ parentId, childId, kind: 'BIOLOGICAL' });
+  const u = (aId: string, bId: string) => ({ aId, bId });
+
+  it('drops the placeholder person, its parentages and its unions', () => {
+    const r = withoutPlaceholders(
+      [P('ayah'), P('ibu'), P('ego'), P('x', true)],
+      [pa('ayah', 'ego'), pa('x', 'ego')],
+      [u('ayah', 'ibu'), u('ayah', 'x')],
+    );
+    expect(r.persons.map((p) => p.id).sort()).toEqual(['ayah', 'ego', 'ibu']);
+    expect(r.parentages).toEqual([pa('ayah', 'ego')]);
+    expect(r.unions).toEqual([u('ayah', 'ibu')]);
+  });
+
+  it('keeps real people untouched when nothing is a placeholder', () => {
+    const input = { persons: [P('a'), P('b')], parentages: [pa('a', 'b')], unions: [u('a', 'b')] };
+    expect(withoutPlaceholders(input.persons, input.parentages, input.unions)).toEqual(input);
+  });
+
+  it('a sibling linked only through the placeholder loses that link — mode filter then decides visibility', () => {
+    // ego + sibling share ONLY the unknown parent: dropping it disconnects the
+    // sibling, and filterViewByMode (which the view applies right after) drops
+    // them from the public page — nothing invented is shown.
+    const pre = withoutPlaceholders(
+      [P('ego'), P('sibling'), P('x', true)],
+      [pa('x', 'ego'), pa('x', 'sibling')],
+      [],
+    );
+    expect(pre.parentages).toEqual([]);
+    const r = filterViewByMode(pre.persons, pre.parentages, pre.unions, ['ego'], ['BIOLOGICAL', 'ADOPTIVE']);
+    expect(r.persons.map((p) => p.id)).toEqual(['ego']);
+  });
+
+  it('a child of one known and one unknown parent keeps the known line', () => {
+    const pre = withoutPlaceholders(
+      [P('ibu'), P('anak'), P('x', true)],
+      [pa('ibu', 'anak'), pa('x', 'anak')],
+      [],
+    );
+    const r = filterViewByMode(pre.persons, pre.parentages, pre.unions, ['ibu'], ['BIOLOGICAL']);
+    expect(r.persons.map((p) => p.id).sort()).toEqual(['anak', 'ibu']);
+    expect(r.parentages).toEqual([pa('ibu', 'anak')]);
   });
 });

@@ -128,6 +128,31 @@ export function preferredUnitSlug(
   return [...units].sort((a, b) => rank(b) - rank(a) || b.createdAt.getTime() - a.createdAt.getTime())[0]?.slug ?? null;
 }
 
+// ─── F5-04 — unknown parents ──────────────────────────────────
+
+/**
+ * Placeholder people ("orang tua belum diketahui") never appear on a public
+ * family page: the person, their parentages and their unions are dropped.
+ * Connectivity is NOT repaired here — whoever was linked only through the
+ * placeholder falls away with the connectivity pass of `filterViewByMode`,
+ * which is exactly the intent: a public page shows what is known, nothing
+ * invented. The editor keeps placeholders (a writing tool must let you click
+ * one to replace it).
+ */
+export function withoutPlaceholders<P extends { id: string; isPlaceholder?: boolean }, PA extends ModeParentage, U extends ModeUnion>(
+  persons: P[],
+  parentages: PA[],
+  unions: U[],
+): { persons: P[]; parentages: PA[]; unions: U[] } {
+  const gone = new Set(persons.filter((p) => p.isPlaceholder).map((p) => p.id));
+  if (!gone.size) return { persons, parentages, unions };
+  return {
+    persons: persons.filter((p) => !gone.has(p.id)),
+    parentages: parentages.filter((p) => !gone.has(p.parentId) && !gone.has(p.childId)),
+    unions: unions.filter((u) => !gone.has(u.aId) && !(u.bId && gone.has(u.bId))),
+  };
+}
+
 // ─── F5-07 — lineage display modes ────────────────────────────
 
 export interface ModeParentage { parentId: string; childId: string; kind: string }

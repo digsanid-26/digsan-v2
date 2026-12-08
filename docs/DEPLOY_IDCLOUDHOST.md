@@ -975,6 +975,7 @@ cd ~/digsan-v2
 # Deploy Web saja
 cd ~/digsan-v2
 git pull origin master
+npm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
 NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/web build
 pm2 restart digsan-web
 
@@ -988,6 +989,7 @@ pm2 restart digsan-api
 # Deploy migrasi dan api (migration dulu, baru build & restart)
 cd ~/digsan-v2
 git pull origin master
+npm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
 cd apps/api && npx prisma migrate deploy --schema prisma/schema.prisma && npx prisma generate --schema prisma/schema.prisma && cd ../..
 NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/api build
 pm2 restart digsan-api

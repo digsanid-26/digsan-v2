@@ -4,7 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GraphRepository, type Db } from './graph.repository';
 import { relationOf, type ParentageKindT } from './graph-rules.util';
-import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode } from './family-unit.util';
+import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, withoutPlaceholders } from './family-unit.util';
 
 const VIEW_MODES: Record<string, ParentageKindT[]> = {
   nasab: ['BIOLOGICAL'],
@@ -272,9 +272,13 @@ export class FamilyUnitService {
     const viewerIsFamily = !!viewer && ids.includes(viewer.id);
     const egoId = persons.find((p) => members.includes(p.id) && p.userId)?.id ?? members[0];
     const kinds = VIEW_MODES[mode] ?? VIEW_MODES.hukum;
+    // F5-04 — placeholder parents ("belum diketahui") never appear on a public
+    // page: neither the node nor any label. Their lines vanish with them, and
+    // F5-07's connectivity pass drops whoever is then cut off — nothing invented.
+    const known = withoutPlaceholders(persons, g.parentages, g.unions);
     // F5-07 — the chosen lineage mode shapes the whole view: other parentage
     // kinds vanish, and so does anyone then disconnected from the members.
-    const filtered = filterViewByMode(persons, g.parentages, g.unions, members, kinds);
+    const filtered = filterViewByMode(known.persons, known.parentages, known.unions, members, kinds);
     return {
       unit: { slug: unit.slug, name: unit.name, redirectTo: resolved.redirectTo, members },
       egoId,

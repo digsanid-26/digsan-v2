@@ -59,7 +59,13 @@ export class ProposalService {
       ({ applied, disputes, opened } = await this.disputes.screen(db, personId, changes, actorId, source));
     }
     if (Object.keys(applied).length) {
-      await db.person.update({ where: { id: personId }, data: { ...toPersonData(applied), version: { increment: 1 } } as any });
+      const data: Record<string, unknown> = { ...toPersonData(applied), version: { increment: 1 } };
+      // F5-04 — naming a placeholder turns it into a real person (mirrors legacy sync).
+      if (typeof applied.displayName?.to === 'string' && (applied.displayName.to as string).trim()) {
+        const cur = await db.person.findUnique({ where: { id: personId }, select: { isPlaceholder: true } });
+        if (cur?.isPlaceholder) Object.assign(data, { isPlaceholder: false, placeholderKind: null });
+      }
+      await db.person.update({ where: { id: personId }, data: data as any });
       await db.personRevision.create({ data: { personId, actorId, source, diff: { ...applied, ...extra } as any } });
       await this.writeBack(db, personId, applied, originTreeId);
     }
