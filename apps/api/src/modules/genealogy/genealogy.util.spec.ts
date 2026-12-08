@@ -310,4 +310,53 @@ describe('relationOf — kinship calculator (F1-09)', () => {
     // y11 is two generations closer to the common ancestor → an older generation.
     expect(relationOf(deep, 'x13', 'y11')?.label).toBe('Sepupu derajat 10, 2 generasi di atas (pihak ayah)');
   });
+
+  it('labels the Javanese ancestor chain up to Gropak senthe (F5-16)', () => {
+    const persons: GPerson[] = [];
+    const parentages: GParentage[] = [];
+    let prev = 'ego';
+    persons.push(P('ego', 'MALE'));
+    for (let i = 1; i <= 8; i++) {
+      persons.push(P(`a${i}`, 'MALE'));
+      parentages.push(bio(`a${i}`, prev));
+      prev = `a${i}`;
+    }
+    const deep = buildGraph(persons, parentages, []);
+    const up = (n: number) => relationOf(deep, 'ego', `a${n}`)?.label;
+    // Direct ancestors carry the side label on purpose — it distinguishes
+    // kakek/nenek pihak ayah from pihak ibu in mixed families (all-male chain
+    // here → always pihak ayah).
+    expect(up(1)).toBe('Ayah');
+    expect(up(2)).toBe('Kakek (pihak ayah)');
+    expect(up(3)).toBe('Buyut (pihak ayah)');
+    expect(up(4)).toBe('Canggah (pihak ayah)');
+    expect(up(5)).toBe('Wareng (pihak ayah)');
+    expect(up(6)).toBe('Udheg-udheg (pihak ayah)');
+    expect(up(7)).toBe('Gantung siwur (pihak ayah)');
+    expect(up(8)).toBe('Gropak senthe (pihak ayah)');
+  });
+
+  it('labels descendants and sibling children (F5-16)', () => {
+    const persons: GPerson[] = [P('ego', 'MALE'), P('sib', 'FEMALE'), P('f', 'MALE'), P('k1', 'MALE'), P('k2', 'MALE'), P('k3', 'MALE'), P('k4', 'MALE'), P('np', 'FEMALE')];
+    const parentages: GParentage[] = [
+      bio('f', 'ego'), bio('f', 'sib'),
+      bio('ego', 'k1'), bio('k1', 'k2'), bio('k2', 'k3'), bio('k3', 'k4'),
+      bio('sib', 'np'),
+    ];
+    const g2 = buildGraph(persons, parentages, []);
+    const rel2 = (other: string) => relationOf(g2, 'ego', other)?.label;
+    expect(rel2('k1')).toBe('Anak');
+    expect(rel2('k2')).toBe('Cucu');
+    expect(rel2('k3')).toBe('Cicit');
+    expect(rel2('k4')).toBe('Piut');
+    expect(rel2('np')).toBe('Keponakan');
+  });
+
+  it('labels ipar for the partner of a sibling and the sibling of a partner (F5-16)', () => {
+    const persons: GPerson[] = [P('ego', 'MALE'), P('sib', 'FEMALE'), P('f', 'MALE'), P('sibsp', 'MALE'), P('wife', 'FEMALE'), P('wsib', 'MALE'), P('wf', 'MALE')];
+    const parentages: GParentage[] = [bio('f', 'ego'), bio('f', 'sib'), bio('wf', 'wife'), bio('wf', 'wsib')];
+    const g3 = buildGraph(persons, parentages, [{ aId: 'sib', bId: 'sibsp' }, { aId: 'ego', bId: 'wife' }]);
+    expect(relationOf(g3, 'ego', 'sibsp')?.label).toBe('Ipar');
+    expect(relationOf(g3, 'ego', 'wsib')?.label).toBe('Ipar');
+  });
 });

@@ -121,7 +121,9 @@ export class MergeService {
         message: `"${a.displayName}" dan "${b.displayName}" tampaknya orang yang sama yang tercatat dua kali di silsilah. Gabungkan?`,
         data: { kind: 'MERGE_CANDIDATE', candidateId },
       }).catch(() => undefined);
-      this.notifications.sendPushSafe(userId, 'Kemungkinan orang yang sama', `${a.displayName} dan ${b.displayName} — gabungkan?`).catch(() => undefined);
+      // F5-14 — push shows on the lock screen: keep it free of names; the in-app
+      // notification above carries the detail for the steward's eyes only.
+      this.notifications.sendPushSafe(userId, 'Kemungkinan orang yang sama', 'Satu kemungkinan duplikat di silsilah Anda menunggu tinjauan — buka Digsan.').catch(() => undefined);
     }
   }
 
