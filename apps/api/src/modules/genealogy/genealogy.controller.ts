@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
@@ -14,6 +14,10 @@ import { DisputeService } from './dispute.service';
 import { FamilyUnitService } from './family-unit.service';
 import { GraphWriteService } from './graph-write.service';
 import { InviteService } from './invite.service';
+import { EvidenceService } from './evidence.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname, join } from 'path';
 
 class ResolveDisputeDto {
   @IsInt()
@@ -40,6 +44,31 @@ class MergeDecisionDto {
 class PrivacyDto {
   @IsIn(['PUBLIC', 'FAMILY', 'PRIVATE'])
   privacy!: 'PUBLIC' | 'FAMILY' | 'PRIVATE';
+}
+
+class EvidenceDto {
+  @IsIn(['PERSON', 'PARENTAGE', 'UNION', 'DISPUTE'])
+  targetType!: string;
+
+  @IsString()
+  targetId!: string;
+
+  @IsIn(['DOCUMENT', 'PHOTO', 'ORAL', 'DNA_SUMMARY', 'OTHER'])
+  kind!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  fileUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+
+  @IsOptional()
+  @IsIn(['PRIVATE', 'FAMILY', 'PUBLIC'])
+  visibility?: string;
 }
 
 class PersonNameDto {
@@ -176,6 +205,7 @@ export class GenealogyController {
     private readonly units: FamilyUnitService,
     private readonly writes: GraphWriteService,
     private readonly invites: InviteService,
+    private readonly evidence: EvidenceService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -272,6 +302,42 @@ export class GenealogyController {
   @ApiOperation({ summary: 'Remove a recorded name variant (F5-10)' })
   async removeName(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Param('nameId') nameId: string) {
     return this.writes.removeName({ userId, roles: roles ?? [] }, personId, nameId);
+  }
+
+  @Post('evidence')
+  @ApiOperation({ summary: 'Attach evidence (document/photo/oral note) to a person, relation, or dispute — sensitive kinds default PRIVATE (F5-09)' })
+  async addEvidence(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Body() dto: EvidenceDto) {
+    return this.evidence.add({ userId, roles: roles ?? [] }, dto);
+  }
+
+  @Post('evidence/upload')
+  @ApiOperation({ summary: 'Upload an evidence file (image/pdf, max 8MB); use the returned url in POST /evidence (F5-09)' })
+  @UseInterceptors(FileInterceptor('file', {
+    storage: diskStorage({
+      destination: join(process.cwd(), 'public', 'uploads', 'evidence'),
+      filename: (_req, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${extname(file.originalname)}`),
+    }),
+    limits: { fileSize: 8 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const ok = file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf';
+      cb(ok ? null : new BadRequestException('Hanya gambar atau PDF') as never, ok);
+    },
+  }))
+  uploadEvidence(@UploadedFile() file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Berkas tidak diterima');
+    return { url: `/api/uploads/evidence/${file.filename}` };
+  }
+
+  @Get('evidence/:targetType/:targetId')
+  @ApiOperation({ summary: 'Evidence on a target, filtered to what the viewer may see (F5-09)' })
+  async listEvidence(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('targetType') targetType: string, @Param('targetId') targetId: string) {
+    return this.evidence.list({ userId, roles: roles ?? [] }, targetType, targetId);
+  }
+
+  @Delete('evidence/:id')
+  @ApiOperation({ summary: 'Remove evidence — uploader, or DIRECT authority over the target person (F5-09)' })
+  async removeEvidence(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('id') id: string) {
+    return this.evidence.remove({ userId, roles: roles ?? [] }, id);
   }
 
   @Put('me/positions')

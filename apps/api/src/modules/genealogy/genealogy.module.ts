@@ -13,11 +13,12 @@ import { HistoryService } from './history.service';
 import { DisputeService } from './dispute.service';
 import { GraphWriteService } from './graph-write.service';
 import { InviteService } from './invite.service';
+import { EvidenceService } from './evidence.service';
 
 @Module({
   imports: [NotificationModule],
   controllers: [GenealogyController],
-  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService],
+  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService],
   exports: [GraphSyncService, FamilyUnitService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
 })
 export class GenealogyModule {}

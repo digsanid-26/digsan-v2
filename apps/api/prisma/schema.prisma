@@ -92,6 +92,7 @@ model User {
   treeView        TreeView?
 
   personInvites    PersonInvite[]
+  evidences        Evidence[]
   @@map("users")
 }
 
@@ -659,6 +660,27 @@ model RelationConfirmation {
 /// F2-07 — two managers of a Person set different values for the same field.
 /// The field is frozen (no more overwriting) until the closest relative with
 /// an account, one of the parties, or an admin picks a version.
+/// F5-09 — evidence backing a claim or a dispute: documents, photos, oral notes.
+/// Polymorphic target (PERSON | PARENTAGE | UNION | DISPUTE). Sensitive documents
+/// (akta, putusan) default PRIVATE — family/stewards only.
+model Evidence {
+  id           String   @id @default(cuid())
+  targetType   String   @map("target_type") // PERSON | PARENTAGE | UNION | DISPUTE
+  targetId     String   @map("target_id")
+  kind         String   // DOCUMENT | PHOTO | ORAL | DNA_SUMMARY | OTHER
+  fileUrl      String?  @map("file_url")
+  note         String?
+  visibility   String   @default("PRIVATE") // PRIVATE | FAMILY | PUBLIC
+  uploadedById String   @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([targetType, targetId])
+  @@map("evidence")
+}
+
 model PersonDispute {
   id            String        @id @default(cuid())
   personId      String        @map("person_id")
