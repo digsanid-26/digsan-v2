@@ -18,6 +18,8 @@ export interface GParentage {
   /** Row id + the union the child belongs to, when loaded from the database (F5-02). */
   id?: string;
   unionId?: string | null;
+  /** F5-05 — 'PUBLIC' biological parentage of an adopted child is shown openly. */
+  visibility?: string;
 }
 export interface GUnion { aId: string; bId: string | null; status?: string; /** Row id when loaded from the database (F5-02). */ id?: string }
 

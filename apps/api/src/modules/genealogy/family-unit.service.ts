@@ -4,7 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GraphRepository, type Db } from './graph.repository';
 import { relationOf, type ParentageKindT } from './graph-rules.util';
-import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, withoutPlaceholders } from './family-unit.util';
+import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, withoutPlaceholders, adoptionHiddenParentages } from './family-unit.util';
 
 const VIEW_MODES: Record<string, ParentageKindT[]> = {
   nasab: ['BIOLOGICAL'],
@@ -276,9 +276,17 @@ export class FamilyUnitService {
     // page: neither the node nor any label. Their lines vanish with them, and
     // F5-07's connectivity pass drops whoever is then cut off — nothing invented.
     const known = withoutPlaceholders(persons, g.parentages, g.unions);
+    // F5-05 — the biological parents of an adopted child are private: hidden
+    // from everyone but the child and the adoptive parents. Labels are computed
+    // on the same restricted graph so they cannot leak the hidden lineage.
+    const hidden = adoptionHiddenParentages(known.parentages, viewer?.id ?? null);
+    const open = hidden.size
+      ? { ...known, parentages: known.parentages.filter((_, i) => !hidden.has(i)) }
+      : known;
+    const viewGraph = { persons: g.persons, parentages: open.parentages, unions: open.unions };
     // F5-07 — the chosen lineage mode shapes the whole view: other parentage
     // kinds vanish, and so does anyone then disconnected from the members.
-    const filtered = filterViewByMode(known.persons, known.parentages, known.unions, members, kinds);
+    const filtered = filterViewByMode(open.persons, open.parentages, open.unions, members, kinds);
     return {
       unit: { slug: unit.slug, name: unit.name, redirectTo: resolved.redirectTo, members },
       egoId,
@@ -293,7 +301,7 @@ export class FamilyUnitService {
           /** Family viewers only: whether the account is guardian-created and not yet activated. */
           earlyAccess: viewerIsFamily && user?.status === 'EARLY_ACCESS' ? true : undefined,
           username: hidden ? null : (user?.username ?? null),
-          relation: relationOf(g, egoId, p.id, kinds),
+          relation: relationOf(viewGraph, egoId, p.id, kinds),
           unitSlug: hidden ? null : (slugs.get(p.id) ?? null),
           /** Circle of this person in the page's tree (member card, "Apakah ini Anda?"). */
           nodeId: nodeOf.get(p.id) ?? null,

@@ -1,4 +1,4 @@
-import { fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
+import { adoptionHiddenParentages, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -205,5 +205,41 @@ describe('withoutPlaceholders (F5-04)', () => {
     const r = filterViewByMode(pre.persons, pre.parentages, pre.unions, ['ibu'], ['BIOLOGICAL']);
     expect(r.persons.map((p) => p.id).sort()).toEqual(['anak', 'ibu']);
     expect(r.parentages).toEqual([pa('ibu', 'anak')]);
+  });
+});
+
+describe('adoptionHiddenParentages (F5-05)', () => {
+  const pa = (parentId: string, childId: string, kind = 'BIOLOGICAL', visibility?: string) => ({ parentId, childId, kind, visibility });
+
+  it('hides biological parentages of an adopted child from an unrelated viewer', () => {
+    const list = [pa('bioIbu', 'anak'), pa('bioAyah', 'anak'), pa('angkatIbu', 'anak', 'ADOPTIVE'), pa('angkatAyah', 'anak', 'ADOPTIVE')];
+    const hidden = adoptionHiddenParentages(list, 'orangLain');
+    expect([...hidden].sort()).toEqual([0, 1]);
+  });
+
+  it('shows everything to the adopted child themselves', () => {
+    const list = [pa('bioIbu', 'anak'), pa('angkatIbu', 'anak', 'ADOPTIVE')];
+    expect(adoptionHiddenParentages(list, 'anak').size).toBe(0);
+  });
+
+  it('shows everything to an adoptive parent', () => {
+    const list = [pa('bioIbu', 'anak'), pa('angkatIbu', 'anak', 'ADOPTIVE')];
+    expect(adoptionHiddenParentages(list, 'angkatIbu').size).toBe(0);
+  });
+
+  it('does not touch children without adoptive parents', () => {
+    const list = [pa('ibu', 'anak'), pa('ayah', 'anak')];
+    expect(adoptionHiddenParentages(list, 'orangLain').size).toBe(0);
+  });
+
+  it('respects an explicit PUBLIC visibility override', () => {
+    const list = [pa('bioIbu', 'anak', 'BIOLOGICAL', 'PUBLIC'), pa('angkatIbu', 'anak', 'ADOPTIVE')];
+    expect(adoptionHiddenParentages(list, 'orangLain').size).toBe(0);
+  });
+
+  it('hides only biological lines — adoptive and step parentages stay', () => {
+    const list = [pa('bioIbu', 'anak'), pa('angkatIbu', 'anak', 'ADOPTIVE'), pa('tiriAyah', 'anak', 'STEP')];
+    const hidden = adoptionHiddenParentages(list, null);
+    expect([...hidden]).toEqual([0]);
   });
 });

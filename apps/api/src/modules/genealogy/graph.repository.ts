@@ -142,7 +142,7 @@ export class GraphRepository {
       }),
       db.parentage.findMany({
         where: { parentId: { in: ids }, childId: { in: ids } },
-        select: { id: true, parentId: true, childId: true, kind: true, certainty: true, status: true, birthOrder: true, unionId: true },
+        select: { id: true, parentId: true, childId: true, kind: true, certainty: true, status: true, birthOrder: true, unionId: true, visibility: true },
       }),
       db.union.findMany({
         where: { partnerAId: { in: ids }, OR: [{ partnerBId: { in: ids } }, { partnerBId: null }] },

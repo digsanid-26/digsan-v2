@@ -153,6 +153,37 @@ export function withoutPlaceholders<P extends { id: string; isPlaceholder?: bool
   };
 }
 
+// ─── F5-05 — adoption privacy ─────────────────────────────────
+
+/**
+ * The biological parents of an adopted child are private by default: only the
+ * child themselves and their adoptive parents may see the biological lines.
+ * Returns the indexes of parentages hidden from the given viewer. A parentage
+ * explicitly marked `visibility: 'PUBLIC'` is never hidden (the family chose
+ * openness). Enforcement is display-only — the editor keeps everything for
+ * authorized writers.
+ */
+export function adoptionHiddenParentages<PA extends ModeParentage & { visibility?: string }>(
+  parentages: PA[],
+  viewerId: string | null,
+): Set<number> {
+  const hidden = new Set<number>();
+  const byChild = new Map<string, { index: number; pa: PA }[]>();
+  parentages.forEach((pa, index) => {
+    if (!byChild.has(pa.childId)) byChild.set(pa.childId, []);
+    byChild.get(pa.childId)!.push({ index, pa });
+  });
+  for (const [childId, list] of byChild) {
+    const adoptiveParents = list.filter((x) => x.pa.kind === 'ADOPTIVE').map((x) => x.pa.parentId);
+    if (!adoptiveParents.length) continue;
+    if (viewerId && (viewerId === childId || adoptiveParents.includes(viewerId))) continue;
+    for (const x of list) {
+      if (x.pa.kind === 'BIOLOGICAL' && x.pa.visibility !== 'PUBLIC') hidden.add(x.index);
+    }
+  }
+  return hidden;
+}
+
 // ─── F5-07 — lineage display modes ────────────────────────────
 
 export interface ModeParentage { parentId: string; childId: string; kind: string }
