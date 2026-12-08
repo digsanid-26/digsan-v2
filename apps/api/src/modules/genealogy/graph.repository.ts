@@ -142,17 +142,17 @@ export class GraphRepository {
       }),
       db.parentage.findMany({
         where: { parentId: { in: ids }, childId: { in: ids } },
-        select: { parentId: true, childId: true, kind: true, certainty: true, status: true, birthOrder: true },
+        select: { id: true, parentId: true, childId: true, kind: true, certainty: true, status: true, birthOrder: true, unionId: true },
       }),
       db.union.findMany({
         where: { partnerAId: { in: ids }, OR: [{ partnerBId: { in: ids } }, { partnerBId: null }] },
-        select: { partnerAId: true, partnerBId: true, status: true },
+        select: { id: true, partnerAId: true, partnerBId: true, status: true },
       }),
     ]);
     return buildGraph(
       persons,
       parentages,
-      unions.map((u) => ({ aId: u.partnerAId, bId: u.partnerBId, status: u.status })),
+      unions.map((u) => ({ id: u.id, aId: u.partnerAId, bId: u.partnerBId, status: u.status })),
     );
   }
 

@@ -12,14 +12,16 @@ class LayoutParentage {
   final String childId;
   final String kind;
   final int? birthOrder;
-  const LayoutParentage(this.parentId, this.childId, {this.kind = 'BIOLOGICAL', this.birthOrder});
+  final String? unionId;
+  const LayoutParentage(this.parentId, this.childId, {this.kind = 'BIOLOGICAL', this.birthOrder, this.unionId});
 }
 
 class LayoutUnion {
   final String aId;
   final String? bId;
   final String status;
-  const LayoutUnion(this.aId, this.bId, {this.status = 'ONGOING'});
+  final String? id;
+  const LayoutUnion(this.aId, this.bId, {this.status = 'ONGOING', this.id});
 }
 
 class PlacedNode {
@@ -322,7 +324,10 @@ GraphLayout layoutGraph(List<String> personIds, List<LayoutParentage> parentages
   }
   bool isCouple(String p, String q) => couples.any((cl) => (cl.a == p && cl.b == q) || (cl.b == p && cl.a == q));
 
-  // A child hangs from the midpoint of its two parents when they are a couple, else from its one parent.
+  // A child hangs from the midpoint of the union it belongs to (F5-02 — exact
+  // when the parentage names its union), or of its two parents when they are a
+  // couple, else from its one parent.
+  final unionById = <String, LayoutUnion>{for (final u in unions.where((u) => u.id != null && u.bId != null)) u.id!: u};
   final children = <ChildLine>[];
   for (final c in ids) {
     final child = pos[c]!;
@@ -331,7 +336,15 @@ GraphLayout layoutGraph(List<String> personIds, List<LayoutParentage> parentages
     for (final p in ps) {
       if (done.contains(p.parentId)) continue;
       final parent = pos[p.parentId]!;
-      final partner = ps.where((q) => q.parentId != p.parentId && !done.contains(q.parentId) && isCouple(p.parentId, q.parentId)).firstOrNull;
+      LayoutParentage? partner;
+      final exact = p.unionId != null ? unionById[p.unionId] : null;
+      if (exact != null && exact.bId != null) {
+        final otherEnd = exact.aId == p.parentId ? exact.bId! : exact.aId;
+        if (otherEnd != p.parentId && !done.contains(otherEnd) && pos[otherEnd] != null && pos[otherEnd]!.gen < child.gen) {
+          partner = ps.where((q) => q.parentId == otherEnd).firstOrNull ?? LayoutParentage(otherEnd, c);
+        }
+      }
+      partner ??= ps.where((q) => q.parentId != p.parentId && !done.contains(q.parentId) && isCouple(p.parentId, q.parentId)).firstOrNull;
       final fromX = partner != null ? (parent.x + pos[partner.parentId]!.x) / 2 : parent.x;
       done.add(p.parentId);
       if (partner != null) done.add(partner.parentId);

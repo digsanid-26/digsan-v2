@@ -15,8 +15,11 @@ export interface GParentage {
   certainty?: string;
   status?: string;
   birthOrder?: number | null;
+  /** Row id + the union the child belongs to, when loaded from the database (F5-02). */
+  id?: string;
+  unionId?: string | null;
 }
-export interface GUnion { aId: string; bId: string | null; status?: string }
+export interface GUnion { aId: string; bId: string | null; status?: string; /** Row id when loaded from the database (F5-02). */ id?: string }
 
 export interface Graph {
   persons: Map<string, GPerson>;

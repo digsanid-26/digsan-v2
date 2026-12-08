@@ -7,8 +7,8 @@
  */
 
 export interface LayoutPerson { id: string }
-export interface LayoutParentage { parentId: string; childId: string; kind: string; birthOrder?: number | null }
-export interface LayoutUnion { aId: string; bId: string | null; status?: string }
+export interface LayoutParentage { parentId: string; childId: string; kind: string; birthOrder?: number | null; unionId?: string | null }
+export interface LayoutUnion { aId: string; bId: string | null; status?: string; id?: string }
 
 export interface PlacedNode { id: string; x: number; y: number; gen: number }
 export interface CoupleLine { a: string; b: string; x1: number; x2: number; y: number; ended: boolean }
@@ -220,7 +220,10 @@ export function layoutGraph(persons: LayoutPerson[], parentages: LayoutParentage
     couples.push({ a: a.id, b: b.id, x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x), y: a.y, ended: ENDED.has(u.status ?? '') });
   }
 
-  // A child hangs from the midpoint of its two parents when they are a couple, else from its one parent.
+  // A child hangs from the midpoint of the union it belongs to (F5-02 — exact
+  // when the parentage names its union), or of its two parents when they are a
+  // couple, else from its one parent.
+  const unionById = new Map(unions.filter((u) => u.id && u.bId).map((u) => [u.id!, u]));
   const children: ChildLine[] = [];
   for (const c of ids) {
     const child = pos.get(c)!;
@@ -229,8 +232,18 @@ export function layoutGraph(persons: LayoutPerson[], parentages: LayoutParentage
     for (const p of ps) {
       if (done.has(p.parentId)) continue;
       const parent = pos.get(p.parentId)!;
-      const partner = ps.find((q) => q.parentId !== p.parentId && !done.has(q.parentId)
-        && couples.some((cl) => (cl.a === p.parentId && cl.b === q.parentId) || (cl.b === p.parentId && cl.a === q.parentId)));
+      let partner: { parentId: string } | undefined;
+      const exact = p.unionId ? unionById.get(p.unionId) : undefined;
+      if (exact?.bId) {
+        const otherEnd = exact.aId === p.parentId ? exact.bId : exact.aId;
+        if (otherEnd && otherEnd !== p.parentId && !done.has(otherEnd) && pos.get(otherEnd) && pos.get(otherEnd)!.gen < child.gen) {
+          partner = { parentId: otherEnd };
+        }
+      }
+      if (!partner) {
+        partner = ps.find((q) => q.parentId !== p.parentId && !done.has(q.parentId)
+          && couples.some((cl) => (cl.a === p.parentId && cl.b === q.parentId) || (cl.b === p.parentId && cl.a === q.parentId)));
+      }
       const fromX = partner ? (parent.x + pos.get(partner.parentId)!.x) / 2 : parent.x;
       done.add(p.parentId);
       if (partner) done.add(partner.parentId);

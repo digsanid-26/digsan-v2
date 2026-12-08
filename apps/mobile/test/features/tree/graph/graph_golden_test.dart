@@ -16,10 +16,10 @@ void main() {
     test('matches the web layout: ${s['name']}', () {
       final parentages = [
         for (final p in s['parentages'] as List)
-          LayoutParentage(p['parentId'] as String, p['childId'] as String, kind: p['kind'] as String, birthOrder: p['birthOrder'] as int?),
+          LayoutParentage(p['parentId'] as String, p['childId'] as String, kind: p['kind'] as String, birthOrder: p['birthOrder'] as int?, unionId: p['unionId'] as String?),
       ];
       final unions = [
-        for (final u in s['unions'] as List) LayoutUnion(u['aId'] as String, u['bId'] as String?, status: u['status'] as String? ?? 'ONGOING'),
+        for (final u in s['unions'] as List) LayoutUnion(u['aId'] as String, u['bId'] as String?, status: u['status'] as String? ?? 'ONGOING', id: u['id'] as String?),
       ];
       final roots = (s['roots'] as List).cast<String>();
       var persons = (s['persons'] as List).cast<String>();

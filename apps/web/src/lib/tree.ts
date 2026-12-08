@@ -106,8 +106,8 @@ export interface UnitView {
   viewerIsFamily: boolean;
   mode: 'nasab' | 'hukum' | 'sosial';
   persons: UnitViewPerson[];
-  parentages: { parentId: string; childId: string; kind: string; certainty?: string; status?: string; birthOrder?: number | null }[];
-  unions: { aId: string; bId: string | null; status?: string }[];
+  parentages: { parentId: string; childId: string; kind: string; certainty?: string; status?: string; birthOrder?: number | null; id?: string; unionId?: string | null }[];
+  unions: { aId: string; bId: string | null; status?: string; id?: string }[];
 }
 
 // ─── Graph editor (F3-08b): /genealogy/me/editor ─────────────

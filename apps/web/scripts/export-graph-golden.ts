@@ -45,6 +45,15 @@ const scenarios: Scenario[] = [
     roots: ['ibu'],
   },
   { name: 'island', persons: ['a', 'b', 'lone'], parentages: [bio('a', 'b')], unions: [], roots: ['a'] },
+  {
+    // F5-02 — a child whose single recorded parentage names the union hangs from the
+    // couple midpoint (exact), not from the one parent (positional fallback).
+    name: 'union child',
+    persons: ['a', 'b', 'k'],
+    parentages: [{ parentId: 'a', childId: 'k', kind: 'BIOLOGICAL', birthOrder: null, unionId: 'u1' }],
+    unions: [{ aId: 'a', bId: 'b', status: 'ONGOING', id: 'u1' }],
+    roots: ['a', 'b'],
+  },
   { name: 'large family', ...large },
   { name: 'large family core', ...large, open: [] },
   { name: 'large family uncles', ...large, open: openBranch([], { personId: 'P5', kind: 'siblings' }) },
