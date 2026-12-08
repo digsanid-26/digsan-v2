@@ -885,6 +885,26 @@ export const graphApi = {
       body: JSON.stringify({ kind, value }),
     }),
 
+  listEvidence: (targetType: string, targetId: string) =>
+    authRequest<{ id: string; kind: string; note: string | null; fileUrl: string | null; visibility: string; uploaderName: string; createdAt: string }[]>(
+      `/genealogy/evidence/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`),
+  addEvidence: (input: { targetType: string; targetId: string; kind: string; note?: string; fileUrl?: string; visibility?: string }) =>
+    authRequest<{ id: string }>(`/genealogy/evidence`, { method: 'POST', body: JSON.stringify(input) }),
+  removeEvidence: (id: string) =>
+    authRequest<{ removed: boolean }>(`/genealogy/evidence/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  uploadEvidence: async (file: File): Promise<{ url: string }> => {
+    const tokens = getTokens();
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${API_URL}/genealogy/evidence/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokens?.accessToken ?? ''}` },
+      body: fd,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((json as { message?: string }).message ?? 'Gagal mengunggah berkas');
+    return ((json as { data?: { url: string } }).data ?? json) as { url: string };
+  },
   removeName: (personId: string, nameId: string) =>
     authRequest<{ removed: boolean }>(`/genealogy/persons/${encodeURIComponent(personId)}/names/${encodeURIComponent(nameId)}`, { method: 'DELETE' }),
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Pencil, Trash2, Link2Off, Camera, Shield, KeyRound, MailPlus } from 'lucide-react';
 import { graphApi, type GraphEditorData, type EditorPerson, type PersonPrivacy } from '@/lib/tree';
 import { getUser } from '@/lib/auth';
@@ -13,6 +13,8 @@ import { getUser } from '@/lib/auth';
 
 const NAME_KIND_LABEL: Record<string, string> = { BIRTH: 'lahir', MARRIED: 'pernikahan', NICKNAME: 'panggilan', RELIGIOUS: 'religius', TITLE: 'gelar', CLAN: 'marga', ALIAS: 'alias' };
 const KIND_LABEL: Record<string, string> = { ADOPTIVE: 'angkat', STEP: 'tiri', FOSTER: 'asuh', GUARDIAN: 'wali', BIOLOGICAL: 'kandung' };
+const EVIDENCE_KIND_LABEL: Record<string, string> = { DOCUMENT: 'Dokumen', PHOTO: 'Foto', ORAL: 'Keterangan lisan', DNA_SUMMARY: 'Ringkasan DNA', OTHER: 'Lainnya' };
+const EVIDENCE_VIS_LABEL: Record<string, string> = { PRIVATE: 'Privat', FAMILY: 'Keluarga', PUBLIC: 'Publik' };
 const UNION_LABEL: Record<string, string> = { DIVORCED: ' (cerai)', WIDOWED: ' (wafat)', SEPARATED: ' (pisah)', ANNULLED: ' (batal)' };
 const inputCls = 'w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-blue-400/60';
 const labelCls = 'block text-xs text-white/50 mb-1';
@@ -171,6 +173,10 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                 )}
                 <p className="text-[11px] text-white/35 mt-1">Nama lain membantu pencarian &amp; deteksi duplikat menemukan orang ini.</p>
               </section>
+            )}
+
+            {!person.isPlaceholder && (
+              <EvidenceSection person={person} flash={flash} />
             )}
 
             <section>
@@ -591,5 +597,102 @@ function EarlyAccessForm({ person, onCancel, onDone, onMutate }: {
         <button type="button" onClick={onCancel} className="rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 text-sm text-white">Batal</button>
       </div>
     </form>
+  );
+}
+
+/** F5-09 — evidence attached to this person: list filtered by the API to what
+ * the viewer may see; adding requires DIRECT authority (server-enforced). */
+function EvidenceSection({ person, flash }: { person: EditorPerson; flash: (msg: string) => void }) {
+  type Ev = { id: string; kind: string; note: string | null; fileUrl: string | null; visibility: string; uploaderName: string; createdAt: string };
+  const [items, setItems] = useState<Ev[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const reload = () => {
+    graphApi.listEvidence('PERSON', person.id).then((d) => setItems((d as unknown as { data?: Ev[] }).data ?? (d as Ev[]))).catch(() => setItems([]));
+  };
+  useEffect(reload, [person.id]);
+
+  const canEdit = person.edit === 'DIRECT';
+
+  return (
+    <section>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-white/40 mb-2">Bukti &amp; sumber</h3>
+      {items === null ? (
+        <p className="text-xs text-white/35">Memuat…</p>
+      ) : items.length === 0 ? (
+        <p className="text-xs text-white/35 mb-2">Belum ada bukti yang dapat Anda lihat.</p>
+      ) : (
+        <ul className="space-y-1.5 mb-2">
+          {items.map((ev) => (
+            <li key={ev.id} className="rounded-lg bg-white/5 border border-white/10 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-white/80">{EVIDENCE_KIND_LABEL[ev.kind] ?? ev.kind}</span>
+                <span className="text-[10px] rounded px-1.5 py-0.5 bg-white/10 text-white/50">{EVIDENCE_VIS_LABEL[ev.visibility] ?? ev.visibility}</span>
+                <span className="flex-1" />
+                {canEdit && (
+                  <button
+                    type="button"
+                    aria-label="Hapus bukti"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      void graphApi.removeEvidence(ev.id).then(() => { reload(); flash('Bukti dihapus'); }).catch(() => flash('Gagal menghapus bukti')).finally(() => setBusy(false));
+                    }}
+                    className="text-white/30 hover:text-red-300 text-xs px-1"
+                  >✕</button>
+                )}
+              </div>
+              {ev.note && <p className="text-xs text-white/60 mt-1 whitespace-pre-wrap">{ev.note}</p>}
+              {ev.fileUrl && (
+                <a href={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}`.replace(/\/api$/, '') + ev.fileUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-300 hover:underline mt-1 inline-block">
+                  Lihat berkas
+                </a>
+              )}
+              <p className="text-[10px] text-white/30 mt-1">{ev.uploaderName}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const note = ((fd.get('note') as string) ?? '').trim();
+            const file = fileRef.current?.files?.[0];
+            if (!note && !file) return;
+            setBusy(true);
+            void (async () => {
+              const fileUrl = file ? (await graphApi.uploadEvidence(file)).url : undefined;
+              await graphApi.addEvidence({
+                targetType: 'PERSON', targetId: person.id,
+                kind: fd.get('ekind') as string,
+                note: note || undefined, fileUrl,
+                visibility: fd.get('evis') as string,
+              });
+            })().then(() => { reload(); flash('Bukti ditambahkan'); e.currentTarget.reset(); })
+              .catch((err) => flash(err instanceof Error ? err.message : 'Gagal menambah bukti'))
+              .finally(() => setBusy(false));
+          }}
+        >
+          <div className="flex gap-2">
+            <select name="ekind" defaultValue="DOCUMENT" className="rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white">
+              {Object.entries(EVIDENCE_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+            <select name="evis" defaultValue="PRIVATE" className="rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white">
+              {Object.entries(EVIDENCE_VIS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </div>
+          <input ref={fileRef} type="file" accept="image/*,application/pdf" className="w-full text-xs text-white/50 file:mr-2 file:rounded-lg file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-xs file:text-white" />
+          <textarea name="note" rows={2} placeholder="Catatan sumber (mis. scan akta kelahiran, keterangan pakde)" className={inputCls} />
+          <button type="submit" disabled={busy} className="rounded-lg bg-blue-500/80 hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            {busy ? 'Mengunggah…' : 'Tambah bukti'}
+          </button>
+        </form>
+      )}
+      <p className="text-[11px] text-white/35 mt-1">Bukti privat hanya terlihat pengunggah &amp; pengelola — pilih visibilitas sesuai kepekaan isinya.</p>
+    </section>
   );
 }
