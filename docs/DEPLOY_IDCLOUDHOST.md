@@ -978,10 +978,10 @@ git pull origin master
 NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/web build
 pm2 restart digsan-web
 
-# Deploy Api saja (build & restart)
+# Deploy Api saja (build & restart — tanpa migrasi; pakai blok di bawah bila ada migration baru)
 cd ~/digsan-v2
 git pull origin master
-cd apps/api 
+pnpm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
 NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/api build
 pm2 restart digsan-api
 
