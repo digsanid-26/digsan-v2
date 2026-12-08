@@ -186,3 +186,52 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 - [ ] Format dinamis: `12K+` atau `12,4 rb+`? (usulan: `12K+` konsisten dengan sekarang)
 - [ ] Setuju: tanpa komentar/reaksi artikel di tahap pertama?
 - [ ] Testimoni murni tulisan admin, atau ada alur kirim-setujui dari pengguna kelak? (tahap pertama: admin)
+
+---
+
+## Fitur Halaman Investasi (`/invest/[slug]`)
+
+Rancangan lengkap: `docs/build-fitur-investasi.md`. Visualisasi materi investor (`docs/investor/`) menjadi halaman dinamis ber-allowlist: nilai investasi/plan/proyeksi/risiko berbeda per halaman, diisi lewat field terstruktur, dengan kalkulator interaktif dan statistik yang dihitung otomatis dari nilai input. Berbagi infrastruktur dengan fitur CMS (renderer markdown aman, pola panel admin, upload) tetapi model datanya terpisah — konten investasi rahasia per-halaman, bukan publik.
+
+### Permintaan wajib (dari pengguna)
+
+1. Halaman khusus seperti landing page dengan URL unik `/invest/nama-halaman`.
+2. Hanya dapat diakses seseorang yang login dengan akun yang dibuatkan/diizinkan admin.
+3. Admin dapat membuat satu atau lebih halaman investasi — nilai (besar investasi, plan, proyeksi, risiko, dst.) berbeda per halaman dan dapat diedit lewat field yang disediakan.
+4. Kalkulator bawaan + statistik otomatis yang menyesuaikan nilai input dan tampil di bagian yang membutuhkannya.
+
+### Butir tugas
+
+#### Tahap 1 — Fondasi & model
+
+- [ ] **INV-01 — Model Prisma + migrasi.** `InvestPage`, `InvestSection`, `InvestVariable`, `InvestAccess` persis rancangan §6. **DoD:** migrasi ter-generate & teraplikasi dev; prisma generate bersih.
+- [ ] **INV-02 — Modul hitung murni `invest-calc.util.ts` + uji.** Casting variabel per kind; turunan (equity aktual, post-money, dana per kategori, proyeksi Y1–Y5 dari asumsi); tidak ada div-by-zero/NaN — input kosong menghasilkan sel kosong, bukan error. **DoD:** uji unit meliputi tabel contoh dari `03-financial-projections.md`; seluruh rumus terdokumentasi di kode.
+- [ ] **INV-03 — Service + endpoint admin CRUD halaman/section/variabel.** Guard role admin; validasi kind variabel; slug unik; `copyFrom` untuk menggandakan halaman. **DoD:** uji/service terhadap dev DB atau e2e menyatakan: buat → isi variabel → gandakan → nilai ikut tersalin.
+
+#### Tahap 2 — Kontrol akses (kritis)
+
+- [ ] **INV-04 — Allowlist + endpoint investor.** `GET /invest/pages` (milik sendiri) dan `GET /invest/:slug` — 404 (bukan 403) untuk non-allowlist termasuk pengguna terdaftar lain; admin selalu boleh. **DoD:** diverifikasi live: investor A membuka halamannya (200), membuka halaman investor B (404), anonim diarahkan login.
+- [ ] **INV-05 — Manajemen akses admin.** Tambah akun yang sudah ada by email; buat akun baru (nama+email, password sistem-acak atau ditentukan) dengan password awal sekali-tampil; cabut akses. **DoD:** akun baru bisa login dan langsung melihat halamannya; password tidak pernah tampil kedua kali; mencabut akses langsung menutup halaman.
+
+#### Tahap 3 — Halaman investor
+
+- [ ] **INV-06 — Renderer `/invest/[slug]`** (apps/web): semua jenis section §4.2 kecuali kalkulator; statistik & tabel proyeksi membaca hasil hitung server; grafik alokasi SVG sederhana; print-friendly. **DoD:** typecheck bersih; halaman lengkap tampil dari data dummy; narasi markdown aman (uji payload XSS).
+- [ ] **INV-07 — Kalkulator interaktif.** Slider/input jumlah investasi; output live equity %, post-money, proyeksi nilai & ROI; memakai modul calc yang sama (di-share ke klien); rentang min-max dari config section; disclaimer "proyeksi, bukan janji imbal hasil" selalu tampil. **DoD:** mengubah input mengubah semua output secara konsisten dengan rumus server (bandingkan nilai yang sama).
+- [ ] **INV-08 — Indeks `/invest`**: daftar halaman milik pengguna + tautan kelola untuk admin. **DoD:** investor hanya melihat halamannya; pengguna tanpa akses apa pun melihat keadaan kosong yang sopan.
+
+#### Tahap 4 — Panel admin & konten awal
+
+- [ ] **INV-09 — Panel admin `/admin/invest`.** Daftar halaman + buat baru; editor tab Section (tambah/urut/sembunyi/isi per jenis), tab Variabel (field per kind), tab Akses, tab Pratinjau. **DoD:** admin bisa membangun satu halaman lengkap tanpa menyentuh DB; pratinjau persis tampilan investor.
+- [ ] **INV-10 — Migrasi konten awal.** Seed satu kali: halaman template dari `docs/investor/*.md` — section narrative per dokumen, keyvalue term sheet, projection/useOfFunds/calculator menunggu variabel, risk/SWOT/FAQ dari dokumen 08/10. **DoD:** template terbuka utuh di `/invest/template` (atau slug terpilih) oleh admin; variabel kosong tampil sebagai "—", bukan error.
+
+#### Tahap 5 — Penguat
+
+- [ ] **INV-11 — Uji & hardening.** E2e alur lengkap (buat halaman → isi variabel → undang akun → investor login → hitung konsisten → cabut akses → 404). **DoD:** suite lulus; tidak ada endpoint yang membocorkan judul/slug halaman yang tidak berhak.
+- [ ] **INV-12 — Dokumentasi operasional.** Panduan admin: cara menggandakan template per investor, variabel yang dikenal sistem & rumusnya, cara menyampaikan password awal. **DoD:** masuk `docs/`, tertaut dari rancangan.
+
+### Keputusan yang perlu dikonfirmasi (INV-00)
+
+- [ ] Setuju kalkulator menampilkan proyeksi ROI dengan disclaimer tegas? (implikasi hukum "janji imbal hasil")
+- [ ] Indeks `/invest` untuk investor: tampilkan daftar halaman yang diizinkan, atau akses hanya lewat tautan langsung? (usulan: tampilkan — lebih ramah, tidak mengurangi keamanan)
+- [ ] Akun investor = akun aplikasi biasa (bisa membuat silsilah)? (usulan: ya)
+- [ ] Slug halaman investasi: bebas dipilih admin, atau sistem mengusulkan slug panjang tak-tebak? (usulan: bebas, keamanan dari allowlist)
