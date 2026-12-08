@@ -9,6 +9,7 @@ import '../bloc/family_graph_bloc.dart';
 import '../graph/graph_expand.dart';
 import '../graph/graph_layout.dart';
 import '../widgets/family_graph_canvas.dart';
+import '../widgets/graph_legend.dart';
 
 /// F3-04 — "Silsilah Saya": my family graph, explored branch by branch like the
 /// web family page, and edited through the graph API (F3-08a).
@@ -87,12 +88,19 @@ class _FamilyGraphScreenState extends State<FamilyGraphScreen> {
               Expanded(
                 child: Container(
                   color: AppColors.background,
-                  child: FamilyGraphCanvas(
-                    editor: e,
-                    layout: layout,
-                    disclosure: d,
-                    onPersonTap: (id) => _showPerson(e, id),
-                    onBubbleTap: (b) => _openBranch(Branch(b.personId, b.kind)),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: FamilyGraphCanvas(
+                          editor: e,
+                          layout: layout,
+                          disclosure: d,
+                          onPersonTap: (id) => _showPerson(e, id),
+                          onBubbleTap: (b) => _openBranch(Branch(b.personId, b.kind)),
+                        ),
+                      ),
+                      const Positioned(left: 12, bottom: 12, child: GraphLegend()),
+                    ],
                   ),
                 ),
               ),

@@ -268,45 +268,56 @@ function compareAge(g: Graph, egoId: string, otherId: string, sharedParents: str
  * `kinds` selects the lineage mode: ['BIOLOGICAL'] = nasab/biologis,
  * ['BIOLOGICAL','ADOPTIVE'] (default) = hukum.
  */
-export function relationOf(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[] = LINEAGE_DEFAULT): Kinship | null {
-  const blood = bloodKinship(g, egoId, otherId, kinds);
-  if (blood) return blood;
-
+function partnerKinship(g: Graph, egoId: string, otherId: string): Kinship | null {
   const other = g.persons.get(otherId);
   const partner = partnersOf(g, egoId).find((p) => p.id === otherId);
-  if (partner) {
-    const ex = partner.status === 'DIVORCED' ? ' (mantan)' : '';
-    return { code: 'PARTNER', label: gendered(other?.sex, 'Suami', 'Istri', 'Pasangan') + ex };
-  }
+  if (!partner) return null;
+  const ex = partner.status === 'DIVORCED' ? ' (mantan)' : '';
+  return { code: 'PARTNER', label: gendered(other?.sex, 'Suami', 'Istri', 'Pasangan') + ex };
+}
 
-  // Ego's partner's blood relatives: mertua, ipar, anak tiri.
+/** Ego's partner's blood relatives: mertua, ipar, anak tiri. */
+function partnerSideKinship(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): Kinship | null {
+  const other = g.persons.get(otherId);
   for (const p of partnersOf(g, egoId)) {
+    if (p.id === otherId) continue; // the partner themself is no in-law (F5-12)
     const k = bloodKinship(g, p.id, otherId, kinds);
-    if (!k) continue;
+    if (!k || k.code === 'SELF') continue;
     if (k.code === 'PARENT') return { code: 'PARENT_IN_LAW', label: gendered(other?.sex, 'Ayah mertua', 'Ibu mertua', 'Mertua') };
     if (k.code.startsWith('SIBLING_') && k.up === 1) return { code: 'SIBLING_IN_LAW', label: 'Ipar' };
     if (k.code === 'CHILD') return { code: 'STEPCHILD', label: 'Anak tiri' };
     return { code: 'IN_LAW', label: `${k.label} dari pasangan` };
   }
+  return null;
+}
 
-  // Partners of ego's blood relatives: menantu, ipar, ayah/ibu tiri, besan.
+/** Partners of ego's blood relatives: menantu, ipar, ayah/ibu tiri. */
+function relativePartnerKinship(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): Kinship | null {
+  const other = g.persons.get(otherId);
   for (const p of partnersOf(g, otherId)) {
+    if (p.id === egoId) continue; // ego themself is handled by the partner layer (F5-12)
     const k = bloodKinship(g, egoId, p.id, kinds);
-    if (!k) continue;
+    if (!k || k.code === 'SELF') continue;
     if (k.code === 'CHILD') return { code: 'CHILD_IN_LAW', label: 'Menantu' };
     if (k.code.startsWith('SIBLING_')) return { code: 'SIBLING_IN_LAW', label: 'Ipar' };
     if (k.code === 'PARENT') return { code: 'STEPPARENT', label: gendered(other?.sex, 'Ayah tiri', 'Ibu tiri', 'Orang tua tiri') };
     return { code: 'IN_LAW', label: `Pasangan ${k.label.toLowerCase()}` };
   }
+  return null;
+}
 
-  // Step-siblings: our parents are partners, but we share no parent.
+/** Step-siblings: our parents are partners, but we share no parent. */
+function stepSiblingKinship(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): Kinship | null {
   const egoParents = parentsOf(g, egoId, kinds).map((p) => p.parentId);
   const otherParents = parentsOf(g, otherId, kinds).map((p) => p.parentId);
   if (egoParents.some((ep) => partnersOf(g, ep).some((pp) => otherParents.includes(pp.id)))) {
     return { code: 'STEP_SIBLING', label: 'Saudara tiri' };
   }
+  return null;
+}
 
-  // Co-parents-in-law: our children are married to each other.
+/** Co-parents-in-law: our children are married to each other. */
+function coParentInLawKinship(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): Kinship | null {
   const egoChildren = childrenOf(g, egoId, kinds).map((c) => c.childId);
   const otherChildren = childrenOf(g, otherId, kinds).map((c) => c.childId);
   if (egoChildren.some((c) => partnersOf(g, c).some((pp) => otherChildren.includes(pp.id)))) {
@@ -314,3 +325,39 @@ export function relationOf(g: Graph, egoId: string, otherId: string, kinds: Pare
   }
   return null;
 }
+
+/** All kinship layers in priority order — the order relationOf has always used. */
+function kinshipLayers(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): (Kinship | null)[] {
+  return [
+    bloodKinship(g, egoId, otherId, kinds),
+    partnerKinship(g, egoId, otherId),
+    partnerSideKinship(g, egoId, otherId, kinds),
+    relativePartnerKinship(g, egoId, otherId, kinds),
+    stepSiblingKinship(g, egoId, otherId, kinds),
+    coParentInLawKinship(g, egoId, otherId, kinds),
+  ];
+}
+
+/**
+ * "Who is `otherId` to `egoId`?" The closest applicable relation, blood first.
+ *
+ * `kinds` selects the lineage mode: ['BIOLOGICAL'] = nasab/biologis,
+ * ['BIOLOGICAL','ADOPTIVE'] (default) = hukum.
+ */
+export function relationOf(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[] = LINEAGE_DEFAULT): Kinship | null {
+  for (const k of kinshipLayers(g, egoId, otherId, kinds)) if (k) return k;
+  return null;
+}
+
+/**
+ * F5-12 — EVERY applicable relation, not just the closest. In a collapsed pedigree
+ * one person can be several things at once ("sepupu sekaligus ipar"); rendering one
+ * label would hide the rest. Layers are ordered by priority: blood, partner,
+ * partner's side, relatives' partners, step-siblings, besan. Multiple blood paths
+ * through different common ancestors still collapse to the closest single blood
+ * relation (documented limitation).
+ */
+export function relationsOf(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[] = LINEAGE_DEFAULT): Kinship[] {
+  return kinshipLayers(g, egoId, otherId, kinds).filter((k): k is Kinship => !!k);
+}
+

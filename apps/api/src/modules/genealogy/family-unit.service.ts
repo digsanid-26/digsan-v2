@@ -4,7 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GraphRepository, type Db } from './graph.repository';
 import { relationOf, type ParentageKindT } from './graph-rules.util';
-import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, withoutPlaceholders, adoptionHiddenParentages, assumedDeceased } from './family-unit.util';
+import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, withoutPlaceholders, adoptionHiddenParentages, assumedDeceased, underageLiving } from './family-unit.util';
 
 const VIEW_MODES: Record<string, ParentageKindT[]> = {
   nasab: ['BIOLOGICAL'],
@@ -294,7 +294,11 @@ export class FamilyUnitService {
       mode: VIEW_MODES[mode] ? mode : 'hukum',
       persons: filtered.persons.map(({ userId, user, birthDate: _bd, deathDate: _dd, ...p }) => {
         // F5-08 — born >110 years ago without a death date counts as deceased: privacy is for the living.
-        const hidden = !viewerIsFamily && p.privacy === 'PRIVATE' && !assumedDeceased({ vitalStatus: p.vitalStatus, birthDate: _bd, deathDate: _dd }) && !members.includes(p.id);
+        // F5-13 — living minors are anonymized for non-family viewers whatever the
+        // privacy setting; PRIVATE adults only while plausibly alive (F5-08).
+        const minor = underageLiving({ vitalStatus: p.vitalStatus, birthDate: _bd, deathDate: _dd });
+        const adultPrivate = p.privacy === 'PRIVATE' && !assumedDeceased({ vitalStatus: p.vitalStatus, birthDate: _bd, deathDate: _dd });
+        const hidden = !viewerIsFamily && (minor || adultPrivate) && !members.includes(p.id);
         return {
           ...p,
           ...(hidden ? { displayName: ANONYMOUS, photo: null, private: true } : {}),

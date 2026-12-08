@@ -1,5 +1,5 @@
 import { familyMembersToGraphDraft, layoutToGraphDraft, type GraphDraft } from './layout-graph.util';
-import { buildGraph, checkGraph, relationOf, wouldCreateCycle, type GParentage, type GPerson } from './graph-rules.util';
+import { buildGraph, checkGraph, relationOf, wouldCreateCycle, type GParentage, type GPerson, relationsOf } from './graph-rules.util';
 
 /** Turn a draft into a rules Graph, using draft keys as person ids. */
 function graphOf(d: GraphDraft, extraParentages: GParentage[] = []) {
@@ -350,6 +350,23 @@ describe('relationOf — kinship calculator (F1-09)', () => {
     expect(rel2('k3')).toBe('Cicit');
     expect(rel2('k4')).toBe('Piut');
     expect(rel2('np')).toBe('Keponakan');
+  });
+
+  it('F5-12 — returns every applicable relation in a collapsed pedigree', () => {
+    // Ego marries his cousin W (her mother WF is ego's uncle's child... here simply:
+    // shared grandparents G1/G2 → ego via F, W via U). W is both wife and cousin.
+    const persons: GPerson[] = [P('G1', 'MALE'), P('G2', 'FEMALE'), P('F', 'MALE'), P('M', 'FEMALE'), P('U', 'MALE'), P('ego', 'MALE'), P('W', 'FEMALE')];
+    const parentages: GParentage[] = [
+      bio('G1', 'F'), bio('G2', 'F'), bio('G1', 'U'), bio('G2', 'U'),
+      bio('F', 'ego'), bio('M', 'ego'), bio('U', 'W'),
+    ];
+    const g4 = buildGraph(persons, parentages, [{ aId: 'ego', bId: 'W' }]);
+    const all = relationsOf(g4, 'ego', 'W');
+    expect(all.map((k) => k.label)).toEqual(['Sepupu (pihak ayah)', 'Istri']);
+    // singular keeps the closest-first behaviour for backwards compatibility
+    expect(relationOf(g4, 'ego', 'W')?.label).toBe('Sepupu (pihak ayah)');
+    // unrelated people yield nothing either way
+    expect(relationsOf(g4, 'F', 'M')).toEqual([]);
   });
 
   it('labels ipar for the partner of a sibling and the sibling of a partner (F5-16)', () => {

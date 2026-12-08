@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { GraphRepository } from './graph.repository';
-import { checkGraph, relationOf, type Kinship, type ParentageKindT } from './graph-rules.util';
+import { checkGraph, relationOf, relationsOf, type Kinship, type ParentageKindT } from './graph-rules.util';
 import { nameSimilarity } from './merge-rules.util';
 import { exportGedcom } from './gedcom.util';
 
@@ -74,9 +74,10 @@ export class GenealogyService {
     const other = await this.prisma.person.findUnique({ where: { id: otherId }, select: { id: true, displayName: true } });
     if (!other) throw new NotFoundException('Orang tidak ditemukan');
     const g = await this.graph.loadGraph(await this.graph.relationSubgraphIds(egoId, otherId));
-    const relation = relationOf(g, egoId, otherId, MODES[mode] ?? MODES.hukum);
-    if (!relation) throw new NotFoundException('Belum ditemukan hubungan keluarga dengan orang ini');
-    return { egoId, person: other, relation };
+    const all = relationsOf(g, egoId, otherId, MODES[mode] ?? MODES.hukum);
+    if (!all.length) throw new NotFoundException('Belum ditemukan hubungan keluarga dengan orang ini');
+    // F5-12 — every applicable relation (collapsed pedigrees: "sepupu sekaligus ipar").
+    return { egoId, person: other, relation: all[0], relations: all };
   }
 
   /** Persons a user may refer to from their own tree: their family neighbourhood. */

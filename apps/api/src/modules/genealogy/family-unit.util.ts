@@ -174,6 +174,26 @@ export function assumedDeceased(
   return ageYears > 110;
 }
 
+/**
+ * F5-13 — living minors are private by default, whatever the family's privacy
+ * choice for them: below 18 (no death recorded, not assumed deceased) a non-family
+ * viewer never sees their name or photo on a public page. Families can correct a
+ * wrong birth date, but cannot expose a living child to the public by settings alone.
+ */
+export function underageLiving(
+  p: { vitalStatus?: string; birthDate?: Date | string | null; deathDate?: Date | string | null },
+  now: Date = new Date(),
+): boolean {
+  if (p.vitalStatus === 'DECEASED' || p.deathDate) return false;
+  if (!p.birthDate) return false;
+  const born = new Date(p.birthDate);
+  if (Number.isNaN(born.getTime())) return false;
+  // Calendar-precise: the 18th birthday itself already counts as adult.
+  const adult = new Date(born);
+  adult.setUTCFullYear(born.getUTCFullYear() + 18);
+  return now.getTime() >= born.getTime() && now.getTime() < adult.getTime();
+}
+
 // ─── F5-05 — adoption privacy ─────────────────────────────────
 
 /**

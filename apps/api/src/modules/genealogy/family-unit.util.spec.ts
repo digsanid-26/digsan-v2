@@ -1,4 +1,4 @@
-import { adoptionHiddenParentages, assumedDeceased, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
+import { adoptionHiddenParentages, assumedDeceased, underageLiving, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -270,3 +270,20 @@ describe('assumedDeceased (F5-08)', () => {
     expect(assumedDeceased({}, now)).toBe(false);
   });
 });
+
+describe('underageLiving (F5-13)', () => {
+  const now = new Date('2026-12-08T00:00:00Z');
+  it('marks living children under 18, whatever their vital status precision', () => {
+    expect(underageLiving({ vitalStatus: 'LIVING', birthDate: '2015-06-01' }, now)).toBe(true);
+    expect(underageLiving({ vitalStatus: 'UNKNOWN', birthDate: '2010-01-01' }, now)).toBe(true);
+    expect(underageLiving({ birthDate: now.toISOString() }, now)).toBe(true); // newborn
+  });
+  it('spares adults, the deceased, and the unknown-born', () => {
+    expect(underageLiving({ vitalStatus: 'LIVING', birthDate: '2000-01-01' }, now)).toBe(false);
+    expect(underageLiving({ vitalStatus: 'LIVING', birthDate: '2008-12-08' }, now)).toBe(false); // exactly 18
+    expect(underageLiving({ vitalStatus: 'DECEASED', birthDate: '2015-06-01' }, now)).toBe(false);
+    expect(underageLiving({ vitalStatus: 'LIVING', birthDate: '2015-06-01', deathDate: '2020-01-01' }, now)).toBe(false);
+    expect(underageLiving({ vitalStatus: 'LIVING' }, now)).toBe(false);
+  });
+});
+
