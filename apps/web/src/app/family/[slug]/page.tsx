@@ -10,6 +10,7 @@ import type { PublicFamily, UnitView, UnitViewPerson } from '@/lib/tree';
 import { auth, getTokens, getUser, saveTokens, saveUser } from '@/lib/auth';
 import type { TreeConfig, Members } from '@/app/components/treeTypes';
 import GraphFamilyCanvas from '@/app/components/GraphFamilyCanvas';
+import GraphLegend from '@/app/components/GraphLegend';
 import AppHeader from '@/app/components/AppHeader';
 import { AdSpotBanner } from '@/app/components/AdSpotBanner';
 import { ThemeProvider } from '@/app/components/ThemeProvider';
@@ -367,11 +368,14 @@ export default function PublicFamilyPage() {
                 </div>
               )}
               {graphView ? (
-                <GraphFamilyCanvas
-                  view={graphView}
-                  onPersonClick={openPerson}
-                  className="w-full h-[85vh] min-h-[480px] rounded-2xl border border-white/[0.06] bg-white/[0.01]"
-                />
+                <div className="relative">
+                  <GraphFamilyCanvas
+                    view={graphView}
+                    onPersonClick={openPerson}
+                    className="w-full h-[85vh] min-h-[480px] rounded-2xl border border-white/[0.06] bg-white/[0.01]"
+                  />
+                  <GraphLegend />
+                </div>
               ) : (
                 <div className="h-[480px] flex items-center justify-center text-white/40 text-sm text-center px-6">
                   {graphFailed ? 'Silsilah keluarga ini belum tersedia.' : <><Loader2 className="animate-spin mr-2" size={16} /> Memuat silsilah…</>}

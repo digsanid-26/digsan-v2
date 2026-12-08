@@ -6,6 +6,7 @@ import { graphApi, type GraphEditorData, type EditorPerson } from '@/lib/tree';
 import { layoutGraph } from '@/lib/graphLayout';
 import { BRANCH_LABEL, branchKey, closeBranch, disclose, openBranch, relativesOf, type Branch, type BranchKind } from '@/lib/graphExpand';
 import PersonPanel from './PersonPanel';
+import GraphLegend from '../GraphLegend';
 import AddRelativeModal from './AddRelativeModal';
 import PendingRelationsModal from './PendingRelationsModal';
 
@@ -92,6 +93,7 @@ export default function GraphTreeEditor() {
 
   return (
     <div className="relative h-full bg-[#0f0f1a] overflow-hidden">
+      <GraphLegend />
       <EditorCanvas
         data={data}
         onPersonClick={(p) => setSelectedId(p.id)}
