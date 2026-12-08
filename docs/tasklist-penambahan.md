@@ -224,12 +224,12 @@ Rancangan lengkap: `docs/build-fitur-investasi.md`. Visualisasi materi investor 
 #### Tahap 4 — Panel admin & konten awal
 
 - [x] **INV-09 — Panel admin `/admin/invest`.** Daftar halaman + buat baru; editor tab Section (tambah/urut/sembunyi/isi per jenis), tab Variabel (field per kind), tab Akses, tab Pratinjau. **DoD:** admin bisa membangun satu halaman lengkap tanpa menyentuh DB; pratinjau persis tampilan investor.
-- [ ] **INV-10 — Migrasi konten awal.** Seed satu kali: halaman template dari `docs/investor/*.md` — section narrative per dokumen, keyvalue term sheet, projection/useOfFunds/calculator menunggu variabel, risk/SWOT/FAQ dari dokumen 08/10. **DoD:** template terbuka utuh di `/invest/template` (atau slug terpilih) oleh admin; variabel kosong tampil sebagai "—", bukan error.
+- [x] **INV-10 — Migrasi konten awal.** Seed satu kali: halaman template dari `docs/investor/*.md` — section narrative per dokumen, keyvalue term sheet, projection/useOfFunds/calculator menunggu variabel, risk/SWOT/FAQ dari dokumen 08/10. **DoD:** template terbuka utuh di `/invest/template` (atau slug terpilih) oleh admin; variabel kosong tampil sebagai "—", bukan error.
 
 #### Tahap 5 — Penguat
 
 - [ ] **INV-11 — Uji & hardening.** E2e alur lengkap (buat halaman → isi variabel → undang akun → investor login → hitung konsisten → cabut akses → 404). **DoD:** suite lulus; tidak ada endpoint yang membocorkan judul/slug halaman yang tidak berhak.
-- [ ] **INV-12 — Dokumentasi operasional.** Panduan admin: cara menggandakan template per investor, variabel yang dikenal sistem & rumusnya, cara menyampaikan password awal. **DoD:** masuk `docs/`, tertaut dari rancangan.
+- [x] **INV-12 — Dokumentasi operasional.** Panduan admin: cara menggandakan template per investor, variabel yang dikenal sistem & rumusnya, cara menyampaikan password awal. **DoD:** masuk `docs/`, tertaut dari rancangan.
 
 ### Keputusan yang perlu dikonfirmasi (INV-00)
 

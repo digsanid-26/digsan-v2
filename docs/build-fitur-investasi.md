@@ -222,3 +222,5 @@ Sekali jalan: script/admin action menyalin struktur `docs/investor/*.md` menjadi
 - Notifikasi view-tracking (admin melihat kapan investor membuka — bisa ditambah belakangan)
 - Komentar/Q&A investor di halaman
 - Multi-bahasa
+
+> **Panduan operasional admin:** panduan-admin-investasi.md (INV-12).
