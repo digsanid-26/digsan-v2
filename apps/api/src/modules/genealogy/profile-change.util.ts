@@ -10,7 +10,7 @@
  */
 
 export const LAYOUT_FIELDS = ['displayName', 'sex', 'vitalStatus', 'photo'] as const;
-export const PROPOSABLE_FIELDS = [...LAYOUT_FIELDS, 'birthDate', 'deathDate', 'birthPlace'] as const;
+export const PROPOSABLE_FIELDS = [...LAYOUT_FIELDS, 'birthDate', 'deathDate', 'birthPlace', 'birthDatePrecision', 'deathDatePrecision'] as const;
 export type ProposableField = (typeof PROPOSABLE_FIELDS)[number];
 
 export type Snapshot = Partial<Record<(typeof LAYOUT_FIELDS)[number], string | null>>;
@@ -78,6 +78,8 @@ export function changesFrom(input: Record<string, unknown>, person: Record<strin
     }
     if (f === 'sex' && !['MALE', 'FEMALE', 'UNKNOWN'].includes(to as string)) continue;
     if (f === 'vitalStatus' && !['LIVING', 'DECEASED', 'UNKNOWN'].includes(to as string)) continue;
+    // F5-08 — date precision: how much of the recorded date is meaningful.
+    if ((f === 'birthDatePrecision' || f === 'deathDatePrecision') && !['EXACT', 'MONTH', 'YEAR', 'CIRCA', 'BEFORE', 'AFTER', 'UNKNOWN'].includes(to as string)) continue;
     if ((f === 'birthDate' || f === 'deathDate') && to !== null) {
       const d = new Date(to as string);
       if (Number.isNaN(d.getTime())) continue;

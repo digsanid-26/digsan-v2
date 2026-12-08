@@ -25,10 +25,19 @@ interface Props {
   flash: (msg: string) => void;
 }
 
-const fmtDate = (iso: string | null) => {
+const fmtDate = (iso: string | null, precision?: string) => {
   if (!iso) return '';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (Number.isNaN(d.getTime())) return '';
+  const full = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const monthYear = d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  const year = String(d.getFullYear());
+  // F5-08 — the precision says how much of the date is meaningful.
+  const core = precision === 'YEAR' ? year : precision === 'MONTH' ? monthYear : full;
+  if (precision === 'CIRCA') return `± ${core}`;
+  if (precision === 'BEFORE') return `sebelum ${core}`;
+  if (precision === 'AFTER') return `sesudah ${core}`;
+  return core;
 };
 const toInputDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
@@ -77,7 +86,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
     });
   };
 
-  const born = [person.birthPlace, fmtDate(person.birthDate)].filter(Boolean).join(', ');
+  const born = [person.birthPlace, fmtDate(person.birthDate, person.birthDatePrecision)].filter(Boolean).join(', ');
 
   return (
     <div className="absolute top-0 right-0 bottom-0 w-full sm:w-[380px] bg-slate-900/95 border-l border-white/10 backdrop-blur-md z-20 flex flex-col">
@@ -107,7 +116,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
           <>
             <div className="space-y-1.5 text-sm">
               {born && <Row icon="🎂" text={`Lahir ${born}`} />}
-              {person.vitalStatus === 'DECEASED' && <Row icon="†" text={`Wafat ${fmtDate(person.deathDate)}`.trim()} />}
+              {person.vitalStatus === 'DECEASED' && <Row icon="†" text={`Wafat ${fmtDate(person.deathDate, person.deathDatePrecision)}`.trim()} />}
               {person.edit === 'PROPOSAL' && <p className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">Perubahan profil orang ini dikirim sebagai usulan kepada pengelolanya.</p>}
               {person.edit === 'DENY' && !person.isMe && <p className="text-xs text-white/40">Anda tidak berwenang mengubah profil orang ini.</p>}
             </div>
@@ -300,6 +309,8 @@ function EditForm({ person, onCancel, onSaved, onMutate }: {
     vitalStatus: ['LIVING', 'DECEASED', 'UNKNOWN'].includes(person.vitalStatus) ? person.vitalStatus : 'UNKNOWN',
     birthDate: toInputDate(person.birthDate),
     deathDate: toInputDate(person.deathDate),
+    birthDatePrecision: person.birthDatePrecision ?? 'UNKNOWN',
+    deathDatePrecision: person.deathDatePrecision ?? 'UNKNOWN',
     birthPlace: person.birthPlace ?? '',
     photo: person.photo ?? null as string | null,
   });
@@ -339,6 +350,8 @@ function EditForm({ person, onCancel, onSaved, onMutate }: {
     if (form.vitalStatus !== person.vitalStatus) changes.vitalStatus = form.vitalStatus;
     if (form.birthDate !== toInputDate(person.birthDate)) changes.birthDate = form.birthDate || null;
     if (form.deathDate !== toInputDate(person.deathDate)) changes.deathDate = form.deathDate || null;
+    if (form.birthDatePrecision !== (person.birthDatePrecision ?? 'UNKNOWN')) changes.birthDatePrecision = form.birthDatePrecision;
+    if (form.deathDatePrecision !== (person.deathDatePrecision ?? 'UNKNOWN')) changes.deathDatePrecision = form.deathDatePrecision;
     if ((form.birthPlace || null) !== (person.birthPlace ?? null)) changes.birthPlace = form.birthPlace || null;
     if ((form.photo ?? null) !== (person.photo ?? null)) changes.photo = form.photo;
     if (!Object.keys(changes).length) { onCancel(); return; }
@@ -394,11 +407,29 @@ function EditForm({ person, onCancel, onSaved, onMutate }: {
         <div>
           <label className={labelCls}>Tanggal lahir</label>
           <input type="date" className={inputCls} value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} />
+          <select className={`${inputCls} mt-1.5`} value={form.birthDatePrecision} onChange={(e) => setForm((f) => ({ ...f, birthDatePrecision: e.target.value }))}>
+            <option value="EXACT">Tanggal persis</option>
+            <option value="MONTH">Hanya bulan &amp; tahun</option>
+            <option value="YEAR">Hanya tahun</option>
+            <option value="CIRCA">Kira-kira (±)</option>
+            <option value="BEFORE">Sebelum tanggal ini</option>
+            <option value="AFTER">Sesudah tanggal ini</option>
+            <option value="UNKNOWN">Tidak diketahui pasti</option>
+          </select>
         </div>
         {form.vitalStatus === 'DECEASED' && (
           <div>
             <label className={labelCls}>Tanggal wafat</label>
             <input type="date" className={inputCls} value={form.deathDate} onChange={(e) => setForm((f) => ({ ...f, deathDate: e.target.value }))} />
+            <select className={`${inputCls} mt-1.5`} value={form.deathDatePrecision} onChange={(e) => setForm((f) => ({ ...f, deathDatePrecision: e.target.value }))}>
+              <option value="EXACT">Tanggal persis</option>
+              <option value="MONTH">Hanya bulan &amp; tahun</option>
+              <option value="YEAR">Hanya tahun</option>
+              <option value="CIRCA">Kira-kira (±)</option>
+              <option value="BEFORE">Sebelum tanggal ini</option>
+              <option value="AFTER">Sesudah tanggal ini</option>
+              <option value="UNKNOWN">Tidak diketahui pasti</option>
+            </select>
           </div>
         )}
       </div>

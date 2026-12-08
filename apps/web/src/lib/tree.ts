@@ -123,6 +123,9 @@ export interface EditorPerson {
   birthDate: string | null;
   deathDate: string | null;
   birthPlace: string | null;
+  /** F5-08 — how much of each date is meaningful (EXACT/MONTH/YEAR/CIRCA/BEFORE/AFTER/UNKNOWN). */
+  birthDatePrecision?: string;
+  deathDatePrecision?: string;
   hasAccount: boolean;
   isMe: boolean;
   /** DIRECT = edit applies at once, PROPOSAL = edit becomes a proposal, DENY = read-only. */

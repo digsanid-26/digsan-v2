@@ -153,6 +153,27 @@ export function withoutPlaceholders<P extends { id: string; isPlaceholder?: bool
   };
 }
 
+// ─── F5-08 — uncertainty ──────────────────────────────────────
+
+/**
+ * Someone born more than 110 years ago who has no death date is treated as
+ * deceased for privacy purposes: privacy exists for the living, and no one
+ * that old needs it. Correctable by recording the death or — for the truly
+ * long-lived — is simply how the rule reads; genealogy platforms use the same
+ * century-plus-decade convention.
+ */
+export function assumedDeceased(
+  p: { vitalStatus?: string; birthDate?: Date | string | null; deathDate?: Date | string | null },
+  now: Date = new Date(),
+): boolean {
+  if (p.vitalStatus === 'DECEASED' || p.deathDate) return true;
+  if (!p.birthDate) return false;
+  const born = new Date(p.birthDate);
+  if (Number.isNaN(born.getTime())) return false;
+  const ageYears = (now.getTime() - born.getTime()) / (365.25 * 24 * 3600 * 1000);
+  return ageYears > 110;
+}
+
 // ─── F5-05 — adoption privacy ─────────────────────────────────
 
 /**

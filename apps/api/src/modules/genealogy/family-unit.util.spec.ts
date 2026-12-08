@@ -1,4 +1,4 @@
-import { adoptionHiddenParentages, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
+import { adoptionHiddenParentages, assumedDeceased, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -241,5 +241,32 @@ describe('adoptionHiddenParentages (F5-05)', () => {
     const list = [pa('bioIbu', 'anak'), pa('angkatIbu', 'anak', 'ADOPTIVE'), pa('tiriAyah', 'anak', 'STEP')];
     const hidden = adoptionHiddenParentages(list, null);
     expect([...hidden]).toEqual([0]);
+  });
+});
+
+describe('assumedDeceased (F5-08)', () => {
+  const now = new Date('2026-01-01');
+
+  it('explicitly deceased is deceased', () => {
+    expect(assumedDeceased({ vitalStatus: 'DECEASED' }, now)).toBe(true);
+  });
+
+  it('a death date implies deceased even without the status', () => {
+    expect(assumedDeceased({ vitalStatus: 'LIVING', deathDate: new Date('2001-01-01') }, now)).toBe(true);
+  });
+
+  it('born more than 110 years ago without a death date is deceased for privacy', () => {
+    expect(assumedDeceased({ vitalStatus: 'LIVING', birthDate: new Date('1900-06-01') }, now)).toBe(true);
+    expect(assumedDeceased({ vitalStatus: 'UNKNOWN', birthDate: new Date('1915-12-31') }, now)).toBe(true);
+  });
+
+  it('born within 110 years is not assumed deceased', () => {
+    expect(assumedDeceased({ vitalStatus: 'LIVING', birthDate: new Date('1920-01-01') }, now)).toBe(false);
+    expect(assumedDeceased({ vitalStatus: 'LIVING', birthDate: new Date('1990-01-01') }, now)).toBe(false);
+  });
+
+  it('no birth date means no assumption', () => {
+    expect(assumedDeceased({ vitalStatus: 'LIVING' }, now)).toBe(false);
+    expect(assumedDeceased({}, now)).toBe(false);
   });
 });

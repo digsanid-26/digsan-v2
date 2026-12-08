@@ -96,7 +96,7 @@ export class GraphWriteService {
         where: { id: { in: ids }, mergedIntoId: null },
         select: {
           id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, privacy: true,
-          birthDate: true, deathDate: true, birthPlace: true, userId: true, createdById: true, mergedIntoId: true,
+          birthDate: true, deathDate: true, birthPlace: true, birthDatePrecision: true, deathDatePrecision: true, userId: true, createdById: true, mergedIntoId: true,
           stewards: { select: { userId: true, role: true } }, user: { select: { status: true, createdById: true } },
         },
       }),
