@@ -97,7 +97,13 @@ export class GraphRepository {
       UNION
       -- F5-03: children of partners (step-children/step-siblings of the blended family), one hop.
       SELECT p.child_id FROM parentages p JOIN partners w ON p.parent_id = w.id
-      WHERE p.kind IN (${this.kinds(LINEAGE)}) AND p.status NOT IN ('REJECTED', 'RETRACTED')`);
+      WHERE p.kind IN (${this.kinds(LINEAGE)}) AND p.status NOT IN ('REJECTED', 'RETRACTED')
+      UNION
+      -- F5-06: foster/guardian children of the family, one hop. They never join
+      -- lineage traversal, but without this they are invisible even in the
+      -- guardian's own editor; mode sosial shows them, nasab/hukum filter them out.
+      SELECT p.child_id FROM parentages p JOIN withpartners w ON p.parent_id = w.id
+      WHERE p.kind IN ('FOSTER', 'GUARDIAN') AND p.status NOT IN ('REJECTED', 'RETRACTED')`);
     return rows.map((r) => r.id).filter(Boolean);
   }
 

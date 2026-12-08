@@ -141,6 +141,9 @@ export interface EditorParentage {
   status: string;
   unionId: string | null;
   birthOrder: number | null;
+  /** Care-relation time range (F5-06): when the foster/guardianship started and ended. */
+  startDate?: string | null;
+  endDate?: string | null;
   /** Who of mine asserts it: 'direct' (written through the graph) and/or 'tree' (my legacy tree). */
   mine: string[];
 }

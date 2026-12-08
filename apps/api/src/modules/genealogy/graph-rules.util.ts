@@ -182,6 +182,15 @@ function sideOf(g: Graph, via: string | null): 'AYAH' | 'IBU' | undefined {
   return sex === 'MALE' ? 'AYAH' : sex === 'FEMALE' ? 'IBU' : undefined;
 }
 
+/** F5-06 — direct care links (foster/guardian) label the depth-1 relation when no lineage link exists. */
+function careLabel(direct: GParentage[]): 'asuh' | 'wali' | null {
+  if (!direct.length) return null;
+  if (direct.some((p) => p.kind === 'BIOLOGICAL' || p.kind === 'ADOPTIVE')) return null;
+  if (direct.some((p) => p.kind === 'FOSTER')) return 'asuh';
+  if (direct.every((p) => p.kind === 'GUARDIAN' || p.kind === 'FOSTER')) return 'wali';
+  return null;
+}
+
 function bloodKinship(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): Kinship | null {
   if (egoId === otherId) return { code: 'SELF', label: 'Diri sendiri', up: 0, down: 0 };
   const a = ancestorMap(g, egoId, kinds);
@@ -202,11 +211,19 @@ function bloodKinship(g: Graph, egoId: string, otherId: string, kinds: Parentage
   const sideLabel = side ? ` (pihak ${side.toLowerCase()})` : '';
 
   if (down === 0) {
-    if (up === 1) return { code: 'PARENT', label: gendered(other?.sex, 'Ayah', 'Ibu', 'Orang tua') + angkat, up, down };
+    if (up === 1) {
+      const care = careLabel(parentsOf(g, egoId, kinds).filter((p) => p.parentId === otherId));
+      if (care) return { code: 'PARENT', label: care === 'wali' ? 'Wali' : gendered(other?.sex, 'Ayah', 'Ibu', 'Orang tua') + ' asuh', up, down };
+      return { code: 'PARENT', label: gendered(other?.sex, 'Ayah', 'Ibu', 'Orang tua') + angkat, up, down };
+    }
     if (up === 2) return { code: 'GRANDPARENT', label: gendered(other?.sex, 'Kakek', 'Nenek', 'Kakek/Nenek') + angkat + sideLabel, up, down, side };
     return { code: 'ANCESTOR', label: (ANCESTOR_TERMS[up] ?? `Leluhur generasi ke-${up}`) + angkat + sideLabel, up, down, side };
   }
   if (up === 0) {
+    if (down === 1) {
+      const care = careLabel(childrenOf(g, egoId, kinds).filter((p) => p.childId === otherId));
+      if (care) return { code: 'CHILD', label: (care === 'wali' ? 'Anak wali' : 'Anak asuh'), up, down };
+    }
     return { code: down === 1 ? 'CHILD' : 'DESCENDANT', label: (DESCENDANT_TERMS[down] ?? `Keturunan generasi ke-${down}`) + angkat, up, down };
   }
   if (up === 1 && down === 1) {

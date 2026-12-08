@@ -126,11 +126,12 @@ export class GraphWriteService {
         };
         const edit = decide(actor, 'person.edit', target);
         const manage = decide(actor, 'person.manageStewards', target);
-        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id) };
+        // The editor is the writing tool: care relations (foster/guardian) get their labels too, so include their kinds.
+        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']) };
       }),
       parentages: parentages.map((p) => ({
         id: p.id, parentId: p.parentId, childId: p.childId, kind: p.kind, certainty: p.certainty, status: p.status,
-        unionId: p.unionId, birthOrder: p.birthOrder, mine: assertedBy(p.id),
+        unionId: p.unionId, birthOrder: p.birthOrder, startDate: p.startDate, endDate: p.endDate, mine: assertedBy(p.id),
       })),
       unions: unions.map((u) => ({
         id: u.id, aId: u.partnerAId, bId: u.partnerBId, kind: u.kind, status: u.status, confirmStatus: u.confirmStatus,

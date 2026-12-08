@@ -228,12 +228,14 @@ describe('relationOf — kinship calculator (F1-09)', () => {
   const g = buildGraph(
     [P('G1', 'MALE'), P('G2', 'FEMALE'), P('F', 'MALE'), P('M', 'FEMALE'), P('M2', 'FEMALE'), P('E', 'MALE'), P('S', 'FEMALE'),
       P('H', 'MALE'), P('U', 'MALE'), P('C', 'FEMALE'), P('W', 'FEMALE'), P('WM', 'FEMALE'), P('K', 'MALE'), P('KS', 'FEMALE'),
-      P('KF', 'MALE'), P('A', 'FEMALE')],
+      P('KF', 'MALE'), P('A', 'FEMALE'), P('FC', 'MALE'), P('GD', 'FEMALE')],
     [
       bio('G1', 'F'), bio('G2', 'F'), bio('G1', 'U'), bio('G2', 'U'), bio('U', 'C'),
       bio('F', 'S', 0), bio('M', 'S', 0), bio('F', 'E', 1), bio('M', 'E', 1), bio('F', 'H', 2), bio('M2', 'H', 2),
       bio('WM', 'W'), bio('E', 'K'), bio('W', 'K'), bio('KF', 'KS'),
       { parentId: 'E', childId: 'A', kind: 'ADOPTIVE' },
+      { parentId: 'E', childId: 'FC', kind: 'FOSTER' },
+      { parentId: 'E', childId: 'GD', kind: 'GUARDIAN' },
     ],
     [{ aId: 'F', bId: 'M' }, { aId: 'F', bId: 'M2' }, { aId: 'E', bId: 'W', status: 'ONGOING' }, { aId: 'K', bId: 'KS' }],
   );
@@ -248,6 +250,19 @@ describe('relationOf — kinship calculator (F1-09)', () => {
     expect(rel('C')).toBe('Sepupu (pihak ayah)');
     expect(rel('K')).toBe('Anak');
     expect(relationOf(g, 'C', 'E')?.label).toBe('Sepupu (pihak ayah)');
+  });
+
+  it('labels foster and guardian children as care relations, not blood (F5-06)', () => {
+    const all = ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN', 'STEP'] as const;
+    const relAll = (other: string) => relationOf(g, 'E', other, [...all])?.label;
+    expect(relAll('FC')).toBe('Anak asuh');
+    expect(relAll('GD')).toBe('Anak wali');
+    // reverse direction: the child sees the guardian as Wali, the foster parent as parent-asuh
+    expect(relationOf(g, 'GD', 'E', [...all])?.label).toBe('Wali');
+    expect(relationOf(g, 'FC', 'E', [...all])?.label).toBe('Ayah asuh');
+    // care kinds are outside the default lineage kinds — invisible without sosial mode
+    expect(rel('FC')).toBeUndefined();
+    expect(rel('GD')).toBeUndefined();
   });
 
   it('labels relations by marriage', () => {

@@ -38,15 +38,16 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
   const [showEarlyAccess, setShowEarlyAccess] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [editUnion, setEditUnion] = useState<string | null>(null);
+  const [editCare, setEditCare] = useState<string | null>(null);
 
   const relations = useMemo(() => {
     const name = (id: string) => data.persons.find((x) => x.id === id)?.displayName ?? 'Belum diketahui';
-    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean; unionStatus?: string }[] = [];
+    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean; unionStatus?: string; parentageKind?: string; startDate?: string | null; endDate?: string | null }[] = [];
     for (const p of data.parentages) {
       if (p.childId === personId) {
-        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Orang tua: ${name(p.parentId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct') });
+        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Orang tua: ${name(p.parentId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct'), parentageKind: p.kind, startDate: p.startDate ?? null, endDate: p.endDate ?? null });
       } else if (p.parentId === personId) {
-        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Anak: ${name(p.childId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct') });
+        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Anak: ${name(p.childId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct'), parentageKind: p.kind, startDate: p.startDate ?? null, endDate: p.endDate ?? null });
       }
     }
     for (const u of data.unions) {
@@ -146,6 +147,11 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                             <Pencil size={14} />
                           </button>
                         )}
+                        {r.kind === 'PARENTAGE' && r.mineDirect && !r.proposed && (r.parentageKind === 'FOSTER' || r.parentageKind === 'GUARDIAN') && (
+                          <button type="button" title="Ubah rentang waktu" onClick={() => setEditCare(editCare === r.id ? null : r.id)} className="rounded-md p-1.5 text-white/50 hover:bg-white/10">
+                            <Pencil size={14} />
+                          </button>
+                        )}
                         {r.mineDirect && (
                           <button type="button" title="Cabut hubungan" onClick={() => retract(r.kind, r.id)} className="rounded-md p-1.5 text-red-300/80 hover:bg-red-500/15">
                             <Link2Off size={15} />
@@ -173,6 +179,36 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                             <option value="UNKNOWN">Tidak diketahui</option>
                           </select>
                         </div>
+                      )}
+                      {r.kind === 'PARENTAGE' && editCare === r.id && (
+                        <form
+                          className="mt-2 flex items-end gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const fd = new FormData(e.currentTarget);
+                            const startDate = (fd.get('start') as string) || null;
+                            const endDate = (fd.get('end') as string) || null;
+                            void onMutate(async () => {
+                              await graphApi.updateRelation('PARENTAGE', r.id, { startDate, endDate });
+                            }, 'Gagal menyimpan rentang waktu').then((ok) => ok && flash('Rentang waktu disimpan'));
+                            setEditCare(null);
+                          }}
+                        >
+                          <label className="flex-1">
+                            <span className="block text-[11px] text-white/50 mb-0.5">Sejak</span>
+                            <input name="start" type="date" defaultValue={(r.startDate ?? '').slice(0, 10)} className="w-full rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white" />
+                          </label>
+                          <label className="flex-1">
+                            <span className="block text-[11px] text-white/50 mb-0.5">Sampai (kosong = berjalan)</span>
+                            <input name="end" type="date" defaultValue={(r.endDate ?? '').slice(0, 10)} className="w-full rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white" />
+                          </label>
+                          <button type="submit" className="rounded-lg bg-blue-500/80 hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white">Simpan</button>
+                        </form>
+                      )}
+                      {r.kind === 'PARENTAGE' && (r.startDate || r.endDate) && editCare !== r.id && (
+                        <p className="mt-1 text-[11px] text-white/40">
+                          {(r.startDate ?? '').slice(0, 10) || '…'} — {(r.endDate ?? '').slice(0, 10) || 'sekarang'}
+                        </p>
                       )}
                     </li>
                   ))}
