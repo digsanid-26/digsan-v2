@@ -128,3 +128,61 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 - [ ] **Default visibilitas lokasi:** publik untuk TPU, keluarga untuk makam pribadi?
 - [ ] **Teks preset doa per agama:** teks apa yang dipakai, dan siapa yang memvalidasi isinya?
 - [ ] **Cetak plakat:** apakah digsan.id akan memfasilitasi/menjual cetak plakat QR (kerja sama vendor grafir), atau cukup unduhan mandiri?
+
+---
+
+## Fitur CMS (Homepage Dinamis)
+
+> Rancangan lengkap: `docs/build-fitur-cms.md`.
+> Mengubah homepage `digsan.id` (`apps/landing`) yang statis menjadi dinamis dan dapat
+> dikelola admin: **hero** banner (slide bergambar), **grow counter** (statis/dinamis),
+> **testimoni**, **news** (berita/informasi/pengumuman), dan **event** kegiatan publik.
+> Konten ditulis lewat panel admin web `/(dashboard)/admin/cms` — tanpa deploy ulang.
+
+### Permintaan pemilik produk (wajib)
+
+1. **Hero**: gambar/image banner; bila lebih dari satu, kumpulan gambar dengan navigasi slide.
+2. **Grow counter**: angka statistik dengan opsi **statis** atau **dinamis** per butir, dipilih admin.
+3. **Testimoni**: dikelola admin (menggantikan yang hardcoded sekarang).
+4. **News**: artikel yang dibuat admin — berita, informasi, maupun pengumuman.
+5. **Event**: artikel tipe kegiatan yang diset untuk **publik/umum**.
+
+### Tasklist
+
+#### Tahap 1 — Fondasi data & API
+
+- [ ] **CMS-01 — Model & migrasi.** `CmsHeroSlide`, `CmsCounter`, `CmsTestimonial`, `CmsArticle` (type NEWS/INFO/ANNOUNCEMENT/EVENT + field event) sesuai rancangan. **DoD:** `prisma migrate` terbuat & teraplikasi di dev; typecheck API bersih.
+- [ ] **CMS-02 — CRUD admin hero/counter/testimoni.** `GET/POST/PATCH/DELETE /admin/cms/hero-slides|counters|testimonials` dengan guard `@Roles('admin','super_admin')`, validasi (rating 1–5, counter DYNAMIC wajib sumber dikenal, slide wajib gambar). **DoD:** terverifikasi live (non-admin 403; CRUD round-trip).
+- [ ] **CMS-03 — CRUD admin artikel.** + transisi status `publish/unpublish/archive`; slug otomatis dari judul, unik, disanitasi, dikunci setelah terbit; event wajib `eventStartAt` bila type EVENT. **DoD:** terverifikasi live; draft tidak bocor ke endpoint publik.
+- [ ] **CMS-04 — Upload gambar CMS.** `POST /admin/cms/uploads` pola multer advertising (≤5 MB, image only, nama acak) ke `public/uploads/cms/`. **DoD:** unggahan tersaji di `/api/uploads/cms/…`.
+- [ ] **CMS-05 — Counter dinamis.** Resolver murni sumber → nilai: REGISTERED_USERS, PERSONS, FAMILY_UNITS, UNIONS, TREES, WORKERS; format singkat (12480 → `12K` + suffix). Teruji unit. **DoD:** uji unit lulus; query count ringan.
+- [ ] **CMS-06 — Endpoint publik.** `GET /public/cms/home` (bundel: slide aktif, counter ter-resolve, testimoni, N artikel terbaru, N event terdekat), `GET /public/cms/articles?type&page`, `GET /public/cms/events?when&page`, `GET /public/cms/articles/:slug` (404 untuk draft/arsip). Cache pendek + invalidasi saat simpan. **DoD:** terverifikasi live end-to-end: konten yang ditulis admin muncul di endpoint publik; draft/arsip tidak pernah tampil; tanpa login.
+
+#### Tahap 2 — Panel admin web (fitur dapat dikelola)
+
+- [ ] **CMS-07 — Bagian `/admin/cms` + navigasi.** Entri di layout admin, 4 sub-halaman. **DoD:** `admin` melihat menu; non-admin tidak.
+- [ ] **CMS-08 — Admin hero.** Daftar slide (thumbnail, aktif, urutan naik/turun), tambah/edit dengan upload gambar, pratinjau. **DoD:** urutan & saklar aktif tersimpan dan tercermin di endpoint publik.
+- [ ] **CMS-09 — Admin counter.** Editor per butir: label, **pilihan mode statis/dinamis**, nilai statis / sumber dinamis + pratinjau nilai terhitung saat ini, suffix, urutan, aktif. **DoD:** kedua mode terverifikasi live ke endpoint publik.
+- [ ] **CMS-10 — Admin testimoni.** Daftar + editor (nama, peran, isi, rating bintang, foto opsional). **DoD:** CRUD round-trip live.
+- [ ] **CMS-11 — Admin artikel.** Tabel berfilter (jenis/status), editor markdown dengan pratinjau, sampul, field event (tanggal/lokasi/URL), tombol terbitkan/tarik/arsipkan. **DoD:** artikel ditulis → terbit → tampil di endpoint publik; edit slug terkunci setelah terbit.
+
+#### Tahap 3 — Landing page (fitur tampil ke publik)
+
+- [ ] **CMS-12 — Hero carousel.** Komponen client di landing: slide bergambar dengan panah + indikator + auto-maju pelan; teks overlay judul/subjudul/CTA per slide. **Fallback hero teks sekarang bila tidak ada slide aktif atau API gagal.** **DoD:** typecheck landing bersih; tampil benar di desktop+mobile; tanpa slide = tampilan lama.
+- [ ] **CMS-13 — Counter & testimoni dinamis.** Homepage memakai data `/public/cms/home` dengan fallback statis; render server-side dengan revalidate pendek. **DoD:** konten admin tampil; fallback terbukti (API mati → konten statis).
+- [ ] **CMS-14 — Seksi kabar & kegiatan di homepage.** Kartu artikel terbaru + kegiatan mendatang; seksi hanya dirender bila ada isi; tautan navbar kondisional. **DoD:** tidak ada seksi kosong; urutan event dari yang terdekat, yang lewat berlabel "telah berlangsung".
+- [ ] **CMS-15 — Halaman indeks & detail.** `/berita`, `/berita/[slug]`, `/kegiatan`, `/kegiatan/[slug]` di landing; markdown dirender aman (tanpa HTML mentah); paginasi indeks. **DoD:** semua halaman render server-side; artikel draft 404; XSS tidak mungkin (uji dengan payload `<script>`/`<img onerror>`).
+
+#### Tahap 4 — Penguat
+
+- [ ] **CMS-16 — Uji & hardening.** E2e API untuk alur lengkap (buat draft → terbit → tampil → arsip → hilang); uji counter dinamis terhadap data nyata; verifikasi cache invalidation. **DoD:** suite lulus; tidak ada query N+1 di endpoint home.
+- [ ] **CMS-17 — Migrasi konten awal.** Seed satu kali (bukan migration): slide default opsional, 4 counter yang sekarang hardcoded (mode statis), 3 testimoni sekarang — supaya homepage tidak berubah tampilannya saat fitur pertama dinyalakan. **DoD:** setelah seed, homepage identik dengan sebelum CMS.
+- [ ] **CMS-18 — Dokumentasi operasional.** Panduan singkat admin (format gambar hero, ukuran disarankan, cara kerja mode counter). **DoD:** masuk `docs/`, tertaut dari rancangan.
+
+### Keputusan yang perlu dikonfirmasi (CM-01)
+
+- [ ] Jenis news (NEWS/INFO/ANNOUNCEMENT): label visual saja dalam satu indeks, atau indeks terpisah? (usulan: satu indeks)
+- [ ] Posisi carousel: menggantikan hero teks atau banner di atasnya? (usulan: menggantikan dengan overlay teks; hero lama = fallback)
+- [ ] Format dinamis: `12K+` atau `12,4 rb+`? (usulan: `12K+` konsisten dengan sekarang)
+- [ ] Setuju: tanpa komentar/reaksi artikel di tahap pertama?
+- [ ] Testimoni murni tulisan admin, atau ada alur kirim-setujui dari pengguna kelak? (tahap pertama: admin)
