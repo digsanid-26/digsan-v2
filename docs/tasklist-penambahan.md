@@ -318,3 +318,322 @@ multi-hop yang beragam.
 - [ ] **F7-10 — Load test** sesuai target F7-01 sebelum dipakai World Tree (F6-08 dst.).
 
 ---
+
+---
+
+## Urutan pembangunan lintas fitur baru (Market · Keanggotaan · Spot Iklan · Permodalan · Ibadah · Mobile)
+
+> Enam fitur berikut saling bergantung. Urutan yang disarankan agar tiap rilis berdiri sendiri:
+>
+> 1. **MA tahap 1–2** (mobile siap rilis + push). Dikerjakan paralel karena tidak bergantung fitur lain dan menjadi kanal utama semua fitur di bawah.
+> 2. **MB tahap 1–2** (tier + verifikasi identitas). Verifikasi menjadi syarat Market lingkaran terbuka, pengelola Permodalan, dan Agen.
+> 3. **AD tahap 1–2** (pasang ulang spot + pengukuran). Pendapatan cepat, sekaligus dasar komisi/bagi hasil keanggotaan.
+> 4. **MK MVP keluarga** → **IB inti pribadi** (mobile-first).
+> 5. **MB komisi/Superagen/Digsan Family** (butuh data AD + MK yang sudah berjalan) → **PM** (butuh data MK, Kerja, MB).
+
+---
+
+## Fitur Market (Pasar Kekeluargaan)
+
+Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaranggota (jual, beli/cari, tukar, sewa, pinjam, beri/donasi) dalam satu model `Tawaran` + `Kesepakatan`. Visibilitas mengikuti lingkaran kekerabatan, serah-terima dikonfirmasi dua pihak, dan masalah diselesaikan lewat musyawarah keluarga.
+
+### Permintaan wajib (dari pengguna)
+
+1. Fitur untuk anggota: **beli, jual, tukar, sewa, pinjam, berikan/donasi**.
+2. Tersinkron dengan **asas dan jiwa kekeluargaan** Digsan.
+3. Tetap **sederhana namun modern**, dengan alur dan sistem yang **dapat dipertanggungjawabkan**.
+4. Mengakomodasi beragam objek: **produk/barang, jasa/tenaga, uang**, dst.
+
+### Butir tugas
+
+#### Tahap 1 — Fondasi (MVP keluarga)
+
+- [ ] **MK-01 — Model + migrasi.** `MarketListing`, `MarketPhoto`, `MarketCategory` (+ flag terlarang), `MarketDeal`, `MarketDealRevision`, `MarketHandover`, `MarketThanks`, `MarketReport` (rancangan §7). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin. `prisma generate` + typecheck bersih.
+- [ ] **MK-02 — Aturan murni + uji.**
+  - `market-deal.util.ts`: `nextDealStatus` untuk keenam mode, termasuk serah-terima dua pihak dan pengembalian.
+  - `market-visibility.util.ts`: lingkaran INTI/BESAR/KERABAT_N/VERIFIED/PUBLIK di atas jarak graf.
+
+  **DoD:** uji unit mencakup setiap transisi legal/ilegal per mode, dan orang luar lingkaran tidak pernah melihat tawaran.
+- [ ] **MK-03 — Service + endpoint tawaran.** CRUD, unggah foto (EXIF dihapus, pola Evidence), pencarian full-text + filter (mode/kategori/kecamatan), kategori terlarang ditolak. **DoD:** verifikasi live untuk buat/cari/tutup. Tawaran lingkaran keluarga tidak bocor ke akun luar.
+- [ ] **MK-04 — Kesepakatan & serah-terima.** Ajukan/setujui/tolak/batal, revisi syarat harus disetujui ulang, chat terikat kesepakatan, konfirmasi serah-terima kedua pihak, nomor HP baru terbuka setelah DISEPAKATI. **DoD:** e2e untuk alur JUAL, BERI, dan PINJAM sampai SELESAI. Satu pihak saja tidak bisa menyelesaikan.
+- [ ] **MK-05 — UI web MVP.** Pasang tawaran dalam 3 langkah, beranda Market (filter lingkaran), detail tawaran dengan **label hubungan** ("sepupu dari pihak ayah"), halaman kesepakatan dengan linimasa status. **DoD:** typecheck + eslint bersih. Alur 3 langkah selesai tanpa field yang tidak relevan.
+- [ ] **MK-06 — Bukti kesepakatan.** Snapshot final + nomor unik, dapat diunduh (PDF/gambar) dan dibagikan. **DoD:** bukti memuat pihak, objek, nilai, tanggal, foto kondisi, dan riwayat konfirmasi.
+
+#### Tahap 2 — Mode lengkap
+
+- [ ] **MK-07 — SEWA.** Tarif per periode, jaminan opsional, tanggal mulai/selesai, foto kondisi saat serah dan saat kembali, status BERLANGSUNG. **DoD:** e2e sewa sampai kembali. Terlambat memicu pengingat.
+- [ ] **MK-08 — TUKAR.** Penawar memilih tawarannya sendiri sebagai imbalan (± selisih uang), dan kedua tawaran selesai bersamaan. **DoD:** satu kesepakatan menutup dua tawaran secara atomik.
+- [ ] **MK-09 — CARI & tawaran tenaga.** Tawaran terbalik ("Dicari…", "Butuh bantuan…"). Tenaga berbayar diarahkan ke Digsan Kerja. **DoD:** tombol "Jadikan layanan di Kerja" mengisi form pendaftaran layanan di Kerja.
+- [ ] **MK-10 — Catatan utang-piutang keluarga.** `FamilyLedger` privat dua pihak, konfirmasi pihak berutang, pengingat santun, tanpa bunga, tanpa aliran dana. **DoD:** pihak ketiga (termasuk admin via panel) tidak bisa melihat. Tidak ada field bunga.
+- [ ] **MK-11 — Pengingat & ucapan terima kasih.** Pengingat H-1 dan saat terlambat (in-app + push). `MarketThanks` publik/privat. Statistik reputasi berupa fakta (selesai, tepat waktu). **DoD:** tidak ada rating bintang antar-anggota.
+- [ ] **MK-12 — Musyawarah.** Kesepakatan dapat masuk MUSYAWARAH dengan penengah keluarga (steward atau ditunjuk), lalu eskalasi ke admin. **DoD:** riwayat musyawarah tercatat. Admin hanya melihat kesepakatan yang dieskalasi.
+
+#### Tahap 3 — Terbuka & aman
+
+- [ ] **MK-13 — Lingkaran terbuka.** KERABAT_N / VERIFIED / PUBLIK, wajib akun terverifikasi (MB-05). **DoD:** akun belum terverifikasi tidak bisa memasang ke lingkaran terbuka.
+- [ ] **MK-14 — Moderasi.** Laporan pengguna, antrean admin, bekukan tawaran/akun, daftar kategori terlarang dapat dikelola. **DoD:** tawaran yang dibekukan hilang dari pencarian dalam ≤ 1 menit.
+- [ ] **MK-15 — Gamifikasi Market.** Rule `market_deal_done` (produktivitas) dan `market_give` (pengabdian) dengan anti-kecurangan (beda rumah tangga, cooldown per pasangan, batas harian). **DoD:** uji unit anti-kecurangan. `GAMIFICATION-RULES.md` diperbarui.
+- [ ] **MK-16 — Mobile Market.** Daftar, pasang dengan kamera, kesepakatan, serah-terima dengan foto. **DoD:** `flutter analyze` + test bersih.
+
+#### Tahap 4 — Rekening bersama (opsional)
+
+- [ ] **MK-17 — Escrow iPaymu** untuk JUAL/SEWA di luar keluarga: dana ditahan, cair saat serah-terima dikonfirmasi, refund saat batal, fee sesuai keputusan. **DoD:** e2e sandbox iPaymu untuk bayar → serah → cair dan bayar → batal → refund. Rekonsiliasi harian.
+- [ ] **MK-18 — Uji & dokumentasi.** Matriks e2e keenam mode × lingkaran + panduan anggota/admin. **DoD:** suite lulus. Panduan tertaut dari rancangan.
+
+### Keputusan yang perlu dikonfirmasi (MK-00)
+
+- [ ] Uang **tidak** ditransaksikan di Market (hanya catatan pribadi utang-piutang + donasi diteruskan ke lembaga berizin)? (usulan: ya, karena risiko POJK 10/2022 & UU PUB)
+- [ ] Lingkaran default tawaran: *Keluarga besar* atau *Kerabat ≤ 3 langkah*? (usulan: Keluarga besar)
+- [ ] Fee rekber tahap 4 dan apakah transaksi dalam keluarga gratis? (usulan: gratis dalam keluarga)
+- [ ] Penengah keluarga default: steward pohon atau ditunjuk saat kesepakatan dibuat?
+
+---
+
+## Fitur Keanggotaan (Membership)
+
+Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: **Anggota** (gratis) → **Agen** (gratis + verifikasi) → **Superagen** (berbayar) → **Digsan Family** (dibayar Digsan). Komisi hanya dari pendapatan nyata, maksimal dua tingkat (bukan skema piramida). KPI dan Skor Monetisasi transparan.
+
+### Permintaan wajib (dari pengguna)
+
+1. Keanggotaan dengan **skala yang bisa diukur dan dikaji** untuk pertumbuhan anggota dan pertimbangan bisnis.
+2. **Level pertama gratis** dengan akses penuh membuat silsilah keluarga.
+3. Susunan: **Anggota biasa** (gratis) · **Agen Digsan** (gratis/biaya kecil, kemitraan, wajib verifikasi akun) · **Superagen** (berbayar, kemitraan lebih tinggi, fasilitas lebih banyak) · **Digsan Family** (dibayar Digsan, syarat Superagen + tree/profil dengan monetisasi tinggi).
+
+### Butir tugas
+
+#### Tahap 1 — Fondasi tier
+
+- [ ] **MB-01 — Model + migrasi.** `MembershipTier`, `Membership`, `MembershipEvent`, `IdentityVerification`, `Referral`, `CommissionEntry`, `Payout`, `MembershipPayment`, `KpiSnapshot` (rancangan §7) + seed 4 tier. **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin. Setiap user lama otomatis GENERAL.
+- [ ] **MB-02 — Hak akses terpusat `entitlements.util.ts` + uji.** `can(user, capability)` per tier. **Silsilah tidak pernah dibatasi tier** (diuji eksplisit). **DoD:** uji unit memastikan GENERAL punya semua kapabilitas silsilah.
+- [ ] **MB-03 — Riwayat & siklus.** `MembershipService`: naik/turun tier, masa tenggang 7 hari, kedaluwarsa, job terjadwal harian. Setiap perubahan menulis `MembershipEvent`. **DoD:** uji unit transisi + verifikasi live job kedaluwarsa.
+- [ ] **MB-04 — Penyatuan `super_user`.** Tier Agen ke atas memberi role `super_user`, dan pencabutan tier mencabutnya. Migrasi pemegang `super_user` lama menjadi Agen. Tombol "Upgrade super_user" lama dialihkan ke alur Agen. **DoD:** tidak ada pemegang `super_user` tanpa tier Agen+ setelah migrasi.
+
+#### Tahap 2 — Verifikasi & Agen
+
+- [ ] **MB-05 — Verifikasi identitas.** Unggah KTP + swafoto (tersimpan terenkripsi di luar `public/`), WA OTP, antrean tinjauan admin, berkas dihapus otomatis bila ditolak/kedaluwarsa. Lencana "Terverifikasi". **DoD:** berkas tidak dapat diakses lewat URL statis. Hanya admin peninjau yang bisa membuka.
+- [ ] **MB-06 — Pengajuan Agen.** Kode etik + modul onboarding singkat → aktif setelah verifikasi. Jalur cepat berbayar (biaya proses) opsional. **DoD:** user terverifikasi bisa menjadi Agen dalam ≤ 3 langkah.
+- [ ] **MB-07 — Referal.** Kode/tautan referal per Agen, atribusi saat registrasi, kualifikasi "aktif 30 hari". Akun early-access tidak dihitung sampai diklaim dan aktif. Penanda anti-kecurangan (perangkat/IP/rekening sama). **DoD:** uji unit kualifikasi + flag kecurangan.
+- [ ] **MB-08 — UI keanggotaan.** Halaman `/keanggotaan` berisi perbandingan tier, status saya, progres KPI menuju tier berikut, tautan referal. Panel admin tier & antrean verifikasi. **DoD:** typecheck + eslint bersih. Progres KPI sesuai snapshot.
+
+#### Tahap 3 — Berbayar & komisi
+
+- [ ] **MB-09 — Langganan Superagen (web).** iPaymu bulanan/tahunan, perpanjangan manual + pengingat H-7/H-1, syarat KPI (Agen ≥ 90 hari + target referal aktif). **DoD:** e2e sandbox bayar → tier aktif → kedaluwarsa → tenggang → turun.
+- [ ] **MB-10 — Buku besar komisi.** Komisi level-1/level-2 hanya dari pendapatan nyata (langganan, fee rekber, iklan), masa atribusi 12 bulan, status tertunda → dapat dicairkan → dicairkan. Setiap baris menunjuk transaksi sumber. **DoD:** uji unit memastikan tidak ada komisi dari biaya pendaftaran dan tidak ada level ke-3.
+- [ ] **MB-11 — Pencairan.** Permintaan cair, validasi NPWP di atas ambang, potongan PPh, persetujuan admin, bukti transfer. **DoD:** saldo ledger = komisi − pencairan, terbukti di uji.
+- [ ] **MB-12 — Fasilitas Superagen.** Dasbor jaringan, pembinaan Agen, tampilan bebas/ringan iklan (AD-08), kuota spot iklan lokal (AD-11). **DoD:** kapabilitas aktif hanya selama tier aktif.
+
+#### Tahap 4 — Digsan Family & kajian bisnis
+
+- [ ] **MB-13 — KPI & Skor Monetisasi.** Snapshot kuartalan (anggota aktif tereferal, retensi, GMV Market, impresi halaman keluarga, pendapatan teratribusi, kualitas data), bobot dapat diatur admin, rumus tampil ke pengguna. **DoD:** skor dapat direproduksi dari snapshot (uji unit).
+- [ ] **MB-14 — Program Digsan Family.** Kandidat tersaring otomatis (ambang skor 2 kuartal), kurasi manual, perjanjian kemitraan, bagi hasil iklan halaman keluarga + honor (sesuai keputusan). **DoD:** bagi hasil terhitung dari `AdStatHourly` yang ditandai `familyUnitId`.
+- [ ] **MB-15 — Dasbor bisnis.** Funnel tier per kuartal, ARPU per tier, komisi sebagai % pendapatan, churn, CAC agen vs. organik, ekspor CSV. **DoD:** angka cocok dengan kueri manual pada data uji.
+- [ ] **MB-16 — Mobile.** Status tier, kartu Agen + QR referal, pembelian via IAP atau tautan web (sesuai keputusan). **DoD:** lolos aturan pembayaran App Store/Play.
+
+### Keputusan yang perlu dikonfirmasi (MB-00)
+
+- [ ] Agen: gratis-dengan-verifikasi sebagai jalur utama, biaya kecil hanya sebagai jalur cepat? (usulan: ya, agar Agen tidak terkesan membeli posisi)
+- [ ] `super_user` diserap ke tier Agen? (usulan: ya)
+- [ ] Harga Superagen dan persentase komisi level-1/level-2.
+- [ ] Ambang Skor Monetisasi dan bentuk pembayaran Digsan Family.
+- [ ] Langganan di aplikasi mobile: IAP atau web saja?
+
+---
+
+## Fitur Spot Iklan Santun (pengembangan Advertising)
+
+Rancangan lengkap: `docs/build-fitur-spot-iklan.md`. Kajian kode menunjukkan sisi admin sudah siap, tetapi inventaris yang tayang hampir nol: `dash-in` tidak terpasang di dasbor, dan slot `tree-l-*` hanya ada di `/tree/legacy`. Pengukuran impresi/klik juga belum ada. Fitur ini menambah spot santun di halaman member, aturan kelayakan tayang, pengukuran, dan laporan.
+
+### Permintaan wajib (dari pengguna)
+
+1. Menyediakan spot iklan di halaman-halaman yang dibuat untuk member.
+2. Mempelajari halaman-halaman tersebut dan menyisipkan ruang iklan yang **santun dan tidak terlalu mengganggu**.
+
+### Butir tugas
+
+#### Tahap 1 — Aturan & komponen
+
+- [ ] **AD-01 — Aturan kelayakan murni `ad-eligibility.util.ts` + uji.** Zona bebas iklan (chat, persemayaman/QR, ibadah, profil anak & almarhum, formulir, investasi, editor saat menyunting), kategori terlarang, frequency cap, tier bebas iklan. **DoD:** uji unit tiap zona. Endpoint `/ads/*` selalu melewati aturan ini.
+- [ ] **AD-02 — Model tambahan + migrasi.** `AdBanner.category/status/reviewedById/advertiserName`, `AdSpot.allowedCategories/frequencyCap/excludedAudience`, `AdAssignment.pricingModel/targetRegions/familyUnitId/reportToken`, `AdStatHourly`. **DoD:** migrasi aditif. Banner lama otomatis APPROVED.
+- [ ] **AD-03 — `AdSpotBanner` v2.** Label "Sponsor"/"Info Digsan", rasio dipesan (tanpa layout shift), lazy load, **tanpa placeholder untuk publik** (placeholder hanya untuk admin pratinjau), fallback iklan rumah lalu sembunyi. **DoD:** CLS 0 di halaman uji. Pengguna biasa tidak pernah melihat teks "Slot Iklan".
+
+#### Tahap 2 — Inventaris & pengukuran
+
+- [ ] **AD-04 — Pasang spot web** sesuai peta §3: `dash-in` (pasang ulang), `dash-feed-native`, `family-footer-4-1`, `member-sidebar-1-1`, `profile-bottom-4-1`, `tree-panel-1-1`, `kerja-list-native`. Pensiunkan slot `/tree/legacy`. Seed `AdSpot` + dropdown admin. **DoD:** satu iklan per layar pandang di tiap halaman (dicek manual desktop & mobile web).
+- [ ] **AD-05 — Pengukuran.** Beacon impresi (≥ 50% terlihat ≥ 1 detik, dikirim berkelompok), redirect klik `/ads/c/:id`, agregasi per jam, dedup harian berbasis hash sesi 24 jam, tanpa log per pengguna. **DoD:** verifikasi live: impresi/klik masuk `AdStatHourly`. Tidak ada userId di tabel statistik.
+- [ ] **AD-06 — Persetujuan banner.** Banner baru PENDING_REVIEW, antrean admin, alasan penolakan, kategori wajib. **DoD:** banner belum disetujui tidak pernah tayang (uji).
+- [ ] **AD-07 — Laporan pengiklan.** `/ads/report/:token` (impresi, klik, CTR, periode) + CSV. Dasbor Advertising menampilkan pendapatan per spot. **DoD:** token salah → 404. Angka sama dengan `AdStatHourly`.
+
+#### Tahap 3 — Keanggotaan & lanjutan
+
+- [ ] **AD-08 — Tier bebas/ringan iklan** untuk Superagen+ (MB-12). **DoD:** penonton Superagen hanya melihat iklan rumah atau tanpa iklan, sesuai keputusan.
+- [ ] **AD-09 — Atribusi halaman keluarga** (`familyUnitId`) untuk bagi hasil Digsan Family (MB-14). **DoD:** laporan per keluarga.
+- [ ] **AD-10 — Spot mobile.** Widget `AdSpotCard` di beranda, daftar Kerja, halaman keluarga publik, dengan aturan yang sama. **DoD:** `flutter analyze` bersih. Zona bebas iklan dihormati.
+- [ ] **AD-11 — Penjualan mandiri Superagen.** Pilih spot/periode → banner (Ads Builder) → bayar iPaymu → persetujuan → tayang, dengan komisi ke ledger MB-10. **DoD:** e2e sandbox.
+- [ ] **AD-12 — Market & landing.** `market-list-native` (saat Market rilis), `news-inline-4-1` di artikel landing. **DoD:** tidak ada iklan di halaman kesepakatan Market.
+
+### Keputusan yang perlu dikonfirmasi (AD-00)
+
+- [ ] Daftar zona bebas iklan §2.4: tambah/kurangi?
+- [ ] Model tarif awal: flat per periode atau CPM? (usulan: flat dulu, CPM setelah pengukuran stabil)
+- [ ] Superagen: bebas iklan penuh atau ringan (iklan rumah saja)?
+- [ ] Persentase bagi hasil Digsan Family.
+- [ ] Izinkan jaringan eksternal (AdSense) untuk spot sisa dengan filter kategori?
+
+---
+
+## Fitur Permodalan & Lapangan Kerja
+
+Rancangan lengkap: `docs/build-fitur-permodalan.md`. Usulan anggota dan sinyal data agregat (silsilah per wilayah, Kerja, Market) diolah menjadi usaha konvensional resmi. Koperasi diutamakan karena berasas kekeluargaan. Usaha dikelola anggota tepercaya, dimodali dan didampingi Digsan, dan merekrut tenaga dari anggota. Modal tahap awal hanya dari Digsan (tanpa menghimpun dana anggota, karena POJK 57/2020).
+
+### Permintaan wajib (dari pengguna)
+
+1. Memanfaatkan **data statistik yang dihimpun** dan **usulan anggota**.
+2. Membangun **usaha konvensional yang resmi**.
+3. **Dikelola oleh member terpercaya**, **dimodali dan dibantu** oleh Digsan.
+4. Membuka **lapangan kerja**.
+
+### Butir tugas
+
+#### Tahap 1 — Usulan & dukungan
+
+- [ ] **PM-01 — Model + migrasi.** `VentureProposal`, `VentureSignal`, `VentureSupport`, `VentureReview`, `Venture`, `VentureTranche`, `VentureReport`, `VentureJob`, `VentureEvent` (rancangan §8). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin.
+- [ ] **PM-02 — Aturan murni `venture-rules.util.ts` + uji.** Transisi status usulan/usaha, kelayakan pengelola (§5), syarat pencairan tranche, ambang anonimitas *k* ≥ 10. **DoD:** uji unit tiap aturan. Sinyal dengan sel < 10 orang tidak pernah keluar.
+- [ ] **PM-03 — Usulan & dukungan.** Formulir usulan terstruktur, halaman publik usulan, dukungan + pernyataan minat (pendukung/calon pekerja/pelanggan/pengelola), satu dukungan per orang. **DoD:** verifikasi live. Hanya akun aktif yang bisa mendukung.
+- [ ] **PM-04 — Panel admin usulan.** Daftar, filter wilayah/sektor, ubah status dengan alasan (tercatat di `VentureEvent`). **DoD:** setiap transisi punya pelaku + alasan.
+
+#### Tahap 2 — Peta Peluang
+
+- [ ] **PM-05 — Generator sinyal agregat.** Keluarga aktif per kabupaten, keahlian Kerja vs. order tak terlayani, kategori "Dicari" di Market, minat usulan, plus unggahan data BPS manual. Dilampirkan otomatis ke usulan. **DoD:** sinyal reproducible. Ambang *k* dihormati. Modul Ibadah dikecualikan secara eksplisit.
+- [ ] **PM-06 — Dasbor Peta Peluang.** Versi admin (detail per wilayah) dan versi anggota (ringkas, tanpa angka sensitif). **DoD:** versi anggota tidak memuat angka di bawah ambang.
+
+#### Tahap 3 — Kurasi & pendanaan
+
+- [ ] **PM-07 — Review terstruktur.** Skor pasar/modal/risiko/kesiapan pengelola. Peninjau ≠ pengusul. **DoD:** pengusul tidak bisa meninjau usulannya sendiri (uji).
+- [ ] **PM-08 — Seleksi pengelola.** Cek otomatis syarat §5 (tier Agen+, umur akun, tanpa sengketa/laporan terbukti) + keputusan manual. **DoD:** kandidat yang tidak memenuhi syarat tidak bisa ditetapkan.
+- [ ] **PM-09 — Keputusan pendanaan & tranche.** Skema (ekuitas/bagi hasil/pinjaman/mudharabah/musyarakah), nilai, tahapan cair per milestone dengan bukti transfer (tanpa aliran dana di aplikasi). **DoD:** tranche berikut terkunci bila laporan bulan sebelumnya belum masuk.
+- [ ] **PM-10 — Checklist pendirian badan usaha.** Koperasi/PT/CV: NIB-OSS, akta, NPWP, rekening atas nama usaha, unggah dokumen. **DoD:** status "beroperasi" hanya bisa dicapai bila checklist lengkap.
+
+#### Tahap 4 — Operasi & lapangan kerja
+
+- [ ] **PM-11 — Laporan bulanan pengelola.** Omzet, biaya, kas, tenaga kerja, lampiran. Pengingat jatuh tempo. **DoD:** dasbor admin menampilkan tren + tanda laporan terlambat.
+- [ ] **PM-12 — Lowongan via Digsan Kerja.** Usaha binaan membuka lowongan dengan prioritas jaringan sekitar. Pelamar dari profil Kerja. **DoD:** lowongan tampil di Kerja dengan label "Usaha binaan Digsan".
+- [ ] **PM-13 — Halaman usaha binaan & laporan dampak.** Profil publik usaha (tanpa angka keuangan detail) + laporan dampak tahunan (usaha, tenaga kerja terserap, modal tersalurkan). **DoD:** angka keuangan detail hanya untuk Digsan/pengelola/anggota koperasi.
+- [ ] **PM-14 — Uji & dokumentasi.** E2e usulan → dukungan → review → pengelola → tranche → laporan. Panduan pengusul & pengelola. **DoD:** suite lulus. Panduan tertaut dari rancangan.
+
+### Keputusan yang perlu dikonfirmasi (PM-00)
+
+- [ ] Modal tahap awal 100% dari Digsan (tanpa menghimpun dana anggota)? (usulan: ya)
+- [ ] Bentuk badan usaha prioritas: koperasi, PT, atau per proyek? (usulan: koperasi untuk usaha komunal)
+- [ ] Skema pendanaan yang ditawarkan (ekuitas, bagi hasil syariah, pinjaman lunak).
+- [ ] Anggaran dan jumlah proyek percontohan tahun pertama.
+- [ ] Komposisi komite pendanaan.
+
+---
+
+## Fitur Ibadah (Muhasabah Pribadi)
+
+Rancangan lengkap: `docs/build-fitur-ibadah.md`. Alat kejujuran pada diri sendiri: catatan ibadah dan amal yang **privat mutlak** dan terenkripsi, tiga angka (total, penambah/pahala, pengurang/dosa), tanpa papan peringkat, dan **tidak dapat ditukar hadiah**. Mendukung enam agama + Penghayat Kepercayaan, dengan jadwal dan pengingat luring, serta verifikasi opsional lewat orang tua (untuk anak) dan pengelola tempat ibadah (QR check-in acara).
+
+### Permintaan wajib (dari pengguna)
+
+1. Membangun **kejujuran pada diri sendiri**. Data terprivatisasi **hanya untuk dirinya**.
+2. Fokus pada **penghargaan atas komitmen** beribadah dan beramal kepada Tuhan.
+3. Mengakomodasi **beragam agama** di Indonesia.
+4. **Default tipe ibadah dan nilainya**, dengan opsi nilai tambah (pahala) dan kurang (dosa).
+5. Gamifikasi: **angka ibadah (total), penambah (pahala), pengurang (dosa)**.
+6. **Pembuat jadwal dan pengingat** ibadah.
+7. **Verifikasi** dari jalur **orang tua** (untuk anak) dan **takmir/pengelola tempat ibadah** untuk event keagamaan (berjamaah/kebaktian, pengajian, dst.).
+
+### Butir tugas
+
+#### Tahap 1 — Inti pribadi
+
+- [ ] **IB-01 — Model + migrasi** (modul `ibadah` terpisah dari `gamification`, tidak memakai tabel `Point`). `Religion`, `WorshipTemplate`, `UserWorshipSettings`, `UserWorshipItem`, `WorshipLog` (rancangan §7). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin.
+- [ ] **IB-02 — Enkripsi tingkat kolom.** Isi catatan & muhasabah terenkripsi dengan kunci per pengguna. Kunci tidak pernah ada di log. Panel admin tidak menampilkan isi. **DoD:** kueri SQL langsung hanya menampilkan ciphertext (diverifikasi).
+- [ ] **IB-03 — Skor murni `ibadah-score.util.ts` + uji.** Total = penambah − pengurang per hari/minggu/bulan/tahun, streak, lencana konsistensi, pengurang dapat dimatikan, tindakan taubat dihitung sebagai penambah. **DoD:** uji unit tiap periode + mode pengurang nonaktif.
+- [ ] **IB-04 — Template draf per agama** (Islam, Protestan, Katolik, Hindu, Buddha, Khonghucu, Penghayat) + ibadah kustom + bobot pribadi + sembunyikan butir bawaan. **DoD:** seed draf berlabel "menunggu peninjau", bisa diganti versi tanpa menimpa catatan lama (bobot di-snapshot di log).
+- [ ] **IB-05 — UI web & mobile inti.** Pilih agama (terpisah dari data profil), catat cepat, tiga angka, kalender streak, penegasan "angka hanyalah alat bantu", hapus total + ekspor. **DoD:** tidak ada data ibadah di profil publik, papan peringkat, atau notifikasi tentang dosa. Zona bebas iklan.
+- [ ] **IB-06 — Isolasi data.** Modul `ibadah` masuk daftar terlarang untuk analitik, Peta Peluang (PM-05), dan penargetan iklan (AD-01), dan dinyatakan di kebijakan privasi. **DoD:** uji memastikan generator sinyal/iklan tidak bisa mengimpor modul ibadah.
+
+#### Tahap 2 — Jadwal & pengingat
+
+- [ ] **IB-07 — Perhitungan waktu salat & kalender lunar murni.** TypeScript (web) + Dart (mobile, luring), metode Kemenag RI, dengan golden test yang sama di kedua sisi (pola graphLayout). **DoD:** golden cocok untuk ≥ 5 kota × 4 tanggal dengan toleransi ± 2 menit terhadap jadwal resmi Kemenag.
+- [ ] **IB-08 — Pembuat jadwal.** Berulang (harian/mingguan/lunar/hari tertentu), mengikuti waktu salat, target, jam tenang. **DoD:** uji unit aturan perulangan.
+- [ ] **IB-09 — Pengingat.** Notifikasi lokal di mobile (`flutter_local_notifications`, luring) + notifikasi browser di web. Jadwal tidak dikirim ke server push. **DoD:** pengingat tetap berbunyi saat mode pesawat.
+
+#### Tahap 3 — Peninjauan agama
+
+- [ ] **IB-10 — Dewan peninjau & versi template.** Alur persetujuan template per agama oleh penasihat, `approvedByBoardAt`, versi dikunci. **DoD:** template v1 tiap agama tersetujui sebelum rilis publik.
+
+#### Tahap 4 — Verifikasi
+
+- [ ] **IB-11 — Akses murni `ibadah-access.util.ts` + uji.** Orang tua/wali (via `Parentage`/guardian) melihat dan memverifikasi **ibadah** anak < 18 tahun (bukan catatan pengurang). Akses berakhir otomatis di usia 18. **DoD:** uji batas ulang tahun ke-18 (kalender tepat, pola F5-13).
+- [ ] **IB-12 — Verifikasi orang tua.** Jadwal ibadah anak, verifikasi catatan, ringkasan mingguan. **DoD:** verifikasi live dengan akun orang tua + anak.
+- [ ] **IB-13 — Tempat ibadah & pengelola.** Registrasi `PlaceOfWorship`, pengajuan pengelola + verifikasi admin. **DoD:** hanya pengelola terverifikasi yang bisa membuat acara.
+- [ ] **IB-14 — Acara & QR check-in dinamis.** Token berganti tiap 30 detik, geofence opsional, catatan jamaah bertanda "terverifikasi pengelola", pengelola hanya melihat jumlah hadir kecuali jamaah mengizinkan nama per acara. **DoD:** QR yang difoto lalu dipindai setelah 30 detik ditolak. Pengelola tidak melihat nama tanpa izin.
+
+#### Tahap 5 — Privasi lanjutan
+
+- [ ] **IB-15 — Mode hanya-perangkat (mobile).** Data ibadah sepenuhnya lokal (DB terenkripsi). Verifikasi & sinkron dimatikan. Migrasi dua arah dengan konfirmasi. **DoD:** dalam mode ini tidak ada permintaan jaringan ke endpoint ibadah (diverifikasi).
+
+### Keputusan yang perlu dikonfirmasi (IB-00)
+
+- [ ] Angka ibadah **tidak dapat ditukar hadiah** dan terpisah dari poin gamifikasi umum? (usulan: ya)
+- [ ] Fitur pengurang (dosa) aktif atau mati secara default? (usulan: mati, diaktifkan sendiri)
+- [ ] Penasihat/dewan peninjau per agama (lembaga atau tokoh).
+- [ ] Verifikasi pengelola tempat ibadah: surat keterangan pengurus atau verifikasi admin manual dulu?
+- [ ] Mode hanya-perangkat sejak tahap 1 atau menyusul?
+
+---
+
+## Fitur Mobile App (Android & iOS)
+
+Rancangan lengkap: `docs/build-fitur-mobile-app.md`. Aplikasi Flutter (`apps/mobile`) **sudah ada** dan menghasilkan aplikasi native. Pekerjaannya adalah membuatnya layak rilis ke Play Store & App Store, lalu menyusul fitur-fitur baru. Pemeriksaan menemukan pemblokir rilis:
+
+- `baseUrl` masih alamat emulator (`10.0.2.2`),
+- build rilis Android ditandatangani kunci debug,
+- identitas aplikasi beda antara Android dan iOS,
+- belum ada FCM, deep link, maupun CI.
+
+### Permintaan wajib (dari pengguna)
+
+1. Aplikasi **native** yang diinstal di **Android** dan **iOS**.
+
+### Butir tugas
+
+#### Tahap 1 — Siap rilis (pemblokir)
+
+- [ ] **MA-01 — Konfigurasi lingkungan.** Flavor/`--dart-define` dev/staging/prod. Tidak ada URL tertanam di kode. Prod = `https://api.digsan.id/api` + socket. **DoD:** build rilis terhubung ke produksi. Build dev tetap ke emulator.
+- [ ] **MA-02 — Identitas & aset.** Application ID / bundle ID final yang sama di kedua platform, nama tampilan, ikon adaptif, splash. **DoD:** keduanya memakai ID yang sudah diputuskan (MA-00).
+- [ ] **MA-03 — Penandatanganan.** Keystore rilis Android (di secret, bukan repo) + Play App Signing. Sertifikat & profil distribusi iOS. **DoD:** `flutter build appbundle --release` dan `ipa` tertandatangani rilis.
+- [ ] **MA-04 — Kepatuhan toko.** Hapus akun dari aplikasi (+ endpoint API sesuai aturan silsilah: Person bersama tetap ada sebagai profil non-akun), Sign in with Apple (+ endpoint), teks izin berbahasa Indonesia yang diminta saat dibutuhkan, lapor & blokir di chat, kebijakan privasi. **DoD:** checklist App Review 1.2, 4.8, 5.1.1(v) terpenuhi.
+
+#### Tahap 2 — Push & deep link
+
+- [ ] **MA-05 — FCM end-to-end.** `firebase_messaging`, konfigurasi Android + APNs, daftar/cabut `DeviceToken` saat login/logout, isi notifikasi sensitif tetap generik (F5-14). **DoD:** notifikasi chat/order/relasi diterima saat aplikasi tertutup di Android & iOS.
+- [ ] **MA-06 — Notifikasi lokal.** `flutter_local_notifications` untuk pengingat (Ibadah, jatuh tempo Market/Kerja). **DoD:** pengingat terjadwal bekerja luring.
+- [ ] **MA-07 — Deep link.** App Links (`assetlinks.json`) + Universal Links (`apple-app-site-association`) untuk `/family/*`, `/id/*`, `/invite/*`, `/m/*`, `/invest/*`, `/kerja/*`, dengan fallback web. **DoD:** tautan undangan dari WA membuka layar yang tepat di aplikasi.
+- [ ] **MA-08 — Pembaruan paksa & pemantauan.** Versi minimum via `AppConfig`, Crashlytics/Sentry, analitik layar tanpa data pribadi. **DoD:** versi di bawah minimum menampilkan layar perbarui.
+
+#### Tahap 3 — CI/CD & uji tertutup
+
+- [ ] **MA-09 — Pipeline CI.** `flutter analyze` + `flutter test` di setiap push. Build AAB/IPA pada tag `mobile-v*`. Build number otomatis. Unggah ke Play internal & TestFlight. **DoD:** satu tag menghasilkan build di kedua kanal uji tanpa langkah manual.
+- [ ] **MA-10 — Uji tertutup.** Play closed testing (≥ 12 penguji × 14 hari bila akun pribadi) + TestFlight eksternal. Umpan balik ditriase. **DoD:** syarat Play terpenuhi. Tidak ada crash kritis terbuka.
+
+#### Tahap 4 — Rilis 1.0
+
+- [ ] **MA-11 — Listing toko.** Deskripsi berbahasa Indonesia, tangkapan layar semua ukuran wajib, Data safety / Privacy Nutrition Label, kategori. **DoD:** listing disetujui di kedua toko.
+- [ ] **MA-12 — Paritas 1.0.** Silsilah (tambah/ubah kerabat, konfirmasi relasi), halaman keluarga via deep link, chat + push, Kerja + pembayaran, gamifikasi, status keanggotaan (matriks §5). **DoD:** matriks paritas 1.0 tercentang dan diuji di perangkat fisik Android & iPhone.
+- [ ] **MA-13 — Rilis produksi** di Play Store & App Store + catatan rilis. **DoD:** aplikasi dapat diunduh publik.
+
+#### Tahap 5 — Fitur baru mobile-first
+
+- [ ] **MA-14 — Integrasi fitur baru** mengikuti tasklist masing-masing: Ibadah (IB-05/09/14/15), Persemayaman lapangan (PS tahap 4), Market (MK-16), Keanggotaan (MB-16), Spot iklan (AD-10). **DoD:** dilacak di butir masing-masing fitur.
+
+### Keputusan yang perlu dikonfirmasi (MA-00)
+
+- [ ] Identitas aplikasi final: `id.digsan.app` di kedua platform? (tidak bisa diubah setelah terbit)
+- [ ] Akun developer Google Play & Apple atas nama badan usaha (disarankan, perlu D-U-N-S) atau pribadi?
+- [ ] Langganan tier di aplikasi: IAP atau beli di web saja?
+- [ ] Penyedia CI: GitHub Actions (+ runner macOS) atau Codemagic?
+- [ ] Pemantauan crash: Firebase Crashlytics atau Sentry?
