@@ -217,8 +217,8 @@ Rancangan lengkap: `docs/build-fitur-investasi.md`. Visualisasi materi investor 
 
 #### Tahap 3 — Halaman investor
 
-- [ ] **INV-06 — Renderer `/invest/[slug]`** (apps/web): semua jenis section §4.2 kecuali kalkulator; statistik & tabel proyeksi membaca hasil hitung server; grafik alokasi SVG sederhana; print-friendly. **DoD:** typecheck bersih; halaman lengkap tampil dari data dummy; narasi markdown aman (uji payload XSS).
-- [ ] **INV-07 — Kalkulator interaktif.** Slider/input jumlah investasi; output live equity %, post-money, proyeksi nilai & ROI; memakai modul calc yang sama (di-share ke klien); rentang min-max dari config section; disclaimer "proyeksi, bukan janji imbal hasil" selalu tampil. **DoD:** mengubah input mengubah semua output secara konsisten dengan rumus server (bandingkan nilai yang sama).
+- [x] **INV-06 — Renderer `/invest/[slug]`** (apps/web): semua jenis section §4.2 kecuali kalkulator; statistik & tabel proyeksi membaca hasil hitung server; grafik alokasi SVG sederhana; print-friendly. **DoD:** typecheck bersih; halaman lengkap tampil dari data dummy; narasi markdown aman (uji payload XSS).
+- [x] **INV-07 — Kalkulator interaktif.** Slider/input jumlah investasi; output live equity %, post-money, proyeksi nilai & ROI; memakai modul calc yang sama (di-share ke klien); rentang min-max dari config section; disclaimer "proyeksi, bukan janji imbal hasil" selalu tampil. **DoD:** mengubah input mengubah semua output secara konsisten dengan rumus server (bandingkan nilai yang sama).
 - [ ] **INV-08 — Indeks `/invest`**: daftar halaman milik pengguna + tautan kelola untuk admin. **DoD:** investor hanya melihat halamannya; pengguna tanpa akses apa pun melihat keadaan kosong yang sopan.
 
 #### Tahap 4 — Panel admin & konten awal
