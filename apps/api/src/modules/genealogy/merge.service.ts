@@ -19,6 +19,7 @@ type Notifier = Pick<NotificationService, 'create' | 'sendPushSafe'>;
 const PERSON_SELECT = {
   id: true, displayName: true, sex: true, isPlaceholder: true, userId: true, photo: true, vitalStatus: true,
   birthDate: true, birthPlace: true, deathDate: true, mergedIntoId: true, createdAt: true,
+  names: { select: { value: true } },
 } as const;
 
 /**
@@ -51,7 +52,9 @@ export class MergeService {
 
   private async loadPersons(db: Db) {
     const persons = await db.person.findMany({ select: PERSON_SELECT });
-    return new Map<string, MergePerson & Record<string, any>>(persons.map((p) => [p.id, p]));
+    return new Map<string, MergePerson & Record<string, any>>(
+      persons.map((p) => [p.id, { ...p, nameVariants: p.names.map((n) => n.value) }]),
+    );
   }
 
   /** Authority matrix (F2-01): account itself, early-access guardian, or every steward. */

@@ -42,6 +42,16 @@ class PrivacyDto {
   privacy!: 'PUBLIC' | 'FAMILY' | 'PRIVATE';
 }
 
+class PersonNameDto {
+  @IsIn(['BIRTH', 'MARRIED', 'NICKNAME', 'RELIGIOUS', 'TITLE', 'CLAN', 'ALIAS'])
+  kind!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  value!: string;
+}
+
 class AddStewardDto {
   @IsString()
   userId!: string;
@@ -250,6 +260,18 @@ export class GenealogyController {
   @ApiOperation({ summary: 'Create login credentials (early access) for a person without an account; the creator becomes its guardian (F3-08)' })
   async createEarlyAccess(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Body() dto: EarlyAccessDto) {
     return this.writes.createEarlyAccess({ userId, roles: roles ?? [] }, personId, dto);
+  }
+
+  @Post('persons/:personId/names')
+  @ApiOperation({ summary: 'Add a recorded name variant (alias/nickname/married name) — used by search and duplicate detection (F5-10)' })
+  async addName(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Body() dto: PersonNameDto) {
+    return this.writes.addName({ userId, roles: roles ?? [] }, personId, dto.kind, dto.value);
+  }
+
+  @Delete('persons/:personId/names/:nameId')
+  @ApiOperation({ summary: 'Remove a recorded name variant (F5-10)' })
+  async removeName(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string, @Param('nameId') nameId: string) {
+    return this.writes.removeName({ userId, roles: roles ?? [] }, personId, nameId);
   }
 
   @Put('me/positions')

@@ -11,6 +11,7 @@ import { getUser } from '@/lib/auth';
  * proposal, F2-02), relation list with retract, delete.
  */
 
+const NAME_KIND_LABEL: Record<string, string> = { BIRTH: 'lahir', MARRIED: 'pernikahan', NICKNAME: 'panggilan', RELIGIOUS: 'religius', TITLE: 'gelar', CLAN: 'marga', ALIAS: 'alias' };
 const KIND_LABEL: Record<string, string> = { ADOPTIVE: 'angkat', STEP: 'tiri', FOSTER: 'asuh', GUARDIAN: 'wali', BIOLOGICAL: 'kandung' };
 const UNION_LABEL: Record<string, string> = { DIVORCED: ' (cerai)', WIDOWED: ' (wafat)', SEPARATED: ' (pisah)', ANNULLED: ' (batal)' };
 const inputCls = 'w-full rounded-lg bg-white/5 border border-white/15 px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-blue-400/60';
@@ -125,6 +126,51 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
               <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 px-3 py-2 text-sm text-white w-full">
                 <Pencil size={14} /> Ubah profil{person.edit === 'PROPOSAL' ? ' (usulan)' : ''}
               </button>
+            )}
+
+            {(person.names?.length || person.edit === 'DIRECT') && !person.isPlaceholder && (
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-white/40 mb-2">Nama lain</h3>
+                {(person.names ?? []).length > 0 && (
+                  <ul className="space-y-1 mb-2">
+                    {(person.names ?? []).map((n) => (
+                      <li key={n.id} className="flex items-center gap-2 text-sm text-white/80">
+                        <span className="flex-1 truncate">{n.value} <span className="text-white/40 text-xs">({NAME_KIND_LABEL[n.kind] ?? n.kind.toLowerCase()})</span></span>
+                        {person.edit === 'DIRECT' && (
+                          <button
+                            type="button"
+                            aria-label="Hapus nama"
+                            onClick={() => void onMutate(async () => { await graphApi.removeName(person.id, n.id); }, 'Gagal menghapus nama')}
+                            className="text-white/30 hover:text-red-300 text-xs px-1"
+                          >✕</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {person.edit === 'DIRECT' && (
+                  <form
+                    className="flex items-end gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const fd = new FormData(e.currentTarget);
+                      const value = ((fd.get('value') as string) ?? '').trim();
+                      if (!value) return;
+                      void onMutate(async () => {
+                        await graphApi.addName(person.id, fd.get('nkind') as string, value);
+                      }, 'Gagal menambah nama').then((ok) => ok && flash('Nama lain ditambahkan'));
+                      e.currentTarget.reset();
+                    }}
+                  >
+                    <select name="nkind" defaultValue="NICKNAME" className="rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white">
+                      {Object.entries(NAME_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>
+                    <input name="value" required minLength={2} placeholder="mis. nama panggilan" className="flex-1 rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white" />
+                    <button type="submit" className="rounded-lg bg-blue-500/80 hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white">Tambah</button>
+                  </form>
+                )}
+                <p className="text-[11px] text-white/35 mt-1">Nama lain membantu pencarian &amp; deteksi duplikat menemukan orang ini.</p>
+              </section>
             )}
 
             <section>

@@ -55,6 +55,28 @@ describe('findMergeCandidates (F2-04)', () => {
   });
 });
 
+describe('F5-10 — variants in duplicate detection', () => {
+  it('matches a person whose variant spelling is recorded as a name variant', () => {
+    // "Kusriyah" vs "Kusriyeh" alone already score decently, but "Mutingah" vs
+    // "Siti Mutingah" only pair once the alias is known — detection must look at variants.
+    const { g, map } = setup(
+      [P('F', 'MALE', 'Ayah'), P('C1', 'FEMALE', 'Mutingah', { nameVariants: ['Siti Mutingah'] }), P('C2', 'FEMALE', 'Siti Mutingah')],
+      [bio('F', 'C1'), bio('F', 'C2')],
+    );
+    const c = findMergeCandidates(g, map);
+    expect(c.map((x) => `${x.personAId}+${x.personBId}`)).toEqual(['C1+C2']);
+    expect(c[0].reasons).toContain('SAME_NAME');
+  });
+
+  it('does not invent pairs when variants are unrelated', () => {
+    const { g, map } = setup(
+      [P('F', 'MALE', 'Ayah'), P('C1', 'FEMALE', 'Mutingah', { nameVariants: ['Siti'] }), P('C2', 'FEMALE', 'Badri', { nameVariants: ['Nur'] })],
+      [bio('F', 'C1'), bio('F', 'C2')],
+    );
+    expect(findMergeCandidates(g, map)).toEqual([]);
+  });
+});
+
 describe('mergeBlocker / chooseSurvivor (F2-06)', () => {
   it('blocks merging partners, ancestors with descendants, and different sexes', () => {
     const { g, map } = setup(

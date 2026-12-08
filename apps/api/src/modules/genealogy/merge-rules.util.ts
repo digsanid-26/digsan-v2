@@ -14,6 +14,16 @@ export interface MergePerson extends GPerson {
   userId?: string | null;
   mergedIntoId?: string | null;
   createdAt?: Date;
+  /** F5-10 — recorded name variants (PersonName values), if loaded. */
+  nameVariants?: string[];
+}
+
+/** Best name similarity of two people across their display names and every recorded variant (F5-10). */
+export function personNameSimilarity(a: MergePerson, b: MergePerson): number {
+  const namesOf = (p: MergePerson) => [p.displayName, ...(p.nameVariants ?? [])].filter((x): x is string => !!x);
+  let best = 0;
+  for (const x of namesOf(a)) for (const y of namesOf(b)) best = Math.max(best, nameSimilarity(x, y));
+  return best;
 }
 
 export interface CandidatePair { personAId: string; personBId: string; score: number; reasons: MergeReason[] }
@@ -146,7 +156,7 @@ export function findMergeCandidates(g: Graph, persons: Map<string, MergePerson>,
         if (!compatibleSex(a.sex, b.sex)) continue;
         // Two parents of unknown sex are probably father + mother, not duplicates.
         if (a.sex === 'UNKNOWN' && b.sex === 'UNKNOWN') continue;
-        const sim = nameSimilarity(a.displayName, b.displayName);
+        const sim = personNameSimilarity(a, b);
         const reasons: MergeReason[] = ['SHARED_CHILD'];
         if (sim === 1) reasons.push('SAME_NAME');
         else if (sim >= 0.85) reasons.push('SIMILAR_NAME');
@@ -162,7 +172,7 @@ export function findMergeCandidates(g: Graph, persons: Map<string, MergePerson>,
         const a = persons.get(children[i])!;
         const b = persons.get(children[j])!;
         if (a.isPlaceholder || b.isPlaceholder || !compatibleSex(a.sex, b.sex)) continue;
-        const sim = nameSimilarity(a.displayName, b.displayName);
+        const sim = personNameSimilarity(a, b);
         if (sim < 0.85) continue;
         add(a.id, b.id, 0.45 + 0.4 * sim, ['SAME_PARENTS', sim === 1 ? 'SAME_NAME' : 'SIMILAR_NAME']);
       }

@@ -98,6 +98,7 @@ export class GraphWriteService {
           id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, privacy: true,
           birthDate: true, deathDate: true, birthPlace: true, birthDatePrecision: true, deathDatePrecision: true, userId: true, createdById: true, mergedIntoId: true,
           stewards: { select: { userId: true, role: true } }, user: { select: { status: true, createdById: true } },
+          names: { select: { id: true, kind: true, value: true } },
         },
       }),
       this.prisma.parentage.findMany({ where: { parentId: { in: ids }, childId: { in: ids } } }),
@@ -251,6 +252,32 @@ export class GraphWriteService {
     const found = await this.unionBetween(tx, a, b);
     if (found) return found;
     return (await tx.union.create({ data: { partnerAId: a, partnerBId: b, status, confirmStatus: 'PROPOSED', proposedById: actorId } })).id;
+  }
+
+  // ─── Name variants (F5-10) ─────────────────────────────────
+
+  /** Add a recorded name variant (alias, nickname, married name, …). DIRECT authority only. */
+  async addName(actor: Actor, personId: string, kind: string, value: string) {
+    const verdict = await this.permissions.can(actor, 'person.edit', personId);
+    if (verdict.decision !== 'DIRECT') throw new ForbiddenException(verdict.decision === 'PROPOSAL' ? 'Perubahan nama untuk orang ini perlu persetujuan pengelolanya' : verdict.reason);
+    const trimmed = value.trim();
+    if (trimmed.length < 2) throw new BadRequestException('Nama terlalu pendek');
+    const KINDS = ['BIRTH', 'MARRIED', 'NICKNAME', 'RELIGIOUS', 'TITLE', 'CLAN', 'ALIAS'];
+    if (!KINDS.includes(kind)) throw new BadRequestException('Jenis nama tidak dikenal');
+    const person = await this.prisma.person.findUnique({ where: { id: personId }, select: { mergedIntoId: true } });
+    if (!person || person.mergedIntoId) throw new NotFoundException('Orang tidak ditemukan');
+    const existing = await this.prisma.personName.findFirst({ where: { personId, value: { equals: trimmed, mode: 'insensitive' } } });
+    if (existing) return existing;
+    return this.prisma.personName.create({ data: { personId, kind, value: trimmed } });
+  }
+
+  async removeName(actor: Actor, personId: string, nameId: string) {
+    const verdict = await this.permissions.can(actor, 'person.edit', personId);
+    if (verdict.decision !== 'DIRECT') throw new ForbiddenException(verdict.decision === 'PROPOSAL' ? 'Perubahan nama untuk orang ini perlu persetujuan pengelolanya' : verdict.reason);
+    const row = await this.prisma.personName.findFirst({ where: { id: nameId, personId } });
+    if (!row) throw new NotFoundException('Nama tidak ditemukan');
+    await this.prisma.personName.delete({ where: { id: nameId } });
+    return { removed: true };
   }
 
   // ─── Change / remove a relation ────────────────────────────

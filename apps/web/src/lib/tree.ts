@@ -128,6 +128,8 @@ export interface EditorPerson {
   deathDatePrecision?: string;
   hasAccount: boolean;
   isMe: boolean;
+  /** F5-10 — recorded name variants (alias/nickname/married name), used by search & duplicate detection. */
+  names?: { id: string; kind: string; value: string }[];
   /** DIRECT = edit applies at once, PROPOSAL = edit becomes a proposal, DENY = read-only. */
   edit: 'DIRECT' | 'PROPOSAL' | 'DENY';
   manage?: 'DIRECT' | 'PROPOSAL' | 'DENY';
@@ -876,6 +878,15 @@ export const graphApi = {
       method: 'PUT',
       body: JSON.stringify({ positions, baseUpdatedAt: baseUpdatedAt || undefined }),
     }),
+
+  addName: (personId: string, kind: string, value: string) =>
+    authRequest<{ id: string }>(`/genealogy/persons/${encodeURIComponent(personId)}/names`, {
+      method: 'POST',
+      body: JSON.stringify({ kind, value }),
+    }),
+
+  removeName: (personId: string, nameId: string) =>
+    authRequest<{ removed: boolean }>(`/genealogy/persons/${encodeURIComponent(personId)}/names/${encodeURIComponent(nameId)}`, { method: 'DELETE' }),
 
   /** Applied at once with DIRECT authority, otherwise sent as a proposal. */
   changePerson: (personId: string, changes: Record<string, unknown>, note?: string) =>
