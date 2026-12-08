@@ -1,4 +1,4 @@
-import { adoptionHiddenParentages, assumedDeceased, underageLiving, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
+import { adoptionHiddenParentages, assumedDeceased, khiExcludedParentages, underageLiving, fillProfile, filterViewByMode, planUnit, preferredUnitSlug, withoutPlaceholders, type UnitInput, type UnitRef } from './family-unit.util';
 
 const unit = (id: string, over: Partial<UnitRef> = {}): UnitRef => ({
   id, slug: `${id}-fam`, unionId: null, singlePersonId: null, treeId: `t-${id}`, createdAt: new Date('2025-01-01'), ...over,
@@ -287,3 +287,23 @@ describe('underageLiving (F5-13)', () => {
   });
 });
 
+
+describe('khiExcludedParentages (F5-07 preset KHI)', () => {
+  const pa = (parentId: string, childId: string, kind = 'BIOLOGICAL') => ({ parentId, childId, kind });
+  const male = new Set(['f', 'f2']);
+  it('drops the father link when the parents have no recorded union', () => {
+    const parentages = [pa('f', 'c'), pa('m', 'c')];
+    expect([...khiExcludedParentages(parentages, [], male)]).toEqual([0]);
+  });
+  it('keeps the father link when the parents are in a union (any status)', () => {
+    const parentages = [pa('f', 'c'), pa('m', 'c')];
+    expect(khiExcludedParentages(parentages, [{ aId: 'm', bId: 'f' }], male).size).toBe(0);
+  });
+  it('keeps the father link when no mother is recorded (no evidence)', () => {
+    expect(khiExcludedParentages([pa('f', 'c')], [], male).size).toBe(0);
+  });
+  it('never touches the mother link or non-biological links', () => {
+    const parentages = [pa('f', 'c'), pa('m', 'c'), pa('f2', 'c', 'ADOPTIVE')];
+    expect([...khiExcludedParentages(parentages, [], male)]).toEqual([0]);
+  });
+});

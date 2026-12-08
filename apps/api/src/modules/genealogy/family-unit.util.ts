@@ -237,6 +237,41 @@ export interface ModeUnion { aId: string; bId: string | null }
  * adopted child is not part of the nasab line, a foster child only exists in
  * the social view. Partners stay: unions are not lineage.
  */
+/**
+ * F5-07 KHI preset — a child born outside marriage is nasab-linked to the
+ * mother alone (KHI Ps. 100; cf. MK 46/PUU-VIII/2010 for the civil-law side):
+ * a biological father→child link is excluded when the father has no recorded
+ * union with the child's mother. Interpretation, honestly documented: any
+ * recorded union counts as a marriage (we cannot judge validity or dates);
+ * when no mother is recorded there is no evidence of birth outside marriage,
+ * so the link is kept. Display only — never legal or religious advice.
+ * Returns the indexes of `parentages` to drop.
+ */
+export function khiExcludedParentages<PA extends ModeParentage>(
+  parentages: PA[],
+  unions: ModeUnion[],
+  maleIds: ReadonlySet<string>,
+): Set<number> {
+  const wedlock = new Set<string>();
+  for (const u of unions) {
+    if (!u.bId) continue;
+    wedlock.add([u.aId, u.bId].sort().join('|'));
+  }
+  // Biological mothers per child.
+  const motherOf = new Map<string, string>();
+  parentages.forEach((p) => {
+    if (p.kind === 'BIOLOGICAL' && !maleIds.has(p.parentId)) motherOf.set(p.childId, p.parentId);
+  });
+  const excluded = new Set<number>();
+  parentages.forEach((p, i) => {
+    if (p.kind !== 'BIOLOGICAL' || !maleIds.has(p.parentId)) return;
+    const mother = motherOf.get(p.childId);
+    if (!mother) return;
+    if (!wedlock.has([p.parentId, mother].sort().join('|'))) excluded.add(i);
+  });
+  return excluded;
+}
+
 export function filterViewByMode<P extends { id: string }, PA extends ModeParentage, U extends ModeUnion>(
   persons: P[],
   parentages: PA[],

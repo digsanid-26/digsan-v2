@@ -34,7 +34,7 @@ export default function PublicFamilyPage() {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [graphView, setGraphView] = useState<UnitView | null>(null);
-  const [mode, setMode] = useState<'nasab' | 'hukum' | 'sosial'>('hukum');
+  const [mode, setMode] = useState<'nasab' | 'hukum' | 'sosial' | 'khi'>('hukum');
   const [graphFailed, setGraphFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
@@ -347,7 +347,7 @@ export default function PublicFamilyPage() {
               {graphView && (
                 <div className="flex flex-col items-center gap-1 mb-2">
                   <div className="inline-flex rounded-lg border border-white/10 bg-white/[0.03] p-0.5 text-xs">
-                    {([['nasab', 'Nasab'], ['hukum', 'Hukum'], ['sosial', 'Sosial']] as const).map(([v, label]) => (
+                    {([['nasab', 'Nasab'], ['hukum', 'Hukum'], ['sosial', 'Sosial'], ['khi', 'KHI']] as const).map(([v, label]) => (
                       <button
                         key={v}
                         type="button"
@@ -361,9 +361,11 @@ export default function PublicFamilyPage() {
                   <p className="text-[10px] text-white/30 max-w-md text-center">
                     {mode === 'nasab'
                       ? 'Mode nasab hanya menampilkan garis keturunan biologis. Ini pandangan tampilan, bukan nasihat hukum/agama.'
-                      : mode === 'hukum'
-                        ? 'Mode hukum menampilkan keturunan biologis dan anak angkat.'
-                        : 'Mode sosial menampilkan seluruh keluarga, termasuk hubungan tiri, asuh, dan perwalian.'}
+                      : mode === 'khi'
+                        ? 'Mode KHI: garis biologis; anak tanpa catatan perkawinan orang tuanya dinasabkan ke ibu (KHI Ps. 100), anak angkat tidak dinasabkan (Ps. 171h). Pandangan tampilan, bukan nasihat hukum/agama.'
+                        : mode === 'hukum'
+                          ? 'Mode hukum menampilkan keturunan biologis dan anak angkat.'
+                          : 'Mode sosial menampilkan seluruh keluarga, termasuk hubungan tiri, asuh, dan perwalian.'}
                   </p>
                 </div>
               )}

@@ -505,7 +505,7 @@ export const treeApi = {
     }),
 
   // ─── Genealogy graph: family page view (F3-02) ──────────────
-  getUnitView: (slug: string, opts: { up?: number; down?: number; mode?: 'nasab' | 'hukum' | 'sosial' } = {}) => {
+  getUnitView: (slug: string, opts: { up?: number; down?: number; mode?: 'nasab' | 'hukum' | 'sosial' | 'khi' } = {}) => {
     const q = new URLSearchParams(Object.entries(opts).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
     return authRequest<UnitView>(`/genealogy/units/${encodeURIComponent(slug)}/view${q.size ? `?${q}` : ''}`);
   },
@@ -802,7 +802,7 @@ export const publicTreeApi = {
     publicRequest<PublicFamily<C, M>>(`/public/family/${encodeURIComponent(slug)}${token ? `?t=${token}` : ''}`, authToken),
 
   /** F3-03 — the family page drawn from the graph (login, or a share-link token). */
-  getFamilyView: (slug: string, token?: string, authToken?: string, mode?: 'nasab' | 'hukum' | 'sosial') => {
+  getFamilyView: (slug: string, token?: string, authToken?: string, mode?: 'nasab' | 'hukum' | 'sosial' | 'khi') => {
     const q = new URLSearchParams();
     if (token) q.set('t', token);
     if (mode) q.set('mode', mode);

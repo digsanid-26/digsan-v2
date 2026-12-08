@@ -4,7 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GraphRepository, type Db } from './graph.repository';
 import { relationOf, type ParentageKindT } from './graph-rules.util';
-import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, withoutPlaceholders, adoptionHiddenParentages, assumedDeceased, underageLiving } from './family-unit.util';
+import { fillProfile, planUnit, preferredUnitSlug, UNIT_PROFILE_FIELDS, type UnitRef, filterViewByMode, khiExcludedParentages, withoutPlaceholders, adoptionHiddenParentages, assumedDeceased, underageLiving } from './family-unit.util';
 
 const VIEW_MODES: Record<string, ParentageKindT[]> = {
   nasab: ['BIOLOGICAL'],
@@ -271,7 +271,7 @@ export class FamilyUnitService {
     const nodeOf = new Map(maps.map((m) => [m.personId, m.nodeKey]));
     const viewerIsFamily = !!viewer && ids.includes(viewer.id);
     const egoId = persons.find((p) => members.includes(p.id) && p.userId)?.id ?? members[0];
-    const kinds = VIEW_MODES[mode] ?? VIEW_MODES.hukum;
+    const kinds = mode === 'khi' ? VIEW_MODES.nasab : VIEW_MODES[mode] ?? VIEW_MODES.hukum;
     // F5-04 — placeholder parents ("belum diketahui") never appear on a public
     // page: neither the node nor any label. Their lines vanish with them, and
     // F5-07's connectivity pass drops whoever is then cut off — nothing invented.
@@ -286,7 +286,17 @@ export class FamilyUnitService {
     const viewGraph = { persons: g.persons, parentages: open.parentages, unions: open.unions };
     // F5-07 — the chosen lineage mode shapes the whole view: other parentage
     // kinds vanish, and so does anyone then disconnected from the members.
-    const filtered = filterViewByMode(open.persons, open.parentages, open.unions, members, kinds);
+    // F5-07 KHI preset — display-only reading of KHI Ps. 100/171h: within the
+    // biological view, a father→child link without a recorded union between the
+    // parents is dropped (the child is nasab-linked to the mother alone).
+    const preKhi = mode === 'khi'
+      ? (() => {
+          const maleIds = new Set(open.persons.filter((p) => (p as { sex?: string }).sex === 'MALE').map((p) => p.id));
+          const excluded = khiExcludedParentages(open.parentages, open.unions, maleIds);
+          return excluded.size ? { ...open, parentages: open.parentages.filter((_, i) => !excluded.has(i)) } : open;
+        })()
+      : open;
+    const filtered = filterViewByMode(preKhi.persons, preKhi.parentages, preKhi.unions, members, kinds);
     return {
       unit: { slug: unit.slug, name: unit.name, redirectTo: resolved.redirectTo, members },
       egoId,
