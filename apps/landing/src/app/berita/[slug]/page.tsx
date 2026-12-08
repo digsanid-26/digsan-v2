@@ -3,8 +3,9 @@ import { getCmsArticle, fileUrl, fmtDate, renderMarkdown } from '@/lib/cms';
 
 export const revalidate = 60;
 
-export default async function ArtikelPage({ params }: { params: { slug: string } }) {
-  const a = await getCmsArticle(params.slug);
+export default async function ArtikelPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const a = await getCmsArticle(slug);
   if (!a || a.type === 'EVENT') notFound();
 
   return (

@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const revalidate = 60;
 
-export default async function KegiatanPage({ searchParams }: { searchParams: { when?: string; page?: string } }) {
-  const when = searchParams.when === 'past' ? 'past' : 'upcoming';
-  const page = Math.max(1, Number(searchParams.page) || 1);
+export default async function KegiatanPage({ searchParams }: { searchParams: Promise<{ when?: string; page?: string }> }) {
+  const sp = await searchParams;
+  const when = sp.when === 'past' ? 'past' : 'upcoming';
+  const page = Math.max(1, Number(sp.page) || 1);
   const data = await getCmsEvents(when, page);
   const items = data?.items ?? [];
 

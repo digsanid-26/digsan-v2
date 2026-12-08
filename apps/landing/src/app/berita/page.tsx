@@ -3,8 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const revalidate = 60;
 
-export default async function BeritaPage({ searchParams }: { searchParams: { page?: string } }) {
-  const page = Math.max(1, Number(searchParams.page) || 1);
+export default async function BeritaPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const sp = await searchParams;
+  const page = Math.max(1, Number(sp.page) || 1);
   const data = await getCmsArticles(undefined, page);
   const items = data?.items ?? [];
 
