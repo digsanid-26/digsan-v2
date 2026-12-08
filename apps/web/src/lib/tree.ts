@@ -134,6 +134,7 @@ export interface EditorPerson {
   edit: 'DIRECT' | 'PROPOSAL' | 'DENY';
   manage?: 'DIRECT' | 'PROPOSAL' | 'DENY';
   relation: { code: string; label: string } | null;
+  relations?: { code: string; label: string }[];
 }
 
 export interface EditorParentage {

@@ -275,6 +275,15 @@ class _LinesPainter extends CustomPainter {
         ..moveTo(at(c.x1, c.y).dx + _avatar / 2, at(c.x1, c.y).dy)
         ..lineTo(at(c.x2, c.y).dx - _avatar / 2, at(c.x2, c.y).dy);
       _draw(canvas, path, paint, c.ended || union?.proposed == true ? const [6, 4] : null);
+      if (c.ended) {
+        // F5-15 — explicit '//' break glyph at the midpoint of an ended union.
+        final midX = (at(c.x1, c.y).dx + _avatar / 2 + at(c.x2, c.y).dx - _avatar / 2) / 2;
+        final tp = TextPainter(
+          text: const TextSpan(text: '//', style: TextStyle(color: Color(0x73FFFFFF), fontSize: 13)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(midX - tp.width / 2, at(c.x1, c.y).dy - tp.height / 2));
+      }
     }
 
     final xOf = {for (final n in layout.nodes) n.id: n.x};

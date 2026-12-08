@@ -5,7 +5,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { slugify } from '../../common/utils/slug.util';
 import { GenealogyService } from './genealogy.service';
 import { GraphRepository, type Db } from './graph.repository';
-import { relationOf } from './graph-rules.util';
+import { relationOf, relationsOf } from './graph-rules.util';
 import {
   PLACEHOLDER_PARENT, canDeletePerson, canEditRelation, planAddRelative, retractEffect, sanitizePositions,
   type AddRelativeInput, type RelationAuthority,
@@ -128,7 +128,10 @@ export class GraphWriteService {
         const edit = decide(actor, 'person.edit', target);
         const manage = decide(actor, 'person.manageStewards', target);
         // The editor is the writing tool: care relations (foster/guardian) get their labels too, so include their kinds.
-        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']) };
+        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']),
+          // F5-12 — all applicable kinship layers (e.g. a cousin one marries is both).
+          relations: relationsOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']).map((k) => ({ code: k.code, label: k.label })),
+        };
       }),
       parentages: parentages.map((p) => ({
         id: p.id, parentId: p.parentId, childId: p.childId, kind: p.kind, certainty: p.certainty, status: p.status,

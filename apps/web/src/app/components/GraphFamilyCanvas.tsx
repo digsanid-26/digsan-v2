@@ -166,15 +166,23 @@ export default function GraphFamilyCanvas({ view, onPersonClick, className }: Pr
           })}
           {/* Partners */}
           {layout.couples.map((c) => (
-            <line
-              key={`u-${c.a}-${c.b}`}
-              x1={c.x1 + R} y1={c.y} x2={c.x2 - R} y2={c.y}
-              stroke={c.ended ? 'rgba(255,255,255,0.25)' : 'rgba(147,197,253,0.6)'}
-              strokeWidth={3}
-              strokeDasharray={c.ended ? '6 6' : undefined}
-              strokeLinecap="round"
-              opacity={Math.min(opacityOf(c.a), opacityOf(c.b))}
-            />
+            <g key={`u-${c.a}-${c.b}`}>
+              <line
+                x1={c.x1 + R} y1={c.y} x2={c.x2 - R} y2={c.y}
+                stroke={c.ended ? 'rgba(255,255,255,0.25)' : 'rgba(147,197,253,0.6)'}
+                strokeWidth={3}
+                strokeDasharray={c.ended ? '6 6' : undefined}
+                strokeLinecap="round"
+                opacity={Math.min(opacityOf(c.a), opacityOf(c.b))}
+              />
+              {c.ended && (
+                <text
+                  x={(c.x1 + R + c.x2 - R) / 2} y={c.y + 4}
+                  textAnchor="middle" fontSize={13} fill="rgba(255,255,255,0.45)"
+                  opacity={Math.min(opacityOf(c.a), opacityOf(c.b))}
+                >{'//'}</text>
+              )}
+            </g>
           ))}
           {/* People */}
           {layout.nodes.map((n) => {

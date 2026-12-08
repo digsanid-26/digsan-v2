@@ -457,22 +457,30 @@ function EditorCanvas({ data, onPersonClick, busy }: { data: GraphEditorData; on
             );
           })}
           {coupleLines.map((c) => (
-            <line
-              key={c.key}
-              x1={c.x1 + R} y1={c.y} x2={c.x2 - R} y2={c.y}
-              stroke={c.proposed ? 'rgba(245,158,11,0.7)' : c.ended ? 'rgba(255,255,255,0.25)' : 'rgba(147,197,253,0.6)'}
-              strokeWidth={3}
-              strokeDasharray={c.ended || c.proposed ? '6 6' : undefined}
-              strokeLinecap="round"
-              opacity={Math.min(opacityOf(c.a), opacityOf(c.b))}
-            />
+            <g key={c.key}>
+              <line
+                x1={c.x1 + R} y1={c.y} x2={c.x2 - R} y2={c.y}
+                stroke={c.proposed ? 'rgba(245,158,11,0.7)' : c.ended ? 'rgba(255,255,255,0.25)' : 'rgba(147,197,253,0.6)'}
+                strokeWidth={3}
+                strokeDasharray={c.ended || c.proposed ? '6 6' : undefined}
+                strokeLinecap="round"
+                opacity={Math.min(opacityOf(c.a), opacityOf(c.b))}
+              />
+              {c.ended && (
+                <text
+                  x={(c.x1 + R + c.x2 - R) / 2} y={c.y + 4}
+                  textAnchor="middle" fontSize={13} fill="rgba(255,255,255,0.45)"
+                  opacity={Math.min(opacityOf(c.a), opacityOf(c.b))}
+                >{'//'}</text>
+              )}
+            </g>
           ))}
           {layout.nodes.map((n) => {
             const p = people.get(n.id);
             const at = pos.get(n.id);
             if (!p || !at) return null;
             const deceased = p.vitalStatus === 'DECEASED';
-            const label = p.isMe ? 'Saya' : p.relation?.label;
+            const label = p.isMe ? 'Saya' : (p.relations && p.relations.length > 1 ? p.relations.map((r) => r.label).join(' · ') : p.relation?.label);
             const pinned = !!pins[p.id];
             return (
               <g
