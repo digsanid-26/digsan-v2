@@ -93,6 +93,8 @@ model User {
 
   personInvites    PersonInvite[]
   evidences        Evidence[]
+  cmsArticles      CmsArticle[]
+  investAccess     InvestAccess[]
   @@map("users")
 }
 
@@ -1773,4 +1775,133 @@ model FamilySlugAlias {
 
   @@index([unitId])
   @@map("family_slug_aliases")
+}
+
+// ─── CMS homepage dinamis (build-fitur-cms.md) ─────────────────
+
+model CmsHeroSlide {
+  id        String   @id @default(cuid())
+  imageUrl  String   @map("image_url")
+  title     String?
+  subtitle  String?
+  ctaLabel  String?  @map("cta_label")
+  ctaUrl    String?  @map("cta_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_hero_slides")
+}
+
+model CmsCounter {
+  id            String   @id @default(cuid())
+  label         String
+  mode          String // STATIC | DYNAMIC
+  staticValue   String?  @map("static_value")
+  dynamicSource String?  @map("dynamic_source")
+  suffix        String?
+  sortOrder     Int      @default(0) @map("sort_order")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_counters")
+}
+
+model CmsTestimonial {
+  id        String   @id @default(cuid())
+  name      String
+  role      String?
+  text      String
+  rating    Int      @default(5)
+  photoUrl  String?  @map("photo_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_testimonials")
+}
+
+model CmsArticle {
+  id            String    @id @default(cuid())
+  type          String // NEWS | INFO | ANNOUNCEMENT | EVENT
+  title         String
+  slug          String    @unique
+  excerpt       String?
+  body          String
+  coverUrl      String?   @map("cover_url")
+  status        String    @default("DRAFT") // DRAFT | PUBLISHED | ARCHIVED
+  publishedAt   DateTime? @map("published_at")
+  eventStartAt  DateTime? @map("event_start_at")
+  eventEndAt    DateTime? @map("event_end_at")
+  eventLocation String?   @map("event_location")
+  eventUrl      String?   @map("event_url")
+  authorId      String?   @map("author_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([type, status, publishedAt])
+  @@map("cms_articles")
+}
+
+// ─── Halaman investasi ber-allowlist (build-fitur-investasi.md) ───
+
+model InvestPage {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  status      String   @default("DRAFT") // DRAFT | PUBLISHED | ARCHIVED
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sections  InvestSection[]
+  variables InvestVariable[]
+  access    InvestAccess[]
+
+  @@map("invest_pages")
+}
+
+model InvestSection {
+  id        String  @id @default(cuid())
+  pageId    String  @map("page_id")
+  type      String // hero | narrative | keyvalue | stats | projection | useOfFunds | calculator | risk | swot | faq | contact
+  sortOrder Int     @default(0) @map("sort_order")
+  hidden    Boolean @default(false)
+  config    Json
+
+  page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, sortOrder])
+  @@map("invest_sections")
+}
+
+model InvestVariable {
+  id    String @id @default(cuid())
+  pageId String @map("page_id")
+  key   String
+  kind  String // money | percent | number | text | date
+  value String
+
+  page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, key])
+  @@map("invest_variables")
+}
+
+model InvestAccess {
+  id        String   @id @default(cuid())
+  pageId    String   @map("page_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, userId])
+  @@map("invest_access")
 }

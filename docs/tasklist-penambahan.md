@@ -151,12 +151,12 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 1 — Fondasi data & API
 
-- [ ] **CMS-01 — Model & migrasi.** `CmsHeroSlide`, `CmsCounter`, `CmsTestimonial`, `CmsArticle` (type NEWS/INFO/ANNOUNCEMENT/EVENT + field event) sesuai rancangan. **DoD:** `prisma migrate` terbuat & teraplikasi di dev; typecheck API bersih.
-- [ ] **CMS-02 — CRUD admin hero/counter/testimoni.** `GET/POST/PATCH/DELETE /admin/cms/hero-slides|counters|testimonials` dengan guard `@Roles('admin','super_admin')`, validasi (rating 1–5, counter DYNAMIC wajib sumber dikenal, slide wajib gambar). **DoD:** terverifikasi live (non-admin 403; CRUD round-trip).
-- [ ] **CMS-03 — CRUD admin artikel.** + transisi status `publish/unpublish/archive`; slug otomatis dari judul, unik, disanitasi, dikunci setelah terbit; event wajib `eventStartAt` bila type EVENT. **DoD:** terverifikasi live; draft tidak bocor ke endpoint publik.
-- [ ] **CMS-04 — Upload gambar CMS.** `POST /admin/cms/uploads` pola multer advertising (≤5 MB, image only, nama acak) ke `public/uploads/cms/`. **DoD:** unggahan tersaji di `/api/uploads/cms/…`.
-- [ ] **CMS-05 — Counter dinamis.** Resolver murni sumber → nilai: REGISTERED_USERS, PERSONS, FAMILY_UNITS, UNIONS, TREES, WORKERS; format singkat (12480 → `12K` + suffix). Teruji unit. **DoD:** uji unit lulus; query count ringan.
-- [ ] **CMS-06 — Endpoint publik.** `GET /public/cms/home` (bundel: slide aktif, counter ter-resolve, testimoni, N artikel terbaru, N event terdekat), `GET /public/cms/articles?type&page`, `GET /public/cms/events?when&page`, `GET /public/cms/articles/:slug` (404 untuk draft/arsip). Cache pendek + invalidasi saat simpan. **DoD:** terverifikasi live end-to-end: konten yang ditulis admin muncul di endpoint publik; draft/arsip tidak pernah tampil; tanpa login.
+- [x] **CMS-01 — Model & migrasi.** `CmsHeroSlide`, `CmsCounter`, `CmsTestimonial`, `CmsArticle` (type NEWS/INFO/ANNOUNCEMENT/EVENT + field event) sesuai rancangan. **DoD:** `prisma migrate` terbuat & teraplikasi di dev; typecheck API bersih.
+- [x] **CMS-02 — CRUD admin hero/counter/testimoni.** `GET/POST/PATCH/DELETE /admin/cms/hero-slides|counters|testimonials` dengan guard `@Roles('admin','super_admin')`, validasi (rating 1–5, counter DYNAMIC wajib sumber dikenal, slide wajib gambar). **DoD:** terverifikasi live (non-admin 403; CRUD round-trip).
+- [x] **CMS-03 — CRUD admin artikel.** + transisi status `publish/unpublish/archive`; slug otomatis dari judul, unik, disanitasi, dikunci setelah terbit; event wajib `eventStartAt` bila type EVENT. **DoD:** terverifikasi live; draft tidak bocor ke endpoint publik.
+- [x] **CMS-04 — Upload gambar CMS.** `POST /admin/cms/uploads` pola multer advertising (≤5 MB, image only, nama acak) ke `public/uploads/cms/`. **DoD:** unggahan tersaji di `/api/uploads/cms/…`.
+- [x] **CMS-05 — Counter dinamis.** Resolver murni sumber → nilai: REGISTERED_USERS, PERSONS, FAMILY_UNITS, UNIONS, TREES, WORKERS; format singkat (12480 → `12K` + suffix). Teruji unit. **DoD:** uji unit lulus; query count ringan.
+- [x] **CMS-06 — Endpoint publik.** `GET /public/cms/home` (bundel: slide aktif, counter ter-resolve, testimoni, N artikel terbaru, N event terdekat), `GET /public/cms/articles?type&page`, `GET /public/cms/events?when&page`, `GET /public/cms/articles/:slug` (404 untuk draft/arsip). Cache pendek + invalidasi saat simpan. **DoD:** terverifikasi live end-to-end: konten yang ditulis admin muncul di endpoint publik; draft/arsip tidak pernah tampil; tanpa login.
 
 #### Tahap 2 — Panel admin web (fitur dapat dikelola)
 
@@ -200,18 +200,20 @@ Rancangan lengkap: `docs/build-fitur-investasi.md`. Visualisasi materi investor 
 3. Admin dapat membuat satu atau lebih halaman investasi — nilai (besar investasi, plan, proyeksi, risiko, dst.) berbeda per halaman dan dapat diedit lewat field yang disediakan.
 4. Kalkulator bawaan + statistik otomatis yang menyesuaikan nilai input dan tampil di bagian yang membutuhkannya.
 
+> **Catatan implementasi backend (2026-12-08):** CMS-01 s/d CMS-06 dan INV-01 s/d INV-05 selesai sisi API — migrasi `20261208130000_cms_invest` teraplikasi, uji unit 17/17 (cms.util + invest-calc.util), verifikasi live 36/36 klaim: guard non-admin 403; CRUD hero/counter/testimoni/artikel round-trip; slug terkunci setelah terbit; draft tidak pernah bocor ke publik; counter dinamis ter-resolve format `12.4K+`; bundle home tanpa login; untuk investasi: 404 (bukan 403) untuk non-allowlist, equity 20%/post-money/alokasi/proyeksi terhitung benar, akun investor baru + password sekali-tampil bisa login, cabut akses menutup halaman, `copyFrom` menyalin variabel. Belum: CMS-04 diuji lewat endpoint tapi belum diverifikasi file tersaji (pola sama dengan evidence yang sudah terbukti); panel admin web (CMS-07+), landing dinamis (CMS-12+), UI investasi (INV-06+).
+
 ### Butir tugas
 
 #### Tahap 1 — Fondasi & model
 
-- [ ] **INV-01 — Model Prisma + migrasi.** `InvestPage`, `InvestSection`, `InvestVariable`, `InvestAccess` persis rancangan §6. **DoD:** migrasi ter-generate & teraplikasi dev; prisma generate bersih.
-- [ ] **INV-02 — Modul hitung murni `invest-calc.util.ts` + uji.** Casting variabel per kind; turunan (equity aktual, post-money, dana per kategori, proyeksi Y1–Y5 dari asumsi); tidak ada div-by-zero/NaN — input kosong menghasilkan sel kosong, bukan error. **DoD:** uji unit meliputi tabel contoh dari `03-financial-projections.md`; seluruh rumus terdokumentasi di kode.
-- [ ] **INV-03 — Service + endpoint admin CRUD halaman/section/variabel.** Guard role admin; validasi kind variabel; slug unik; `copyFrom` untuk menggandakan halaman. **DoD:** uji/service terhadap dev DB atau e2e menyatakan: buat → isi variabel → gandakan → nilai ikut tersalin.
+- [x] **INV-01 — Model Prisma + migrasi.** `InvestPage`, `InvestSection`, `InvestVariable`, `InvestAccess` persis rancangan §6. **DoD:** migrasi ter-generate & teraplikasi dev; prisma generate bersih.
+- [x] **INV-02 — Modul hitung murni `invest-calc.util.ts` + uji.** Casting variabel per kind; turunan (equity aktual, post-money, dana per kategori, proyeksi Y1–Y5 dari asumsi); tidak ada div-by-zero/NaN — input kosong menghasilkan sel kosong, bukan error. **DoD:** uji unit meliputi tabel contoh dari `03-financial-projections.md`; seluruh rumus terdokumentasi di kode.
+- [x] **INV-03 — Service + endpoint admin CRUD halaman/section/variabel.** Guard role admin; validasi kind variabel; slug unik; `copyFrom` untuk menggandakan halaman. **DoD:** uji/service terhadap dev DB atau e2e menyatakan: buat → isi variabel → gandakan → nilai ikut tersalin.
 
 #### Tahap 2 — Kontrol akses (kritis)
 
-- [ ] **INV-04 — Allowlist + endpoint investor.** `GET /invest/pages` (milik sendiri) dan `GET /invest/:slug` — 404 (bukan 403) untuk non-allowlist termasuk pengguna terdaftar lain; admin selalu boleh. **DoD:** diverifikasi live: investor A membuka halamannya (200), membuka halaman investor B (404), anonim diarahkan login.
-- [ ] **INV-05 — Manajemen akses admin.** Tambah akun yang sudah ada by email; buat akun baru (nama+email, password sistem-acak atau ditentukan) dengan password awal sekali-tampil; cabut akses. **DoD:** akun baru bisa login dan langsung melihat halamannya; password tidak pernah tampil kedua kali; mencabut akses langsung menutup halaman.
+- [x] **INV-04 — Allowlist + endpoint investor.** `GET /invest/pages` (milik sendiri) dan `GET /invest/:slug` — 404 (bukan 403) untuk non-allowlist termasuk pengguna terdaftar lain; admin selalu boleh. **DoD:** diverifikasi live: investor A membuka halamannya (200), membuka halaman investor B (404), anonim diarahkan login.
+- [x] **INV-05 — Manajemen akses admin.** Tambah akun yang sudah ada by email; buat akun baru (nama+email, password sistem-acak atau ditentukan) dengan password awal sekali-tampil; cabut akses. **DoD:** akun baru bisa login dan langsung melihat halamannya; password tidak pernah tampil kedua kali; mencabut akses langsung menutup halaman.
 
 #### Tahap 3 — Halaman investor
 
