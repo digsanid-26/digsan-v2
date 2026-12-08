@@ -168,10 +168,10 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 3 — Landing page (fitur tampil ke publik)
 
-- [ ] **CMS-12 — Hero carousel.** Komponen client di landing: slide bergambar dengan panah + indikator + auto-maju pelan; teks overlay judul/subjudul/CTA per slide. **Fallback hero teks sekarang bila tidak ada slide aktif atau API gagal.** **DoD:** typecheck landing bersih; tampil benar di desktop+mobile; tanpa slide = tampilan lama.
-- [ ] **CMS-13 — Counter & testimoni dinamis.** Homepage memakai data `/public/cms/home` dengan fallback statis; render server-side dengan revalidate pendek. **DoD:** konten admin tampil; fallback terbukti (API mati → konten statis).
-- [ ] **CMS-14 — Seksi kabar & kegiatan di homepage.** Kartu artikel terbaru + kegiatan mendatang; seksi hanya dirender bila ada isi; tautan navbar kondisional. **DoD:** tidak ada seksi kosong; urutan event dari yang terdekat, yang lewat berlabel "telah berlangsung".
-- [ ] **CMS-15 — Halaman indeks & detail.** `/berita`, `/berita/[slug]`, `/kegiatan`, `/kegiatan/[slug]` di landing; markdown dirender aman (tanpa HTML mentah); paginasi indeks. **DoD:** semua halaman render server-side; artikel draft 404; XSS tidak mungkin (uji dengan payload `<script>`/`<img onerror>`).
+- [x] **CMS-12 — Hero carousel.** Komponen client di landing: slide bergambar dengan panah + indikator + auto-maju pelan; teks overlay judul/subjudul/CTA per slide. **Fallback hero teks sekarang bila tidak ada slide aktif atau API gagal.** **DoD:** typecheck landing bersih; tampil benar di desktop+mobile; tanpa slide = tampilan lama.
+- [x] **CMS-13 — Counter & testimoni dinamis.** Homepage memakai data `/public/cms/home` dengan fallback statis; render server-side dengan revalidate pendek. **DoD:** konten admin tampil; fallback terbukti (API mati → konten statis).
+- [x] **CMS-14 — Seksi kabar & kegiatan di homepage.** Kartu artikel terbaru + kegiatan mendatang; seksi hanya dirender bila ada isi; tautan navbar kondisional. **DoD:** tidak ada seksi kosong; urutan event dari yang terdekat, yang lewat berlabel "telah berlangsung".
+- [x] **CMS-15 — Halaman indeks & detail.** `/berita`, `/berita/[slug]`, `/kegiatan`, `/kegiatan/[slug]` di landing; markdown dirender aman (tanpa HTML mentah); paginasi indeks. **DoD:** semua halaman render server-side; artikel draft 404; XSS tidak mungkin (uji dengan payload `<script>`/`<img onerror>`).
 
 #### Tahap 4 — Penguat
 
