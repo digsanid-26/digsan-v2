@@ -180,9 +180,14 @@ class _Cluster {
 /// Place clusters left to right near their desired x without overlaps, then
 /// shift so the clusters anchored to already-placed relatives stay on target
 /// (unanchored ones must never drag the row away from them).
-Map<String, double> _packRow(List<_Cluster> clusters) {
+Map<String, double> _packRow(List<_Cluster> clusters, [double Function(List<String>)? tieBreak]) {
   final sorted = [...clusters];
-  _stableSort(sorted, (a, b) => a.want.compareTo(b.want));
+  _stableSort(sorted, (a, b) {
+    final w = a.want.compareTo(b.want);
+    if (w != 0) return w;
+    if (tieBreak == null) return 0;
+    return tieBreak(a.ids).compareTo(tieBreak(b.ids));
+  });
   final lefts = <double>[];
   var right = double.negativeInfinity;
   for (final c in sorted) {
@@ -203,7 +208,7 @@ Map<String, double> _packRow(List<_Cluster> clusters) {
   return out;
 }
 
-GraphLayout layoutGraph(List<String> personIds, List<LayoutParentage> parentages, List<LayoutUnion> unions, List<String> roots) {
+GraphLayout layoutGraph(List<String> personIds, List<LayoutParentage> parentages, List<LayoutUnion> unions, List<String> roots, {Map<String, String?> birthDates = const {}}) {
   final ids = personIds.toSet().toList();
   final known = ids.toSet();
   final rels = parentages.where((p) => known.contains(p.parentId) && known.contains(p.childId) && p.parentId != p.childId).toList();
@@ -212,6 +217,45 @@ GraphLayout layoutGraph(List<String> personIds, List<LayoutParentage> parentages
   final byGen = {for (final g in gens) g: ids.where((id) => gen[id] == g).toList()};
   List<String> parentsOf(String id) => [for (final p in rels) if (p.childId == id) p.parentId];
   List<String> childrenOf(String id) => [for (final p in rels) if (p.parentId == id) p.childId];
+
+  // F5-11 — sibling order within a parent group: explicit birthOrder first, then
+  // birthDate, then id for stability (mirror of graphLayout.ts; keep in sync).
+  final sibRank = <String, double>{};
+  {
+    final groups = <String, List<String>>{};
+    for (final id in ids) {
+      final ps = parentsOf(id)..sort();
+      final key = ps.join('+');
+      if (key.isEmpty) continue;
+      groups.putIfAbsent(key, () => []).add(id);
+    }
+    const big = 9007199254740991.0; // 2^53-1, matching Number.MAX_SAFE_INTEGER
+    List<dynamic> rankKey(String id) {
+      int? bo;
+      for (final p in rels) {
+        if (p.childId == id && p.birthOrder != null) { bo = p.birthOrder; break; }
+      }
+      final bd = birthDates[id];
+      final t = bd == null ? null : DateTime.tryParse(bd)?.millisecondsSinceEpoch;
+      return [(bo ?? big).toDouble(), (t ?? big).toDouble(), id];
+    }
+    for (final g in groups.values) {
+      final sortedSibs = [...g];
+      sortedSibs.sort((a, b) {
+        final ka = rankKey(a), kb = rankKey(b);
+        final c0 = (ka[0] as double).compareTo(kb[0] as double);
+        if (c0 != 0) return c0;
+        final c1 = (ka[1] as double).compareTo(kb[1] as double);
+        if (c1 != 0) return c1;
+        return (ka[2] as String).compareTo(kb[2] as String);
+      });
+      for (var i = 0; i < sortedSibs.length; i++) {
+        sibRank[sortedSibs[i]] = i.toDouble();
+      }
+    }
+  }
+  double rankOfCluster(List<String> cids) =>
+      cids.map((id) => sibRank[id] ?? 9007199254740991.0).reduce(math.min);
 
   final x = <String, double>{};
   final spine = <String>{...roots};
@@ -254,7 +298,7 @@ GraphLayout layoutGraph(List<String> personIds, List<LayoutParentage> parentages
       }
       if (!placed) c.want = 10000.0 + idx;
     }
-    x.addAll(_packRow(cls));
+    x.addAll(_packRow(cls, rankOfCluster));
   }
 
   double? Function(List<String>) anchoredOn(List<String> Function(String) related) => (ids) {

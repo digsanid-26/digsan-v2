@@ -39,7 +39,10 @@ void main() {
         rels = parentages.where((p) => d.visible.contains(p.parentId) && d.visible.contains(p.childId)).toList();
       }
 
-      final l = layoutGraph(persons, rels, unions, roots);
+      final birthDates = {
+        for (final e in ((s['birthDates'] as Map?) ?? const {}).entries) e.key as String: e.value as String,
+      };
+      final l = layoutGraph(persons, rels, unions, roots, birthDates: birthDates);
       final want = s['layout'] as Map<String, dynamic>;
       final wantNodes = want['nodes'] as Map<String, dynamic>;
       expect(l.nodes.length, wantNodes.length);

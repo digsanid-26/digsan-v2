@@ -187,14 +187,25 @@ export class GraphWriteService {
         const unionId = await this.findOrCreateUnion(tx, actor.userId, id(u.aId), id(u.bId), u.status);
         created.push({ kind: 'UNION', id: unionId });
       }
+      // F5-11 — a newly added child with no explicit order goes after the existing
+      // children of its parent group, so siblings line up by age without anyone
+      // numbering them. Computed across all the child's parents so both rows agree
+      // even when a parent has children from another union.
+      let nextOrder: number | null = null;
+      const childRows = plan.parentages.filter((p) => id(p.childId) === id(relativeId) && p.parentId !== p.childId);
+      if (childRows.length && childRows.some((p) => p.birthOrder == null)) {
+        const sibs = await tx.parentage.findMany({ where: { parentId: { in: childRows.map((p) => id(p.parentId)) } }, select: { birthOrder: true } });
+        nextOrder = Math.max(0, ...sibs.map((s) => s.birthOrder ?? 0)) + 1;
+      }
       for (const p of plan.parentages) {
         const parentId = id(p.parentId), childId = id(p.childId);
         // The planner only saw my neighbourhood; the database has the last word on cycles.
         if (await this.graph.isAncestor(childId, parentId, tx)) throw new BadRequestException('Hubungan ini membuat seseorang menjadi leluhurnya sendiri');
         const unionId = p.union ? await this.unionBetween(tx, id(p.union[0]), id(p.union[1])) : null;
+        const birthOrder = p.birthOrder ?? (childId === id(relativeId) ? nextOrder : null);
         const row = await tx.parentage.upsert({
           where: { parentId_childId_kind: { parentId, childId, kind: p.kind } },
-          create: { parentId, childId, kind: p.kind, certainty: 'CONFIRMED', unionId, birthOrder: p.birthOrder, status: 'PROPOSED', proposedById: actor.userId },
+          create: { parentId, childId, kind: p.kind, certainty: 'CONFIRMED', unionId, birthOrder, status: 'PROPOSED', proposedById: actor.userId },
           update: {},
         });
         created.push({ kind: 'PARENTAGE', id: row.id });
@@ -275,6 +286,17 @@ export class GraphWriteService {
       };
       try {
         await this.prisma.parentage.update({ where: { id }, data });
+        // The child's order is one fact: mirror it onto the other parent's row so
+        // both rows of the same child always agree (F5-11).
+        if (d.birthOrder !== undefined) {
+          const row = await this.prisma.parentage.findUnique({ where: { id }, select: { childId: true, parentId: true, kind: true } });
+          if (row) {
+            await this.prisma.parentage.updateMany({
+              where: { childId: row.childId, parentId: { not: row.parentId }, kind: row.kind },
+              data: { birthOrder: d.birthOrder },
+            });
+          }
+        }
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictException('Hubungan dengan jenis ini sudah tercatat');
         throw err;

@@ -10,7 +10,7 @@ import * as path from 'path';
 import { layoutGraph, type LayoutParentage, type LayoutUnion } from '../src/lib/graphLayout';
 import { disclose, openBranch, relativesOf, type Branch } from '../src/lib/graphExpand';
 
-interface Scenario { name: string; persons: string[]; parentages: LayoutParentage[]; unions: LayoutUnion[]; roots: string[]; open?: Branch[] }
+interface Scenario { name: string; persons: string[]; parentages: LayoutParentage[]; unions: LayoutUnion[]; roots: string[]; open?: Branch[]; birthDates?: Record<string, string> }
 
 const bio = (parentId: string, childId: string, birthOrder?: number): LayoutParentage => ({ parentId, childId, kind: 'BIOLOGICAL', birthOrder: birthOrder ?? null });
 const f = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/large-family.json'), 'utf8'));
@@ -54,6 +54,24 @@ const scenarios: Scenario[] = [
     unions: [{ aId: 'a', bId: 'b', status: 'ONGOING', id: 'u1' }],
     roots: ['a', 'b'],
   },
+  {
+    // F5-11 — siblings line up by birth order even when the input lists them
+    // scrambled: k1 (order 1) leftmost, k3 (order 3) rightmost.
+    name: 'sibling order',
+    persons: ['a', 'b', 'k3', 'k1', 'k2'],
+    parentages: [bio('a', 'k3', 3), bio('b', 'k3', 3), bio('a', 'k1', 1), bio('b', 'k1', 1), bio('a', 'k2', 2), bio('b', 'k2', 2)],
+    unions: [{ aId: 'a', bId: 'b', status: 'ONGOING' }],
+    roots: ['a', 'b'],
+  },
+  {
+    // F5-11 — without explicit orders the birth dates decide (m1 eldest, m3 youngest).
+    name: 'sibling birthdate order',
+    persons: ['a', 'b', 'm2', 'm3', 'm1'],
+    parentages: [bio('a', 'm2'), bio('b', 'm2'), bio('a', 'm3'), bio('b', 'm3'), bio('a', 'm1'), bio('b', 'm1')],
+    unions: [{ aId: 'a', bId: 'b', status: 'ONGOING' }],
+    roots: ['a', 'b'],
+    birthDates: { m1: '2001-05-01', m2: '2004-05-01', m3: '2008-05-01' },
+  },
   { name: 'large family', ...large },
   { name: 'large family core', ...large, open: [] },
   { name: 'large family uncles', ...large, open: openBranch([], { personId: 'P5', kind: 'siblings' }) },
@@ -75,7 +93,7 @@ const out = scenarios.map((s) => {
       bubbles: d.bubbles,
     };
   }
-  const l = layoutGraph(persons.map((id) => ({ id })), parentages, s.unions, s.roots);
+  const l = layoutGraph(persons.map((id) => ({ id, birthDate: s.birthDates?.[id] ?? null })), parentages, s.unions, s.roots);
   return {
     ...s,
     disclosure,

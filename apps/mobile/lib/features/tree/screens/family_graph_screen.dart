@@ -70,6 +70,7 @@ class _FamilyGraphScreenState extends State<FamilyGraphScreen> {
             parentages.where((p) => d.visible.contains(p.parentId) && d.visible.contains(p.childId)).toList(),
             unions,
             roots,
+            birthDates: {for (final ps in e.persons) ps.id: ps.birthDate?.toIso8601String()},
           );
 
           return Column(

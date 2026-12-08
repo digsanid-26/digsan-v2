@@ -6,7 +6,7 @@
  * layout keys like `parent-0` or `self-simbah-P`.
  */
 
-export interface LayoutPerson { id: string }
+export interface LayoutPerson { id: string; birthDate?: string | null }
 export interface LayoutParentage { parentId: string; childId: string; kind: string; birthOrder?: number | null; unionId?: string | null }
 export interface LayoutUnion { aId: string; bId: string | null; status?: string; id?: string }
 
@@ -98,9 +98,9 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
  * shift so the clusters anchored to already-placed relatives stay on target
  * (unanchored ones must never drag the row away from them).
  */
-function packRow(clusters: { ids: string[]; want: number; anchored: boolean }[]): Map<string, number> {
+function packRow(clusters: { ids: string[]; want: number; anchored: boolean }[], tieBreak?: (ids: string[]) => number): Map<string, number> {
   const widthOf = (c: { ids: string[] }) => (c.ids.length - 1) * NODE_GAP_X;
-  const sorted = [...clusters].sort((a, b) => a.want - b.want);
+  const sorted = [...clusters].sort((a, b) => a.want - b.want || (tieBreak ? tieBreak(a.ids) - tieBreak(b.ids) : 0));
   const lefts: number[] = [];
   let right = -Infinity;
   for (const c of sorted) {
@@ -125,7 +125,35 @@ export function layoutGraph(persons: LayoutPerson[], parentages: LayoutParentage
   const byGen = new Map<number, string[]>(gens.map((g) => [g, ids.filter((id) => gen.get(id) === g)]));
   const parentsOf = (id: string) => rels.filter((p) => p.childId === id).map((p) => p.parentId);
   const childrenOf = (id: string) => rels.filter((p) => p.parentId === id).map((p) => p.childId);
-  const order = (id: string) => rels.find((p) => p.childId === id)?.birthOrder ?? 0;
+
+  // F5-11 — sibling order within a parent group: explicit birthOrder first, then
+  // birthDate, then id for stability. Ranks tie-break equal `want`s in packRow, so
+  // children of a couple (and of different unions sharing a parent) line up eldest
+  // left, youngest right regardless of input order.
+  const bdOf = new Map(persons.map((p) => [p.id, p.birthDate ?? null]));
+  const sibRank = new Map<string, number>();
+  {
+    const groups = new Map<string, string[]>();
+    for (const id of ids) {
+      const key = parentsOf(id).sort().join('+');
+      if (!key) continue;
+      groups.set(key, [...(groups.get(key) ?? []), id]);
+    }
+    const rankKey = (id: string): [number, number, string] => {
+      const bo = rels.filter((p) => p.childId === id).map((p) => p.birthOrder).find((v) => v !== null && v !== undefined);
+      const bd = bdOf.get(id);
+      const t = bd ? Date.parse(bd) : Number.NaN;
+      return [bo ?? Number.MAX_SAFE_INTEGER, Number.isNaN(t) ? Number.MAX_SAFE_INTEGER : t, id];
+    };
+    for (const g of groups.values()) {
+      const sortedSibs = [...g].sort((a, b) => {
+        const ka = rankKey(a), kb = rankKey(b);
+        return ka[0] - kb[0] || ka[1] - kb[1] || (ka[2] < kb[2] ? -1 : ka[2] > kb[2] ? 1 : 0);
+      });
+      sortedSibs.forEach((id, i) => sibRank.set(id, i));
+    }
+  }
+  const rankOfCluster = (cids: string[]) => Math.min(...cids.map((id) => sibRank.get(id) ?? Number.MAX_SAFE_INTEGER));
 
   const x = new Map<string, number>();
   const spine = new Set<string>(roots);
@@ -159,7 +187,7 @@ export function layoutGraph(persons: LayoutPerson[], parentages: LayoutParentage
       }
       c.want = 10_000 + idx;
     });
-    for (const [id, v] of packRow(cls)) x.set(id, v);
+    for (const [id, v] of packRow(cls, rankOfCluster)) x.set(id, v);
   };
   const anchoredOn = (related: (id: string) => string[]) => (ids: string[]) => {
     const anchors = ids.flatMap(related).filter((r) => x.has(r)).map((r) => x.get(r)!);

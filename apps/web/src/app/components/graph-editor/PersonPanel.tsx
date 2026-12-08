@@ -51,12 +51,12 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
 
   const relations = useMemo(() => {
     const name = (id: string) => data.persons.find((x) => x.id === id)?.displayName ?? 'Belum diketahui';
-    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean; unionStatus?: string; parentageKind?: string; startDate?: string | null; endDate?: string | null }[] = [];
+    const out: { key: string; kind: 'PARENTAGE' | 'UNION'; id: string; label: string; proposed: boolean; mineDirect: boolean; unionStatus?: string; parentageKind?: string; startDate?: string | null; endDate?: string | null; birthOrder?: number | null }[] = [];
     for (const p of data.parentages) {
       if (p.childId === personId) {
-        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Orang tua: ${name(p.parentId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct'), parentageKind: p.kind, startDate: p.startDate ?? null, endDate: p.endDate ?? null });
+        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Orang tua: ${name(p.parentId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct'), parentageKind: p.kind, startDate: p.startDate ?? null, endDate: p.endDate ?? null, birthOrder: p.birthOrder ?? null });
       } else if (p.parentId === personId) {
-        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Anak: ${name(p.childId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct'), parentageKind: p.kind, startDate: p.startDate ?? null, endDate: p.endDate ?? null });
+        out.push({ key: p.id, kind: 'PARENTAGE', id: p.id, label: `Anak: ${name(p.childId)}${p.kind === 'BIOLOGICAL' ? '' : ` (${KIND_LABEL[p.kind] ?? p.kind.toLowerCase()})`}`, proposed: p.status === 'PROPOSED', mineDirect: p.mine.includes('direct'), parentageKind: p.kind, startDate: p.startDate ?? null, endDate: p.endDate ?? null, birthOrder: p.birthOrder ?? null });
       }
     }
     for (const u of data.unions) {
@@ -197,9 +197,11 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                             const fd = new FormData(e.currentTarget);
                             const startDate = (fd.get('start') as string) || null;
                             const endDate = (fd.get('end') as string) || null;
+                            const boRaw = (fd.get('birthOrder') as string) || '';
+                            const birthOrder = boRaw === '' ? null : Number.parseInt(boRaw, 10);
                             void onMutate(async () => {
-                              await graphApi.updateRelation('PARENTAGE', r.id, { startDate, endDate });
-                            }, 'Gagal menyimpan rentang waktu').then((ok) => ok && flash('Rentang waktu disimpan'));
+                              await graphApi.updateRelation('PARENTAGE', r.id, { startDate, endDate, birthOrder });
+                            }, 'Gagal menyimpan detail relasi').then((ok) => ok && flash('Detail relasi disimpan'));
                             setEditCare(null);
                           }}
                         >
@@ -210,6 +212,10 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
                           <label className="flex-1">
                             <span className="block text-[11px] text-white/50 mb-0.5">Sampai (kosong = berjalan)</span>
                             <input name="end" type="date" defaultValue={(r.endDate ?? '').slice(0, 10)} className="w-full rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white" />
+                          </label>
+                          <label className="w-20">
+                            <span className="block text-[11px] text-white/50 mb-0.5">Anak ke-</span>
+                            <input name="birthOrder" type="number" min={1} defaultValue={r.birthOrder ?? ''} placeholder="—" className="w-full rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-xs text-white" />
                           </label>
                           <button type="submit" className="rounded-lg bg-blue-500/80 hover:bg-blue-500 px-3 py-1.5 text-xs font-medium text-white">Simpan</button>
                         </form>
