@@ -15,7 +15,7 @@ import {
   X,
   ArrowLeft,
   Megaphone,
-  Newspaper,
+  Newspaper, TrendingUp,
   FolderTree,
   Package,
 } from 'lucide-react';
@@ -31,6 +31,7 @@ const adminNav = [
   { href: '/admin/gamification', label: 'Gamification', icon: Trophy },
   { href: '/admin/advertising', label: 'Advertising', icon: Megaphone },
   { href: '/admin/cms', label: 'CMS Homepage', icon: Newspaper },
+  { href: '/admin/invest', label: 'Investasi', icon: TrendingUp },
   { href: '/admin/settings', label: 'Pengaturan', icon: Settings },
 ];
 
