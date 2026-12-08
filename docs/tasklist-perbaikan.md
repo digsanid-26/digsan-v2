@@ -39,10 +39,7 @@ Solusi komprehensif: **pindah ke model graf (Person + Relationship) dengan wewen
 - **Fase 4 — Skalabilitas & observability**
 - **Fase 5 — Kompleksitas keluarga nyata** (cerai, menikah ulang, poligami, ayah tidak diketahui, adopsi,
   anak asuh, nasab vs hukum vs sosial, tanggal tidak pasti, dll.)
-- **Fase 6 — World Tree** (6A: dummy *Future Concept* dengan D3.js, bisa dikerjakan sekarang;
-  6B: World Tree dengan data nyata)
-- **Fase 7 — Arsitektur hybrid PostgreSQL + Graph DB (Neo4j / Apache AGE)** untuk pencarian hubungan
-  super kompleks (mis. sepupu derajat ke-12)
+- **Fase 6 — World Tree** dan **Fase 7 — Arsitektur hybrid Graph DB** telah dipindahkan ke `docs/tasklist-penambahan.md` (keduanya penambahan, bukan perbaikan).
 
 ---
 
@@ -591,82 +588,9 @@ Format: `- [ ] ID — tugas` · **File** · **Kriteria selesai (DoD)**.
 - [x] **F5-16 — Kinship calculator lengkap** (memperluas F1-09): *(Terverifikasi lengkap 2026-12-08 — calculator ternyata sudah mengimplementasikan seluruh spesifikasi; sesi ini menambah cakupan uji yang membuktikannya: (1) rantai leluhur Jawa lengkap Ayah→Kakek→Buyut→Canggah→Wareng→Udheg-udheg→Gantung siwur→Gropak senthe dengan label sisi (pihak ayah/ibu); (2) keturunan Anak→Cucu→Cicit→Piut; (3) keponakan, ipar dua arah, mertua, menantu, besan, tiri, angkat, seayah/seibu — semua sudah teruji sebelumnya; (4) sepupu derajat-n + generasi selisih ("Sepupu derajat 10, 2 generasi di atas" — padanan Indonesia yang lebih jelas dari "kali tersingkir", teruji sampai sepupu derajat 12). Uji 25/25. Yang memang di luar cakupan calculator: satu orang dengan beberapa hubungan sekaligus (pedigree collapse) — itu F5-12.)* kandung/seayah/seibu/tiri/angkat, ipar, mertua, menantu, besan, sepupu derajat-n & "kali tersingkir", istilah Jawa generasi leluhur yang sudah dipakai aplikasi (Simbah, Buyut, Canggah, Wareng, Udheg-udheg, Gantung siwur, Gropak senthe), sisi ayah/ibu.
 - [ ] **F5-17 — Fixture & test matrix** untuk semua baris tabel di atas (unit test kinship + e2e API + snapshot render).
 
-### Fase 6 — World Tree
+### Fase 6 & 7 — dipindahkan
 
-**Konsep.** Lingkaran pusat bersimbol asal-usul manusia (Adam & Hawa), cincin konsentris = generasi,
-cincin terluar = pengguna digsan.id. Setiap pengguna menarik garis ke dalam melalui leluhur yang sudah
-diketahui; saat dua keluarga menemukan leluhur yang sama, garisnya **bertemu**. Di antara leluhur terjauh yang
-diketahui dan pusat, digambar garis putus-putus *"jalur belum terlacak"*, mengundang pengguna mengisi
-slot kosong (ayah, ibu, kakek, nenek, buyut, …).
-
-**Catatan desain yang perlu diputuskan**
-
-- Koneksi ke pusat bersifat **simbolis/ilustratif**, bukan klaim genealogis; tampilkan disclaimer. Label &
-  visibilitas simpul pusat sebaiknya dapat diatur admin karena pengguna berasal dari latar keyakinan beragam.
-- Data silsilah sebenarnya berbentuk **DAG** (bukan pohon murni) karena pedigree collapse; layout hierarki D3
-  butuh pohon, jadi DAG perlu dipotong menjadi pohon tampilan (node ganda dengan penanda) atau memakai
-  layout radial kustom.
-- Skala: SVG nyaman hingga ±2–5 ribu node; Canvas untuk puluhan ribu; WebGL (PixiJS / deck.gl / sigma.js)
-  untuk ratusan ribu ke atas, dengan agregasi (cluster per keluarga/marga/daerah) dan *semantic zoom*.
-
-**Kemampuan D3.js yang relevan:** `d3-hierarchy` (`d3.tree` / `d3.cluster` dengan `size([2π, radius])` untuk
-layout radial), `d3.linkRadial` (konektor melengkung), `d3-zoom` (zoom/pan), `d3-transition` (animasi fokus),
-`d3-scale` (warna per generasi), `d3-force` (opsional, untuk cluster), `d3-quadtree` (hit-test cepat pada
-Canvas). D3 tidak menggambar WebGL; untuk skala sangat besar D3 dipakai untuk layout & matematika, dan
-render diserahkan ke Canvas/WebGL.
-
-**6A — Dummy *Future Concept* (frontend saja, bisa dikerjakan sekarang, tidak bergantung Fase 0–5)**
-
-- [ ] **F6-01 — Tambah dependensi** `d3` (pin versi stabil yang sudah lama rilis, mis. `7.9.0`) + `@types/d3` di `apps/web` (saat ini belum ada library visualisasi graf di repo).
-- [ ] **F6-02 — Generator data sintetis ber-seed** (deterministik): ±300–1.500 "pengguna" di cincin luar, kedalaman leluhur acak 1–8 generasi, beberapa leluhur bersama untuk memperlihatkan konvergensi, slot kosong.
-- [ ] **F6-03 — Komponen `WorldTreeConcept.tsx`** (client-only, `dynamic(..., { ssr: false })`): layout radial, simpul pusat, cincin generasi berlabel (Diri, Orang Tua, Simbah, Buyut, Canggah, …), garis konvergensi, garis putus-putus "belum terlacak", zoom/pan, tooltip saat hover, klik untuk fokus satu cabang (menampilkan slot leluhur kosong 2ⁿ).
-- [ ] **F6-04 — Halaman `/world-tree`** dengan heading & badge **"Future Concept"**, penjelasan singkat, legenda, disclaimer simbolis, CTA "Lengkapi leluhur Anda" → `/tree`. Tambahkan kotak status "World Tree — Coming Soon/Inactive" di dashboard, mengikuti pola kotak status yang sudah ada.
-- [ ] **F6-05 — Aksesibilitas & tema:** dark mode, `prefers-reduced-motion`, tampilan mobile (versi sederhana/statis), teks alternatif.
-- [ ] **F6-06 — (Opsional) Teaser di `apps/landing`** berupa SVG/gambar ringan.
-- [ ] **F6-07 — Pengaturan admin** label & tampil/tidaknya simpul pusat (via `AppConfig`).
-
-**6B — World Tree dengan data nyata (setelah Fase 3; skala besar setelah Fase 7)**
-
-- [ ] **F6-08 — Job pra-komputasi layout** dari graf `Person/Parentage` → snapshot layout per tingkat zoom (LOD), disimpan & di-cache (Redis/CDN).
-- [ ] **F6-09 — API** `GET /world-tree/overview`, `GET /world-tree/branch/:personId`, `GET /world-tree/viewport?…` (hanya node dalam viewport).
-- [ ] **F6-10 — Privasi:** orang hidup ditampilkan anonim (titik) kecuali opt-in publik; anak di bawah umur & Parentage sensitif tidak pernah tampil; hanya agregat untuk cabang privat.
-- [ ] **F6-11 — "Temukan tempat saya" & "Apa hubungan saya dengan X?"** (memakai API jalur hubungan Fase 7).
-- [ ] **F6-12 — Deteksi konvergensi** (dua keluarga berbagi leluhur) → rekomendasi koneksi (selaras dengan *Asisten/Helper* di `FUTURE-FEATURES.md`) + poin pengabdian untuk mengisi slot leluhur & konvergensi yang terkonfirmasi.
-- [ ] **F6-13 — Renderer Canvas/WebGL** saat node terlihat > ±5.000; D3 tetap untuk layout.
-- [ ] **F6-14 — Mobile (Flutter):** WebView atau `CustomPainter` dengan data LOD yang sama.
-
-### Fase 7 — Arsitektur Hybrid PostgreSQL + Graph Database
-
-**Rekomendasi:** PostgreSQL tetap **Source of Truth** (profil, foto, akun, transaksi, artikel, langganan,
-*dan* fakta silsilah). Graph DB hanya **proyeksi baca** (read model) untuk query multi-hop. Adopsi
-dilakukan **bertahap berdasarkan ukuran & benchmark**, bukan sejak awal:
-
-| Tahap | Kapan | Teknologi |
-|---|---|---|
-| 1 | Sekarang s/d jutaan Person | PostgreSQL recursive CTE + tabel closure leluhur terbatas kedalaman (cepat untuk leluhur/keturunan & leluhur bersama) |
-| 2 | Query jalur hubungan mulai lambat, ingin Cypher tanpa server baru | **Apache AGE** (ekstensi PostgreSQL, openCypher; kompatibel PostgreSQL 16 yang dipakai di `docker-compose.yml`) — tetap satu database, tanpa sinkronisasi |
-| 3 | Skala sangat besar / beban query graf tinggi | **Neo4j** sebagai microservice silsilah terpisah, disinkronkan dari PostgreSQL |
-
-Catatan pencarian "sepupu derajat ke-12": leluhur bersama berada 13 generasi ke atas (≤ 2¹³ ≈ 8.192 slot
-leluhur per orang, sering jauh lebih sedikit karena pedigree collapse & data tidak lengkap). Pencarian
-dua arah (leluhur A ∩ leluhur B) masih realistis di PostgreSQL dengan indeks/closure table. Neo4j paling
-unggul untuk *shortest path* yang mencampur jalur darah + pernikahan pada graf sangat besar dan pola
-multi-hop yang beragam.
-
-**Tasklist**
-
-- [ ] **F7-01 — ADR & benchmark.** Dataset sintetis 1 juta & 10 juta Person. Query: leluhur kedalaman 15, keturunan, leluhur bersama, derajat sepupu, *shortest path* lewat darah+pernikahan. Bandingkan PostgreSQL CTE/closure vs Apache AGE vs Neo4j (latensi p95, RAM, biaya operasional di VPS IDCloudHost). Tetapkan ambang pindah tahap.
-- [ ] **F7-02 — Optimasi PostgreSQL dulu:** tabel `PersonAncestor(personId, ancestorId, depth, viaKinds)` dibatasi kedalaman (mis. 15), dipelihara via job/trigger saat `Parentage` berubah; endpoint kinship memakai irisan dua arah.
-- [ ] **F7-03 — `GraphRepository` interface** (sudah disiapkan di F1-02) dengan implementasi `PostgresGraphRepository`; tambah `AgeGraphRepository` / `Neo4jGraphRepository` tanpa mengubah service di atasnya.
-- [ ] **F7-04 — Skema proyeksi graf (minimal data):** `(:Person {id, sex, birthYear, vitalStatus, privacy, isPlaceholder})`, `(:Union {id, status})`, `[:PARENT_OF {kind, certainty, visibility}]`, `[:PARTNER_IN]` (Person → Union), `[:CHILD_OF_UNION]`. Union dimodelkan sebagai **node** agar anak bisa dikaitkan ke ikatan tertentu. Disarankan **tanpa nama/PII** (pencarian nama tetap di PostgreSQL) supaya permukaan kebocoran data kecil; jika nama tetap disimpan, perlakukan sebagai replika yang ikut aturan privasi.
-- [ ] **F7-05 — Sinkronisasi andal:** tabel `GraphOutbox` ditulis dalam **transaksi yang sama** dengan perubahan `Person/Parentage/Union`; worker (berbasis Redis yang sudah ada di stack) mengonsumsi secara idempoten & berurutan per Person; job *full rebuild*; rekonsiliasi harian (hitung & bandingkan checksum); metrik lag.
-- [ ] **F7-06 — API silsilah lanjutan:** `GET /genealogy/relation?from=&to=` → jalur + label ("sepupu derajat ke-12, 1 kali tersingkir"), `GET /genealogy/common-ancestors`, `GET /genealogy/cousins?degree=n`. Alur: graph DB mengembalikan ID node & edge → backend mengambil profil dari PostgreSQL dalam **satu batch** (`WHERE id IN (...)`) → filter privasi diterapkan **di backend setelah hidrasi** (selain pre-filter di query graf).
-- [ ] **F7-07 — Degradasi aman:** jika graph service tidak tersedia, fallback ke implementasi PostgreSQL (dengan batas kedalaman) alih-alih error.
-- [ ] **F7-08 — Infrastruktur:** service baru di `docker/docker-compose.yml` (tidak diekspos publik, auth wajib), variabel di `env.validation.ts`, backup terjadwal, sizing RAM (heap + page cache), update `docs/DEPLOY_IDCLOUDHOST.md`. Catat lisensi: Neo4j Community (GPLv3) tanpa clustering/hot backup; fitur tersebut ada di Enterprise (berbayar). Apache AGE berlisensi Apache 2.0.
-- [ ] **F7-09 — Keamanan & privasi graf:** query graf tidak pernah dipanggil langsung dari klien; batas kedalaman & timeout per query; rate limit untuk endpoint pencarian hubungan (mencegah pemetaan massal jaringan keluarga orang lain).
-- [ ] **F7-10 — Load test** sesuai target F7-01 sebelum dipakai World Tree (F6-08 dst.).
-
----
+*(Fase 6 World Tree dan Fase 7 Arsitektur Hybrid Graph DB adalah penambahan fitur/kemampuan baru, bukan perbaikan — dipindahkan ke `docs/tasklist-penambahan.md` pada 2026-12-08.)*
 
 ## 5. Rencana Migrasi Data (ringkas)
 
