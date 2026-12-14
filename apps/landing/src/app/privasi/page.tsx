@@ -1,0 +1,105 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Kebijakan Privasi — Digsan',
+  description: 'Bagaimana Digsan mengumpulkan, memakai, dan melindungi data Anda.',
+};
+
+const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://app.digsan.id';
+
+const sections: { title: string; body: (string | string[])[] }[] = [
+  {
+    title: '1. Data yang kami kumpulkan',
+    body: [
+      'Data akun: nama, email, nomor telepon/WhatsApp (bila Anda memilih login WhatsApp), password dalam bentuk terenkripsi (hash), dan foto profil bila Anda mengunggahnya.',
+      'Data silsilah: profil anggota keluarga yang Anda atau kerabat Anda tambahkan (nama, jenis kelamin, tanggal dan tempat lahir/wafat, hubungan keluarga), serta bukti/dokumen yang Anda unggah.',
+      'Data layanan: order, alamat layanan, dan pembayaran Digsan Kerja; pesan chat; poin dan lencana gamifikasi.',
+      'Data perangkat: token notifikasi agar kami bisa mengirim pemberitahuan, serta catatan masuk (waktu, perangkat) untuk keamanan akun.',
+    ],
+  },
+  {
+    title: '2. Untuk apa data dipakai',
+    body: [
+      [
+        'Menjalankan layanan: membangun dan menampilkan silsilah, menghubungkan kerabat, chat, dan Digsan Kerja.',
+        'Keamanan: verifikasi akun, mencegah penyalahgunaan, dan memulihkan akses.',
+        'Pemberitahuan yang Anda atur di Pengaturan Notifikasi.',
+      ],
+      'Kami tidak menjual data pribadi Anda. Data silsilah tidak dipakai untuk menargetkan iklan.',
+    ],
+  },
+  {
+    title: '3. Siapa yang bisa melihat data Anda',
+    body: [
+      'Profil silsilah mengikuti pengaturan privasi: publik, keluarga, atau privat. Anggota keluarga yang masih hidup dan berstatus privat ditampilkan anonim kepada orang di luar keluarga, dan anak di bawah 18 tahun selalu anonim bagi orang luar.',
+      'Nomor telepon dan kontak hanya terlihat oleh keluarga. Pesan chat hanya terlihat oleh peserta percakapan.',
+      'Kami membagikan data kepada penyedia layanan yang membantu kami (hosting, pengiriman email/WhatsApp, pembayaran, dan notifikasi) sebatas yang diperlukan, atau bila diwajibkan oleh hukum.',
+    ],
+  },
+  {
+    title: '4. Penyimpanan dan keamanan',
+    body: [
+      'Data disimpan di server yang dikelola Digsan dengan akses terbatas. Password disimpan dalam bentuk hash, dan koneksi ke aplikasi memakai HTTPS.',
+      'Riwayat transaksi Digsan Kerja disimpan selama diperlukan untuk kewajiban hukum dan perpajakan.',
+    ],
+  },
+  {
+    title: '5. Hak Anda',
+    body: [
+      'Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi, Anda berhak mengakses, memperbaiki, dan menghapus data pribadi Anda, serta menarik persetujuan.',
+      [
+        'Memperbaiki data: menu Profil di aplikasi atau web.',
+        'Menghapus akun: lihat halaman Hapus Akun (tautan di bawah).',
+      ],
+    ],
+  },
+  {
+    title: '6. Penghapusan akun',
+    body: [
+      'Saat akun dihapus, nama, email, nomor telepon, foto profil, dan seluruh akses masuk dihapus. Profil Anda di silsilah tetap ada sebagai anggota keluarga tanpa akun, karena juga menjadi bagian dari pohon keluarga kerabat Anda. Riwayat order Digsan Kerja disimpan tanpa identitas sebagai catatan transaksi.',
+    ],
+  },
+  {
+    title: '7. Anak-anak',
+    body: [
+      'Akun untuk anak di bawah umur dibuat dan dikelola oleh orang tua/wali. Data anak di bawah 18 tahun tidak pernah ditampilkan dengan nama kepada orang di luar keluarga.',
+    ],
+  },
+  {
+    title: '8. Perubahan kebijakan',
+    body: ['Bila kebijakan ini berubah, kami memperbarui tanggal di bawah dan memberi tahu melalui aplikasi untuk perubahan penting.'],
+  },
+];
+
+export default function PrivasiPage() {
+  return (
+    <div className="min-h-screen bg-[#05050f] text-white">
+      <div className="max-w-screen-md mx-auto px-6 py-14">
+        <a href="/" className="text-sm text-white/40 hover:text-white">&larr; Beranda</a>
+        <h1 className="font-display text-3xl md:text-4xl font-semibold tracking-tight mt-4">Kebijakan Privasi</h1>
+        <p className="mt-2 text-sm text-white/40">Terakhir diperbarui: 14 Desember 2026</p>
+        <p className="mt-6 text-white/70 leading-relaxed">
+          Kebijakan ini menjelaskan bagaimana Digsan (situs digsan.id, aplikasi web app.digsan.id, serta aplikasi Android dan iOS) mengumpulkan, memakai, dan melindungi data Anda.
+        </p>
+        {sections.map((s) => (
+          <section key={s.title} className="mt-8">
+            <h2 className="text-lg font-semibold">{s.title}</h2>
+            {s.body.map((b, i) =>
+              Array.isArray(b) ? (
+                <ul key={i} className="mt-2 list-disc pl-5 space-y-1 text-white/70">
+                  {b.map((li) => <li key={li}>{li}</li>)}
+                </ul>
+              ) : (
+                <p key={i} className="mt-2 text-white/70 leading-relaxed">{b}</p>
+              ),
+            )}
+          </section>
+        ))}
+        <div className="mt-10 flex gap-3 text-sm">
+          <a href="/hapus-akun" className="px-4 py-2 rounded-xl border border-white/15 hover:border-white/30">Hapus Akun</a>
+          <a href={`${WEB_URL}/profile`} className="px-4 py-2 rounded-xl border border-white/15 hover:border-white/30">Buka Profil</a>
+        </div>
+      </div>
+    </div>
+  );
+}

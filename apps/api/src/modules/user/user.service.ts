@@ -3,6 +3,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { anonymizedUserData, BLOCKER_MESSAGES, BLOCKING_ORDER_STATUSES, deletionBlockers } from './account-deletion.util';
 
 @Injectable()
 export class UserService {
@@ -112,6 +113,53 @@ export class UserService {
         hobbies: true,
       },
     });
+  }
+
+  /**
+   * MA-04 — delete the caller's account (anonymise, see account-deletion.util).
+   * The Person keeps existing as a non-account profile in other people's trees;
+   * stewardships are dropped so remaining approvers are not blocked by a
+   * ghost; every session/device token is revoked.
+   */
+  async deleteAccount(userId: string, body: { password?: string; confirmText?: string }) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true, passwordHash: true },
+    });
+    if (!user) throw new NotFoundException('User tidak ditemukan');
+
+    const passwordValid = user.passwordHash && body.password
+      ? await bcrypt.compare(body.password, user.passwordHash)
+      : null;
+    const activeOrderCount = await this.prisma.jobOrder.count({
+      where: {
+        OR: [{ customerId: userId }, { providerId: userId }],
+        status: { in: [...BLOCKING_ORDER_STATUSES] },
+      },
+    });
+    const blockers = deletionBlockers({
+      status: user.status,
+      hasPassword: !!user.passwordHash,
+      passwordValid,
+      confirmText: body.confirmText,
+      activeOrderCount,
+    });
+    if (blockers.length) {
+      throw new BadRequestException({ message: blockers.map((b) => BLOCKER_MESSAGES[b]).join(' '), blockers });
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.person.updateMany({ where: { userId }, data: { userId: null } }),
+      this.prisma.personSteward.deleteMany({ where: { userId } }),
+      this.prisma.session.deleteMany({ where: { userId } }),
+      this.prisma.refreshToken.deleteMany({ where: { userId } }),
+      this.prisma.verificationToken.deleteMany({ where: { userId } }),
+      this.prisma.deviceToken.deleteMany({ where: { userId } }),
+      this.prisma.investAccess.deleteMany({ where: { userId } }),
+      this.prisma.user.update({ where: { id: userId }, data: anonymizedUserData(userId) }),
+    ]);
+    this.logger.log(`Account ${userId} deleted (anonymised) by its owner`);
+    return { deleted: true };
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {

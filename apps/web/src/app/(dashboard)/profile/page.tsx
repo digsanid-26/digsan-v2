@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getUser } from '@/lib/auth';
+import { getUser, clearAuth } from '@/lib/auth';
 import { useTheme } from '@/app/components/ThemeProvider';
 import { useAuthApi } from '@/lib/hooks';
-import { User, Mail, Lock, Eye, EyeOff, Briefcase, Heart, Check, Camera, MapPin, GraduationCap, Cake } from 'lucide-react';
+import { User, Mail, Lock, Eye, EyeOff, Briefcase, Heart, Check, Camera, MapPin, GraduationCap, Cake, Trash2 } from 'lucide-react';
 
 const JOBS = [
   'Wiraswasta', 'PNS', 'Karyawan Swasta', 'Guru/Dosen', 'Dokter/Bidan/Perawat',
@@ -272,6 +272,65 @@ export default function ProfilePage() {
           </button>
         </div>
       </form>
+
+      <DeleteAccountSection />
     </div>
+  );
+}
+
+const CONFIRM_PHRASE = 'HAPUS AKUN SAYA';
+
+/** MA-04 — same rules as the API (account-deletion.util.ts) and the mobile screen. */
+function DeleteAccountSection() {
+  const { request } = useAuthApi();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const phraseOk = confirm.trim().toUpperCase() === CONFIRM_PHRASE;
+
+  const submit = async () => {
+    setBusy(true); setError('');
+    try {
+      await request('/users/me', { method: 'DELETE', body: JSON.stringify({ confirmText: confirm, password: password || undefined }) });
+      clearAuth();
+      window.location.href = '/login?deleted=1';
+    } catch (e: any) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-10 rounded-2xl border border-red-200 dark:border-red-500/20 p-5 space-y-3">
+      <h2 className="text-sm font-semibold text-red-600 dark:text-red-400 flex items-center gap-2"><Trash2 size={16} /> Hapus akun</h2>
+      {!open ? (
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <p className="text-xs text-slate-500 dark:text-white/50 max-w-md">Menghapus akun secara permanen. Profil Anda di silsilah tetap ada sebagai anggota keluarga tanpa akun.</p>
+          <button onClick={() => setOpen(true)} className="px-4 py-2 rounded-xl text-sm border border-red-300 dark:border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10">Hapus akun…</button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <ul className="text-xs text-slate-600 dark:text-white/60 space-y-1 list-disc pl-5">
+            <li>Anda tidak bisa masuk lagi, dan nama, email, nomor telepon, serta foto profil dihapus.</li>
+            <li>Profil Anda di silsilah tetap ada sebagai anggota keluarga tanpa akun, karena juga bagian dari pohon keluarga kerabat Anda.</li>
+            <li>Riwayat order Digsan Kerja disimpan tanpa identitas sebagai catatan transaksi. Order yang belum selesai harus diselesaikan dulu.</li>
+          </ul>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (kosongkan bila login dengan Google)"
+            className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 px-3 py-2 text-sm" />
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={`Ketik ${CONFIRM_PHRASE}`}
+            className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 px-3 py-2 text-sm" />
+          {error && <p className="text-sm text-red-500">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setOpen(false)} className="px-4 py-2 rounded-xl text-sm text-slate-500">Batal</button>
+            <button onClick={submit} disabled={!phraseOk || busy}
+              className="px-4 py-2 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-500 text-white disabled:opacity-50">
+              {busy ? 'Menghapus…' : 'Hapus akun saya secara permanen'}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

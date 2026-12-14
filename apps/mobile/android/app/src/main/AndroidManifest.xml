@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- MA-02: release builds need network access (the template only grants it in debug/profile). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="digsan_mobile"
+        android:label="Digsan"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

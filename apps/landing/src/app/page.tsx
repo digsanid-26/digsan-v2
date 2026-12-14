@@ -399,7 +399,8 @@ export default async function Landing() {
             <div>
               <h4 className="font-semibold text-white/80 mb-4 text-sm">Legal</h4>
               <ul className="space-y-3 text-sm text-white/40">
-                <li><a href="#" className="hover:text-white transition-colors">Kebijakan Privasi</a></li>
+                <li><a href="/privasi" className="hover:text-white transition-colors">Kebijakan Privasi</a></li>
+                <li><a href="/hapus-akun" className="hover:text-white transition-colors">Hapus Akun</a></li>
                 <li><a href="#" className="hover:text-white transition-colors">Syarat & Ketentuan</a></li>
                 <li><a href="#" className="hover:text-white transition-colors">Kontak</a></li>
               </ul>

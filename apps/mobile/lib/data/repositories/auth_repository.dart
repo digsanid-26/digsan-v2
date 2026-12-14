@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_client.dart';
 
@@ -55,6 +56,21 @@ class AuthRepository {
       );
     } catch (_) {}
     await _apiClient.clearTokens();
+  }
+
+  /// MA-04 — permanently delete (anonymise) the account. Throws the API's
+  /// message (e.g. wrong password, open Kerja orders) as a String.
+  Future<void> deleteAccount({String? password, required String confirmText}) async {
+    try {
+      await _apiClient.dio.delete(
+        ApiConstants.profile,
+        data: {'confirmText': confirmText, if (password != null && password.isNotEmpty) 'password': password},
+      );
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final msg = data is Map ? (data['message'] ?? data['error']) : null;
+      throw msg is String ? msg : 'Gagal menghapus akun. Coba lagi.';
+    }
   }
 
   Future<bool> isLoggedIn() async {

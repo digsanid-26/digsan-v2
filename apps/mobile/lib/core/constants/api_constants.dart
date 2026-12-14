@@ -1,6 +1,20 @@
+/// MA-01 — per-environment endpoints, chosen at build time:
+///   flutter run                                   → dev (Android emulator → host)
+///   staging/other servers: --dart-define=API_URL=https://…/api --dart-define=WS_URL=https://…
+///   flutter build appbundle|ipa (release)         → prod, even without defines
+class AppEnv {
+  static const String name = String.fromEnvironment(
+    'APP_ENV',
+    defaultValue: bool.fromEnvironment('dart.vm.product') ? 'prod' : 'dev',
+  );
+  static const bool isProd = name == 'prod';
+}
+
 class ApiConstants {
-  static const String baseUrl = 'http://10.0.2.2:4000/api';
-  static const String wsUrl = 'http://10.0.2.2:4000';
+  static const String _origin = AppEnv.isProd ? 'https://api.digsan.id' : 'http://10.0.2.2:4000';
+
+  static const String baseUrl = String.fromEnvironment('API_URL', defaultValue: '$_origin/api');
+  static const String wsUrl = String.fromEnvironment('WS_URL', defaultValue: _origin);
 
   // Auth
   static const String login = '/auth/login';

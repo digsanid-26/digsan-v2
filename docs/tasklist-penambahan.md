@@ -605,10 +605,14 @@ Rancangan lengkap: `docs/build-fitur-mobile-app.md`. Aplikasi Flutter (`apps/mob
 
 #### Tahap 1 — Siap rilis (pemblokir)
 
-- [ ] **MA-01 — Konfigurasi lingkungan.** Flavor/`--dart-define` dev/staging/prod. Tidak ada URL tertanam di kode. Prod = `https://api.digsan.id/api` + socket. **DoD:** build rilis terhubung ke produksi. Build dev tetap ke emulator.
-- [ ] **MA-02 — Identitas & aset.** Application ID / bundle ID final yang sama di kedua platform, nama tampilan, ikon adaptif, splash. **DoD:** keduanya memakai ID yang sudah diputuskan (MA-00).
-- [ ] **MA-03 — Penandatanganan.** Keystore rilis Android (di secret, bukan repo) + Play App Signing. Sertifikat & profil distribusi iOS. **DoD:** `flutter build appbundle --release` dan `ipa` tertandatangani rilis.
-- [ ] **MA-04 — Kepatuhan toko.** Hapus akun dari aplikasi (+ endpoint API sesuai aturan silsilah: Person bersama tetap ada sebagai profil non-akun), Sign in with Apple (+ endpoint), teks izin berbahasa Indonesia yang diminta saat dibutuhkan, lapor & blokir di chat, kebijakan privasi. **DoD:** checklist App Review 1.2, 4.8, 5.1.1(v) terpenuhi.
+- [x] **MA-01 — Konfigurasi lingkungan.** Flavor/`--dart-define` dev/staging/prod. Tidak ada URL tertanam di kode. Prod = `https://api.digsan.id/api` + socket. **DoD:** build rilis terhubung ke produksi. Build dev tetap ke emulator.
+  > Selesai 2026-12-14: `AppEnv` + `ApiConstants` (`--dart-define` API_URL/WS_URL/APP_ENV). Build rilis otomatis ke `https://api.digsan.id`, tanpa URL tertanam per lingkungan. flutter analyze bersih, 57/57 test lulus.
+- [x] **MA-02 — Identitas & aset.** Application ID / bundle ID final yang sama di kedua platform, nama tampilan, ikon adaptif, splash. **DoD:** keduanya memakai ID yang sudah diputuskan (MA-00).
+  > Selesai 2026-12-14: `id.digsan.app` di Android & iOS, nama "Digsan", ikon (adaptif) + splash dari logo via `flutter_launcher_icons` 0.14.4 / `flutter_native_splash` 2.4.7. **Temuan:** izin INTERNET tidak ada di manifest rilis (hanya debug) → ditambahkan. Cleartext http hanya di build debug.
+- [~] **MA-03 — Penandatanganan.** Keystore rilis Android (di secret, bukan repo) + Play App Signing. Sertifikat & profil distribusi iOS. **DoD:** `flutter build appbundle --release` dan `ipa` tertandatangani rilis.
+  > Kode selesai 2026-12-14: `build.gradle.kts` membaca `android/key.properties` (gitignored), fallback kunci debug + peringatan. **Menunggu pemilik:** buat keystore unggah + akun Apple Developer (langkah di `docs/MOBILE_RELEASE.md`).
+- [~] **MA-04 — Kepatuhan toko.** Hapus akun dari aplikasi (+ endpoint API sesuai aturan silsilah: Person bersama tetap ada sebagai profil non-akun), Sign in with Apple (+ endpoint), teks izin berbahasa Indonesia yang diminta saat dibutuhkan, lapor & blokir di chat, kebijakan privasi. **DoD:** checklist App Review 1.2, 4.8, 5.1.1(v) terpenuhi.
+  > Sebagian 2026-12-14: hapus akun = anonimisasi (`account-deletion.util.ts` 10/10 uji; live 13/13: konfirmasi, password, order aktif memblokir, Person tetap sebagai profil non-akun, token dicabut, token lama 401) di mobile + web `/profile`; halaman `digsan.id/privasi` & `/hapus-akun`. Sign in with Apple **tidak diperlukan** (mobile tanpa login pihak ketiga). Teks izin belum relevan (belum ada kamera/lokasi). **Sisa:** lapor & blokir di chat (Apple 1.2); tinjauan hukum kebijakan privasi.
 
 #### Tahap 2 — Push & deep link
 

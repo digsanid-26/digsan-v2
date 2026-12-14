@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Post, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -30,6 +30,15 @@ export class UserController {
   @ApiOperation({ summary: 'Update current user profile' })
   async updateProfile(@CurrentUser('id') userId: string, @Body() dto: UpdateProfileDto) {
     return this.userService.updateProfile(userId, dto);
+  }
+
+  @Delete('me')
+  @ApiOperation({ summary: 'Delete own account (anonymised). Body: confirmText "HAPUS AKUN SAYA" + password if the account has one' })
+  async deleteAccount(
+    @CurrentUser('id') userId: string,
+    @Body() body: { password?: string; confirmText?: string },
+  ) {
+    return this.userService.deleteAccount(userId, body ?? {});
   }
 
   @Post('me/change-password')
