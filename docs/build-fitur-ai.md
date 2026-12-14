@@ -62,7 +62,20 @@ Penyedia (AiProvider)        OpenRouter hari ini; kelak bisa penyedia lain / mod
 ```
 
 ### 3.1 Penyedia — `AiProvider`
-`key` (`openrouter`), `baseUrl`, nama variabel env untuk kunci (kunci **tidak** disimpan di DB), aktif/nonaktif. Dibuat sebagai antarmuka (`AiProviderAdapter`) agar penyedia lain bisa ditambahkan tanpa mengubah fitur. Disarankan **dua kunci OpenRouter terpisah**: satu untuk produksi admin, satu untuk fitur anggota, masing-masing dengan batas kredit di dasbor OpenRouter — bila satu bocor/terkuras, yang lain tetap jalan.
+`key` (`openrouter`), `baseUrl`, nama variabel env untuk kunci (kunci **tidak** disimpan di DB), aktif/nonaktif. Dibuat sebagai antarmuka (`AiProviderAdapter`) agar penyedia lain bisa ditambahkan tanpa mengubah fitur. **Kunci per audiens (diputuskan 2026-12-14).** Kredit admin dan anggota dipisahkan dengan dua API key OpenRouter:
+
+| Env | Dipakai tugas | Batas di OpenRouter |
+|---|---|---|
+| `OPENROUTER_API_KEY_ADMIN` | `audience=admin` (fallback ke `OPENROUTER_API_KEY` lama agar Ads Builder tidak putus) | `limit` USD + `limit_reset: monthly` |
+| `OPENROUTER_API_KEY_MEMBER` | `audience=member` | `limit` USD + `limit_reset: monthly` |
+
+Yang perlu dipahami tentang mekanisme OpenRouter:
+- Setiap key bisa diberi **batas belanja (USD) yang otomatis direset harian/mingguan/bulanan** (tengah malam UTC). Bila batas tercapai, OpenRouter menolak permintaan key itu (`402`/`403`) — key lainnya tetap jalan. Jadi lonjakan pemakaian anggota **tidak pernah** menghabiskan jatah produksi admin, dan sebaliknya.
+- Kedua key **tetap menarik saldo dari satu akun OpenRouter yang sama**. Batas per key adalah *plafon belanja*, bukan dompet terpisah. Bila kelak butuh tagihan benar-benar terpisah (mis. pembukuan berbeda), gunakan dua *workspace* dalam organisasi OpenRouter, masing-masing dengan workspace budget — rancangan ini tidak perlu diubah, cukup ganti key.
+- Sisa batas setiap key bisa dibaca lewat `GET /api/v1/key` (`limit_remaining`, `usage_monthly`). Panel `/admin/ai` menampilkan keduanya berdampingan dengan anggaran internal Digsan.
+- Pembuatan/rotasi key tetap manual di dasbor OpenRouter. *Management key* (yang bisa membuat key baru lewat API) **tidak** disimpan di server Digsan — kebocorannya terlalu berbahaya.
+
+Dua lapis pengaman: plafon key di OpenRouter (batas keras, berlaku walau kode Digsan salah) dan anggaran internal `AiBudget` (batas lunak yang lebih rinci per tugas/pengguna, berhenti dengan pesan sopan sebelum menyentuh plafon).
 
 ### 3.2 Katalog model — `AiModel`
 Sinkron berkala (harian + tombol manual) dari `GET /models`, `/videos/models`, `/audio/speech/models`. Kolom: slug, nama, modalitas masuk/keluar, harga (per token / per gambar / per detik video), panjang konteks, dukungan ZDR, dan **`isEnabled` yang diatur admin**. Hanya model yang di-enable yang bisa dipakai tugas. Model yang hilang dari katalog otomatis ditandai *usang* dan tugas yang memakainya beralih ke fallback + peringatan admin.
@@ -215,7 +228,7 @@ Istilah untuk anggota: **Kredit AI**. "Token" adalah istilah teknis model bahasa
 4. **Prompt injection.** Masukan anggota selalu diposisikan sebagai data, bukan instruksi; alat yang bisa dipanggil asisten hanya bersifat baca dan selalu dicek ulang hak aksesnya di server.
 5. **Konten keagamaan.** Asisten tidak mengeluarkan fatwa/ajaran agama; untuk pertanyaan agama mengarahkan ke tokoh agama. Konsisten dengan prinsip fitur Ibadah.
 6. **Penanda AI.** Konten publik buatan AI memiliki metadata `aiGenerated`; gambar publik diberi label kecil. Foto yang dipulihkan menyimpan versi asli.
-7. **Kunci dan biaya.** Kunci hanya di env server, dua kunci terpisah (admin/anggota) dengan batas kredit di OpenRouter; anggaran + saklar darurat di Digsan.
+7. **Kunci dan biaya.** Kunci hanya di env server, dua kunci terpisah (admin/anggota) dengan plafon belanja bulanan di OpenRouter (§3.1); anggaran internal + saklar darurat di Digsan. Management key tidak pernah disimpan di server.
 
 ---
 
@@ -248,13 +261,18 @@ Istilah untuk anggota: **Kredit AI**. "Token" adalah istilah teknis model bahasa
 
 ## 10. Keputusan yang perlu dikonfirmasi
 
-1. Istilah untuk anggota "Kredit AI" (bukan "token")? (usulan: ya)
-2. Kredit satu arah — tidak bisa ditukar kembali ke poin/uang? (usulan: ya)
-3. Kuota bulanan per tier hangus di akhir bulan; kredit hasil tukar poin berlaku 12 bulan? (usulan: ya)
-4. Poin Ibadah tidak bisa ditukar ke Kredit AI? (usulan: ya, konsisten IB-00)
-5. AI tidak boleh menulis angka di halaman investasi (hanya rujukan variabel)? (usulan: ya)
-6. Gambar publik buatan AI diberi label kecil "Dibuat dengan AI"? (usulan: ya)
-7. Dua kunci OpenRouter terpisah (admin dan anggota)? (usulan: ya)
-8. Anggaran bulanan awal AI (admin dan anggota) — perlu angka dari pemilik.
-9. Kurs tukar poin → kredit dan margin harga kredit — perlu angka dari pemilik.
-10. Fitur anggota pertama yang dirilis: pemulihan foto atau sejarah lisan? (usulan: pemulihan foto — hasil cepat terlihat, mendorong pertumbuhan)
+**Diputuskan 2026-12-14 (ikut usulan):**
+
+1. Istilah untuk anggota "Kredit AI" (bukan "token").
+2. Kredit satu arah — tidak bisa ditukar kembali ke poin/uang.
+3. Kuota bulanan per tier hangus di akhir bulan; kredit hasil tukar poin berlaku 12 bulan.
+4. Poin Ibadah tidak bisa ditukar ke Kredit AI (konsisten IB-00).
+5. AI tidak boleh menulis angka di halaman investasi (hanya rujukan variabel).
+6. Gambar publik buatan AI diberi label kecil "Dibuat dengan AI".
+7. Dua kunci OpenRouter terpisah untuk admin dan anggota, masing-masing dengan plafon belanja bulanan (§3.1).
+
+**Dijawab saat butir terkait dibangun** (disisipkan di tasklist pada butirnya):
+
+8. Anggaran bulanan awal AI admin dan anggota → AI-04.
+9. Kurs tukar poin → kredit dan margin harga kredit → AI-14/AI-15.
+10. Fitur anggota pertama yang dirilis: pemulihan foto atau sejarah lisan → awal Tahap 4 (usulan: pemulihan foto).
