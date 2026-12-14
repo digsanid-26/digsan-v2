@@ -10,13 +10,25 @@ export interface InvestPayload {
   slug: string; title: string;
   sections: { type: string; sortOrder: number; config: any }[];
   variables: Record<string, number | string>;
-  stats: { equityPercent: number | null; postMoney: number | null; funds: { category: string; percent: number; amount: number }[]; projection: any[] };
+  variableKinds?: Record<string, string>;
+  stats: {
+    equityPercent: number | null; postMoney: number | null; funds: { category: string; percent: number; amount: number }[]; projection: any[];
+    dividends?: { perYear: (number | null)[]; total: number | null };
+  };
 }
 
 export const idr = (n: number | null | undefined) =>
   n == null ? '—' : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
 export const pct = (n: number | null | undefined) => (n == null ? '—' : `${Number(n.toFixed(2))}%`);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** A variable as investors should read it: Rp for money, % for percent. */
+const fmtVar = (v: number | string | undefined, kind: string | undefined) => {
+  if (v == null) return '—';
+  if (typeof v !== 'number') return v;
+  if (kind === 'money') return idr(v);
+  if (kind === 'percent') return pct(v);
+  return v.toLocaleString('id-ID');
+};
 
 const card = 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 p-6';
 const h2 = 'text-lg font-bold text-slate-900 dark:text-white mb-3';
@@ -34,7 +46,7 @@ function renderMd(body: string): string {
   }).join('\n');
 }
 
-function Calculator({ vars }: { vars: Record<string, number | string> }) {
+function Calculator({ vars, projection }: { vars: Record<string, number | string>; projection: any[] }) {
   const amount = num(vars.investmentAmount);
   const preMoney = num(vars.preMoneyValuation);
   const [value, setValue] = useState<number>(amount ?? 0);
@@ -45,13 +57,17 @@ function Calculator({ vars }: { vars: Record<string, number | string> }) {
     if (!preMoney || !value) return null;
     const equity = (value / (preMoney + value)) * 100;
     const futureVal = num(vars.futureValuationY5);
+    // Same rule as dividendsForStake in invest-calc.util.ts: stake × each year's payout pool.
+    const pools = projection.map((y) => num(y.dividendPool)).filter((p): p is number => p != null);
+    const frac = value / (preMoney + value);
     return {
+      dividends: pools.length ? frac * pools.reduce((a, b) => a + b, 0) : null,
       equity,
       postMoney: preMoney + value,
       worth: futureVal != null ? (value / (preMoney + value)) * futureVal : null,
       multiple: futureVal != null ? ((value / (preMoney + value)) * futureVal) / value : null,
     };
-  }, [value, preMoney, vars]);
+  }, [value, preMoney, vars, projection]);
 
   return (
     <div className="space-y-4">
@@ -62,12 +78,16 @@ function Calculator({ vars }: { vars: Record<string, number | string> }) {
         </div>
         <input type="range" min={step} max={max} step={step} value={value || step} onChange={(e) => setValue(Number(e.target.value))} className="w-full accent-blue-600" />
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${calc?.dividends != null ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
         {[
           ['Equity', calc ? pct(calc.equity) : '—'],
           ['Post-money', calc ? idr(calc.postMoney) : '—'],
-          ['Nilai thn ke-5', calc?.worth != null ? idr(calc.worth) : '—'],
-          ['Kelipatan', calc?.multiple != null ? `${calc.multiple.toFixed(1)}×` : '—'],
+          ['Nilai saham thn ke-5', calc?.worth != null ? idr(calc.worth) : '—'],
+          ['Kelipatan nilai saham', calc?.multiple != null ? `${calc.multiple.toFixed(1)}×` : '—'],
+          ...(calc?.dividends != null ? [
+            ['Bagi hasil 5 thn (dividen)', idr(calc.dividends)],
+            ['Total manfaat (saham + dividen)', calc.worth != null ? idr(calc.worth + calc.dividends) : '—'],
+          ] : []),
         ].map(([l, v]) => (
           <div key={l as string} className="rounded-xl bg-slate-50 dark:bg-white/5 p-3 text-center">
             <p className="text-[11px] text-slate-400 dark:text-white/40">{l}</p>
@@ -75,7 +95,9 @@ function Calculator({ vars }: { vars: Record<string, number | string> }) {
           </div>
         ))}
       </div>
-      <p className="text-[11px] text-slate-400 dark:text-white/40">Proyeksi bersifat ilustratif, bukan janji imbal hasil.</p>
+      <p className="text-[11px] text-slate-400 dark:text-white/40">
+        Proyeksi bersifat ilustratif, bukan janji imbal hasil.{calc?.dividends != null && ' Dividen hanya dibagikan dari laba bersih setelah akumulasi rugi tahun-tahun awal tertutup, dan bila RUPS memutuskan; dilusi pendanaan berikutnya belum diperhitungkan.'}
+      </p>
     </div>
   );
 }
@@ -111,7 +133,7 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                   {(c.rows ?? []).map((r: any, j: number) => (
                     <div key={j} className="flex justify-between py-2">
                       <dt className="text-slate-500 dark:text-white/50">{r.label}</dt>
-                      <dd className="font-medium text-slate-900 dark:text-white">{r.key ? (vars[r.key] ?? '—') : r.value}</dd>
+                      <dd className="font-medium text-slate-900 dark:text-white">{r.key ? fmtVar(vars[r.key], data.variableKinds?.[r.key]) : r.value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -121,12 +143,13 @@ export function InvestSections({ data }: { data: InvestPayload }) {
             return (
               <div key={i} className={card}>
                 {c.title && <h2 className={h2}>{c.title}</h2>}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className={`grid grid-cols-2 gap-3 ${stats.dividends?.total != null ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
                   {[
                     ['Investasi', idr(num(vars.investmentAmount))],
                     ['Pre-money', idr(num(vars.preMoneyValuation))],
                     ['Equity ditawarkan', pct(stats.equityPercent)],
                     ['Post-money', idr(stats.postMoney)],
+                    ...(stats.dividends?.total != null ? [['Proyeksi bagi hasil 5 thn', idr(stats.dividends.total)]] : []),
                   ].map(([l, v]) => (
                     <div key={l as string} className="rounded-xl bg-blue-50 dark:bg-blue-500/10 p-3 text-center">
                       <p className="text-[11px] text-slate-500 dark:text-white/50">{l}</p>
@@ -136,7 +159,8 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                 </div>
               </div>
             );
-          case 'projection':
+          case 'projection': {
+            const withProfit = stats.projection.some((y: any) => y.netProfit != null);
             return (
               <div key={i} className={card}>
                 {c.title && <h2 className={h2}>{c.title}</h2>}
@@ -144,7 +168,8 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-left text-xs text-slate-400 dark:text-white/40 border-b border-slate-100 dark:border-white/10">
-                        <th className="py-2 pr-3">Tahun</th><th className="pr-3">Pengguna</th><th className="pr-3">Premium</th><th className="pr-3">Langganan</th><th className="pr-3">Iklan</th><th>Total</th>
+                        <th className="py-2 pr-3">Tahun</th><th className="pr-3">Pengguna</th><th className="pr-3">Premium</th><th className="pr-3">Langganan</th><th className="pr-3">Iklan</th><th className={withProfit ? 'pr-3' : ''}>Total</th>
+                        {withProfit && <><th className="pr-3">Laba bersih</th><th>Dividen dibagikan</th></>}
                       </tr>
                     </thead>
                     <tbody>
@@ -155,7 +180,13 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                           <td className="pr-3">{y.premiumUsers != null ? Math.round(y.premiumUsers).toLocaleString('id-ID') : '—'}</td>
                           <td className="pr-3">{idr(y.subscriptionRevenue)}</td>
                           <td className="pr-3">{idr(y.adRevenue)}</td>
-                          <td className="font-medium">{idr(y.totalRevenue)}</td>
+                          <td className={`font-medium ${withProfit ? 'pr-3' : ''}`}>{idr(y.totalRevenue)}</td>
+                          {withProfit && (
+                            <>
+                              <td className={`pr-3 ${y.netProfit != null && y.netProfit < 0 ? 'text-red-500' : ''}`}>{idr(y.netProfit)}</td>
+                              <td>{idr(y.dividendPool)}</td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -163,6 +194,7 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                 </div>
               </div>
             );
+          }
           case 'useOfFunds':
             return (
               <div key={i} className={card}>
@@ -186,7 +218,7 @@ export function InvestSections({ data }: { data: InvestPayload }) {
             return (
               <div key={i} className={card}>
                 <h2 className={h2}>{c.title ?? 'Kalkulator Investasi'}</h2>
-                <Calculator vars={vars} />
+                <Calculator vars={vars} projection={stats.projection} />
               </div>
             );
           case 'risk':

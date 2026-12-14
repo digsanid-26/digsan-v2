@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
-import { castVariables, equityForInvestment, postMoneyValuation, fundsAllocation, projectYears, type RawVariable } from './invest-calc.util';
+import { castVariables, equityForInvestment, postMoneyValuation, fundsAllocation, projectYears, dividendsForStake, type RawVariable } from './invest-calc.util';
 
 const ADMIN = ['admin', 'super_admin'];
 const VARIABLE_KINDS = ['money', 'percent', 'number', 'text', 'date'];
@@ -57,17 +57,20 @@ export class InvestService {
     const amount = typeof vars.get('investmentAmount') === 'number' ? (vars.get('investmentAmount') as number) : null;
     const preMoney = typeof vars.get('preMoneyValuation') === 'number' ? (vars.get('preMoneyValuation') as number) : null;
     const equity = equityForInvestment(amount, preMoney);
+    const projection = projectYears(vars);
     return {
       slug: page.slug,
       title: page.title,
       sections: page.sections.filter((s) => !s.hidden),
       variables: Object.fromEntries(vars),
+      variableKinds: Object.fromEntries(page.variables.map((v) => [v.key, v.kind])),
       stats: {
         equityFraction: equity,
         equityPercent: equity != null ? equity * 100 : null,
         postMoney: postMoneyValuation(amount, preMoney),
         funds: fundsAllocation(vars, amount),
-        projection: projectYears(vars),
+        projection,
+        dividends: dividendsForStake(equity, projection),
       },
     };
   }

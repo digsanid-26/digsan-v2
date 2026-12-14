@@ -230,6 +230,7 @@ Rancangan lengkap: `docs/build-fitur-investasi.md`. Visualisasi materi investor 
 
 - [ ] **INV-11 — Uji & hardening.** E2e alur lengkap (buat halaman → isi variabel → undang akun → investor login → hitung konsisten → cabut akses → 404). **DoD:** suite lulus; tidak ada endpoint yang membocorkan judul/slug halaman yang tidak berhak.
 - [x] **INV-12 — Dokumentasi operasional.** Panduan admin: cara menggandakan template per investor, variabel yang dikenal sistem & rumusnya, cara menyampaikan password awal. **DoD:** masuk `docs/`, tertaut dari rancangan.
+- [x] **INV-13 — Contoh penawaran jadi + bagi hasil.** Permintaan pemilik produk: contoh terisi sebagai panduan. `prisma/seed-invest-example.ts` membuat `[CONTOH] … Rp 2 Miliar` (DRAFT tanpa akses, 20 section, 26 variabel). `invest-calc.util.ts` kini menghitung laba bersih (`netMarginY1..5`), dividen (`dividendPayout`) dengan aturan saldo laba UU PT Pasal 71(3), dan bagian investor (`dividendsForStake`); tabel proyeksi, kartu Iktisar, dan kalkulator menampilkannya. Term sheet memformat variabel (Rp/%). **DoD:** uji util 13/13 (4 uji bagi hasil baru); seed idempoten + `--reset` terverifikasi di dev; angka render dicek ulang dari DB; typecheck api/web + eslint bersih.
 
 ### Keputusan yang perlu dikonfirmasi (INV-00)
 

@@ -2,6 +2,30 @@
 
 Cara mengoperasikan penawaran investasi privat di `/admin/invest`. Rancangan lengkap: `docs/build-fitur-investasi.md`.
 
+## Contoh penawaran yang sudah jadi (mulai dari sini)
+
+Bila belum tahu harus mengisi apa, buka contohnya dulu. Jalankan sekali dari `apps/api` di server:
+
+```bash
+npx ts-node prisma/seed-invest-example.ts
+```
+
+Ini membuat halaman **[CONTOH] Penawaran Investasi Digsan — Rp 2 Miliar** (`contoh-penawaran-2m`): 20 section dan 26 variabel terisi data fiktif — ringkasan, masalah dan solusi, peta fitur yang didanai, pasar, model bisnis, term sheet, proyeksi 5 tahun lengkap dengan laba dan dividen, mekanisme bagi hasil, penggunaan dana, tonggak, kalkulator, risiko, SWOT, tim, FAQ, kontak. Halaman berstatus **DRAFT tanpa akses**, jadi tidak pernah terlihat investor.
+
+Angka contoh (semua bisa diubah di tab Variabel):
+
+| | Nilai contoh |
+|---|---|
+| Investasi / pre-money / post-money | Rp 2 M / Rp 8 M / Rp 10 M → **equity 20%** |
+| Penggunaan dana | Produk 45% · Pemasaran 30% · Operasional 15% · Cadangan 10% |
+| Pengguna Y1→Y5 | 20 rb → 60 rb → 150 rb → 300 rb → 500 rb |
+| Pendapatan Y1→Y5 | Rp 396 jt → 1,19 M → 2,97 M → 5,94 M → 9,9 M |
+| Laba bersih Y1→Y5 | −990 jt → −713 jt → +297 jt → +1,19 M → +2,48 M |
+| Dividen (40% laba) | baru tahun ke-5, karena laba Y3–Y4 habis untuk menutup rugi Y1–Y2 |
+| Bagian investor 20% | dividen ±Rp 181 jt + nilai saham Rp 8 M pada valuasi Y5 Rp 40 M (4×) |
+
+Cara memakainya: **Halaman Baru → Gandakan dari [CONTOH]** → ganti variabel dan teks bertanda `[isi]` → hapus section "Tentang contoh ini" → terbitkan → beri akses. Contoh aslinya tetap utuh sebagai rujukan. Untuk mengembalikan contoh ke kondisi awal: `npx ts-node prisma/seed-invest-example.ts --reset` (ditolak bila halaman itu sudah punya akses investor).
+
 ## Alur kerja yang disarankan
 
 1. **Siapkan template sekali** — jalankan `npx ts-node prisma/seed-invest-template.ts` dari `apps/api` di server. Ini membuat halaman `/invest/template` berisi seluruh narasi `docs/investor/` plus section terhitung. Idempoten — aman dijalankan berulang.
@@ -33,9 +57,11 @@ Cara mengoperasikan penawaran investasi privat di `/admin/invest`. Rancangan len
 | `clanPrice` | money | Harga clan/bulan |
 | `adImpressionsPerUser` | number | Pendapatan iklan = users × impresi × CPM/1000 × 12 |
 | `cpmRate` | money | CPM iklan |
+| `netMarginY1`…`netMarginY5` | percent | Laba bersih = pendapatan × margin (negatif = rugi) |
+| `dividendPayout` | percent | Dividen = laba yang boleh dibagi × payout. **Laba yang boleh dibagi hanya ada setelah akumulasi rugi tertutup** (UU 40/2007 Pasal 71 ayat 3). Bagian investor = equity × dividen; tampil di kalkulator dan kartu Iktisar |
 | `useOfFunds.product` / `.marketing` / `.operations` / `.reserve` | percent | Bar alokasi dana (idealnya berjumlah 100) |
 
-Key lain boleh ditambah bebas (mis. untuk merujuk dari baris term sheet lewat kolom "Key variabel") — yang di atas saja yang masuk hitungan otomatis. Nilai kosong tampil sebagai "—", bukan error.
+Variabel bertipe text/date (mis. `companyName`, `offerDeadline` di contoh) berguna untuk dirujuk dari term sheet. Uang tampil sebagai Rp dan persen dengan %. Key lain boleh ditambah bebas (mis. untuk merujuk dari baris term sheet lewat kolom "Key variabel") — yang di atas saja yang masuk hitungan otomatis. Nilai kosong tampil sebagai "—", bukan error.
 
 ## Section & tips
 

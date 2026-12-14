@@ -75,6 +75,12 @@ export interface YearProjection {
   subscriptionRevenue: number | null;
   adRevenue: number | null;
   totalRevenue: number | null;
+  /** totalRevenue × netMarginY{y}/100 — negative in loss years. */
+  netProfit: number | null;
+  /** Part of the year's profit paid out to ALL shareholders (see projectYears). */
+  dividendPool: number | null;
+  /** Retained earnings (saldo laba) at year end, after the payout. */
+  retainedEarnings: number | null;
 }
 
 /**
@@ -82,6 +88,11 @@ export interface YearProjection {
  *   premiumUsers(y)        = users(y) × conversionRate/100
  *   subscriptionRevenue(y) = premiumUsers(y) × premiumPrice × 12   (+ clanUsers × clanPrice × 12 when present)
  *   adRevenue(y)           = users(y) × adImpressionsPerUser × cpm/1000 × 12   (when both present)
+ *   netProfit(y)           = totalRevenue(y) × netMarginY{y}/100                (when the margin is present)
+ *   dividendPool(y)        = distributable(y) × dividendPayout/100
+ * where distributable(y) = max(0, min(netProfit(y), retained + netProfit(y))): a
+ * company may only pay dividends from positive retained earnings (UU 40/2007
+ * Pasal 71 ayat 3), so early-year losses must be covered before anything is shared.
  */
 export function projectYears(vars: Map<string, number | string>): YearProjection[] {
   const conv = num(vars, 'conversionRate');
@@ -90,6 +101,9 @@ export function projectYears(vars: Map<string, number | string>): YearProjection
   const clanPrice = num(vars, 'clanPrice');
   const impPerUser = num(vars, 'adImpressionsPerUser');
   const cpm = num(vars, 'cpmRate');
+  const payout = num(vars, 'dividendPayout');
+  let retained = 0;
+  let retainedKnown = true;
   const out: YearProjection[] = [];
   for (let y = 1; y <= 5; y++) {
     const users = num(vars, `usersY${y}`);
@@ -101,12 +115,36 @@ export function projectYears(vars: Map<string, number | string>): YearProjection
       subscription = premiumUsers * (1 - clanFrac) * premiumPrice * 12 + clanPart;
     }
     const ad = users != null && impPerUser != null && cpm != null ? (users * impPerUser * (cpm / 1000) * 12) : null;
+    const total = subscription != null || ad != null ? (subscription ?? 0) + (ad ?? 0) : null;
+    const margin = num(vars, `netMarginY${y}`);
+    const netProfit = total != null && margin != null ? (total * margin) / 100 : null;
+    // A year without a profit figure breaks the retained-earnings chain: later
+    // payouts can no longer be computed honestly, so they stay empty.
+    if (netProfit == null) retainedKnown = false;
+    let dividendPool: number | null = null;
+    let retainedEarnings: number | null = null;
+    if (retainedKnown && netProfit != null) {
+      const distributable = Math.max(0, Math.min(netProfit, retained + netProfit));
+      dividendPool = payout != null ? (distributable * payout) / 100 : 0;
+      retained += netProfit - dividendPool;
+      retainedEarnings = retained;
+      if (payout == null) dividendPool = null;
+    }
     out.push({
       year: y, users, premiumUsers,
       subscriptionRevenue: subscription,
       adRevenue: ad,
-      totalRevenue: subscription != null || ad != null ? (subscription ?? 0) + (ad ?? 0) : null,
+      totalRevenue: total,
+      netProfit, dividendPool, retainedEarnings,
     });
   }
   return out;
+}
+
+/** An equity stake's share of the projected payouts: per year and 5-year total
+    (null when no payout could be computed). Assumes no later dilution. */
+export function dividendsForStake(equityFraction: number | null, years: YearProjection[]): { perYear: (number | null)[]; total: number | null } {
+  const perYear = years.map((y) => (equityFraction != null && y.dividendPool != null ? equityFraction * y.dividendPool : null));
+  const known = perYear.filter((v): v is number => v != null);
+  return { perYear, total: known.length ? known.reduce((a, b) => a + b, 0) : null };
 }

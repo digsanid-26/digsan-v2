@@ -1,4 +1,4 @@
-import { castVariables, equityForInvestment, postMoneyValuation, fundsAllocation, roiProjection, projectYears } from './invest-calc.util';
+import { dividendsForStake, castVariables, equityForInvestment, postMoneyValuation, fundsAllocation, roiProjection, projectYears } from './invest-calc.util';
 
 const vars = (entries: [string, number | string][]) => new Map<string, number | string>(entries);
 
@@ -88,5 +88,44 @@ describe('projectYears (INV-02)', () => {
     expect(rows[0].premiumUsers).toBeNull();
     expect(rows[0].subscriptionRevenue).toBeNull();
     expect(rows[0].adRevenue).toBeNull();
+  });
+});
+
+describe('net profit & dividends (bagi hasil)', () => {
+  // revenue 1.200 every year: 100 users × 1 impression × (1000/1000) × 12
+  const base: [string, number][] = [
+    ['usersY1', 100], ['usersY2', 100], ['usersY3', 100], ['usersY4', 100], ['usersY5', 100],
+    ['adImpressionsPerUser', 1], ['cpmRate', 1000],
+  ];
+  const margins: [string, number][] = [['netMarginY1', -50], ['netMarginY2', -25], ['netMarginY3', 25], ['netMarginY4', 50], ['netMarginY5', 50]];
+
+  it('pays nothing until early losses are covered (UU PT Pasal 71 ayat 3)', () => {
+    const rows = projectYears(vars([...base, ...margins, ['dividendPayout', 50]]));
+    expect(rows.map((r) => r.netProfit)).toEqual([-600, -300, 300, 600, 600]);
+    // cumulative: -600, -900, -600 (Y3 profit only shrinks the deficit), 0, +600
+    expect(rows.map((r) => r.dividendPool)).toEqual([0, 0, 0, 0, 300]);
+    expect(rows.map((r) => r.retainedEarnings)).toEqual([-600, -900, -600, 0, 300]);
+  });
+
+  it('a stake receives its equity share of each payout', () => {
+    const rows = projectYears(vars([...base, ...margins, ['dividendPayout', 50]]));
+    const d = dividendsForStake(0.2, rows);
+    expect(d.perYear).toEqual([0, 0, 0, 0, 60]);
+    expect(d.total).toBe(60);
+  });
+
+  it('without a payout ratio, profits show but payouts stay empty', () => {
+    const rows = projectYears(vars([...base, ...margins]));
+    expect(rows[4].netProfit).toBe(600);
+    expect(rows[4].dividendPool).toBeNull();
+    expect(dividendsForStake(0.2, rows).total).toBeNull();
+  });
+
+  it('a missing margin breaks the retained-earnings chain instead of guessing', () => {
+    const rows = projectYears(vars([...base, ['netMarginY1', 10], ['netMarginY3', 50], ['dividendPayout', 50]]));
+    expect(rows[0].dividendPool).toBe(60);
+    expect(rows[1].netProfit).toBeNull();
+    expect(rows[2].netProfit).toBe(600);
+    expect(rows[2].dividendPool).toBeNull(); // Y2 unknown → retained unknown
   });
 });
