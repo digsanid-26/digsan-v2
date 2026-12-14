@@ -376,4 +376,48 @@ describe('relationOf — kinship calculator (F1-09)', () => {
     expect(relationOf(g3, 'ego', 'sibsp')?.label).toBe('Ipar');
     expect(relationOf(g3, 'ego', 'wsib')?.label).toBe('Ipar');
   });
+
+  it('never labels a blood relative as tiri — step labels are fallback-only (F5-12 regression)', () => {
+    // Exactly the user's tree: ego with both parents married to each other, a full
+    // sibling, and children with his own wife. "Tiri" must never appear next to the
+    // blood label, because these people ARE blood relatives.
+    const persons: GPerson[] = [P('ego', 'MALE'), P('ayah', 'MALE'), P('ibu', 'FEMALE'), P('adik', 'MALE'), P('istri', 'FEMALE'), P('anak', 'FEMALE')];
+    const parentages: GParentage[] = [
+      bio('ayah', 'ego', 0), bio('ibu', 'ego', 0),
+      bio('ayah', 'adik', 1), bio('ibu', 'adik', 1),
+      bio('ego', 'anak'), bio('istri', 'anak'),
+    ];
+    const g5 = buildGraph(persons, parentages, [{ aId: 'ayah', bId: 'ibu' }, { aId: 'ego', bId: 'istri' }]);
+    const labels = (other: string) => relationsOf(g5, 'ego', other).map((k) => k.label);
+    expect(labels('ayah')).toEqual(['Ayah']);
+    expect(labels('ibu')).toEqual(['Ibu']);
+    expect(labels('adik')).toEqual(['Adik kandung']);
+    expect(labels('anak')).toEqual(['Anak']);
+  });
+
+  it('still labels genuine step relations when no blood tie exists', () => {
+    // Ayah tiri: mother's new husband who is not ego's parent.
+    // Anak tiri: wife's child from a previous marriage, not ego's.
+    // Saudara tiri: parents are partners but share no parent with ego.
+    const persons: GPerson[] = [P('ego', 'MALE'), P('ibu', 'FEMALE'), P('ayahkandung', 'MALE'), P('aytiri', 'MALE'),
+      P('istri', 'FEMALE'), P('mantan', 'MALE'), P('antiri', 'FEMALE'), P('stiri', 'MALE')];
+    const parentages: GParentage[] = [
+      bio('ayahkandung', 'ego', 0), bio('ibu', 'ego', 0),
+      bio('mantan', 'antiri'), bio('istri', 'antiri'),
+      bio('aytiri', 'stiri', 1), bio('ibu', 'stiri', 1),
+    ];
+    const g6 = buildGraph(persons, parentages, [
+      { aId: 'ibu', bId: 'aytiri' }, { aId: 'ibu', bId: 'ayahkandung', status: 'DIVORCED' },
+      { aId: 'ego', bId: 'istri' }, { aId: 'istri', bId: 'mantan', status: 'DIVORCED' },
+    ]);
+    const labels = (other: string) => relationsOf(g6, 'ego', other).map((k) => k.label);
+    expect(labels('aytiri')).toEqual(['Ayah tiri']);
+    expect(labels('antiri')).toEqual(['Anak tiri']);
+    // stiri shares mother ibu with ego → half-sibling, never step.
+    expect(labels('stiri')).toEqual(['Adik (seibu)']);
+    const persons2: GPerson[] = [P('ego', 'MALE'), P('ibu', 'FEMALE'), P('aytiri', 'MALE'), P('stiri2', 'MALE'), P('ibutiri', 'FEMALE')];
+    const parentages2: GParentage[] = [bio('ibu', 'ego'), bio('aytiri', 'stiri2'), bio('ibutiri', 'stiri2')];
+    const g7 = buildGraph(persons2, parentages2, [{ aId: 'ibu', bId: 'aytiri' }]);
+    expect(relationsOf(g7, 'ego', 'stiri2').map((k) => k.label)).toEqual(['Saudara tiri']);
+  });
 });

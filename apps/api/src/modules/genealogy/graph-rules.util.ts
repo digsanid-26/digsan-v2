@@ -285,7 +285,12 @@ function partnerSideKinship(g: Graph, egoId: string, otherId: string, kinds: Par
     if (!k || k.code === 'SELF') continue;
     if (k.code === 'PARENT') return { code: 'PARENT_IN_LAW', label: gendered(other?.sex, 'Ayah mertua', 'Ibu mertua', 'Mertua') };
     if (k.code.startsWith('SIBLING_') && k.up === 1) return { code: 'SIBLING_IN_LAW', label: 'Ipar' };
-    if (k.code === 'CHILD') return { code: 'STEPCHILD', label: 'Anak tiri' };
+    // Anak tiri = the partner's child who is NOT ego's own child. Ego's own child
+    // with that partner is blood, never step (F5-12 regression).
+    if (k.code === 'CHILD') {
+      if (parentsOf(g, otherId, kinds).some((pp) => pp.parentId === egoId)) continue;
+      return { code: 'STEPCHILD', label: 'Anak tiri' };
+    }
     return { code: 'IN_LAW', label: `${k.label} dari pasangan` };
   }
   return null;
@@ -300,7 +305,12 @@ function relativePartnerKinship(g: Graph, egoId: string, otherId: string, kinds:
     if (!k || k.code === 'SELF') continue;
     if (k.code === 'CHILD') return { code: 'CHILD_IN_LAW', label: 'Menantu' };
     if (k.code.startsWith('SIBLING_')) return { code: 'SIBLING_IN_LAW', label: 'Ipar' };
-    if (k.code === 'PARENT') return { code: 'STEPPARENT', label: gendered(other?.sex, 'Ayah tiri', 'Ibu tiri', 'Orang tua tiri') };
+    // Orang tua tiri = the parent's partner who is NOT ego's own parent. Ego's own
+    // mother/father married to ego's other parent is blood, never step (F5-12 regression).
+    if (k.code === 'PARENT') {
+      if (parentsOf(g, egoId, kinds).some((pp) => pp.parentId === otherId)) continue;
+      return { code: 'STEPPARENT', label: gendered(other?.sex, 'Ayah tiri', 'Ibu tiri', 'Orang tua tiri') };
+    }
     return { code: 'IN_LAW', label: `Pasangan ${k.label.toLowerCase()}` };
   }
   return null;
@@ -310,6 +320,10 @@ function relativePartnerKinship(g: Graph, egoId: string, otherId: string, kinds:
 function stepSiblingKinship(g: Graph, egoId: string, otherId: string, kinds: ParentageKindT[]): Kinship | null {
   const egoParents = parentsOf(g, egoId, kinds).map((p) => p.parentId);
   const otherParents = parentsOf(g, otherId, kinds).map((p) => p.parentId);
+  // Sharing even one parent makes them blood siblings (kandung/seayah/seibu) — never
+  // step. Without this guard a full sibling also matched, because the shared parents
+  // are each other's partners (F5-12 regression).
+  if (egoParents.some((ep) => otherParents.includes(ep))) return null;
   if (egoParents.some((ep) => partnersOf(g, ep).some((pp) => otherParents.includes(pp.id)))) {
     return { code: 'STEP_SIBLING', label: 'Saudara tiri' };
   }
