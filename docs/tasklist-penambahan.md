@@ -331,6 +331,8 @@ multi-hop yang beragam.
 > 4. **MK MVP keluarga** → **IB inti pribadi** (mobile-first).
 > 5. **MB komisi/Superagen/Digsan Family** (butuh data AD + MK yang sudah berjalan) → **PM** (butuh data MK, Kerja, MB).
 
+> **Keputusan pemilik produk (2026-12-14):** untuk saat ini mengikuti seluruh rekomendasi di dokumen rancangan, termasuk batasan perizinan (uang tidak ditransaksikan di Market, modal Permodalan hanya dari Digsan, dsb.). Batasan ini bisa dilonggarkan kelak bila izin terkait sudah dipenuhi. Butir keputusan yang belum punya usulan (harga, persentase komisi/bagi hasil, ambang skor, dewan peninjau agama, anggaran) tetap terbuka.
+
 ---
 
 ## Fitur Market (Pasar Kekeluargaan)
@@ -382,9 +384,9 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 ### Keputusan yang perlu dikonfirmasi (MK-00)
 
-- [ ] Uang **tidak** ditransaksikan di Market (hanya catatan pribadi utang-piutang + donasi diteruskan ke lembaga berizin)? (usulan: ya, karena risiko POJK 10/2022 & UU PUB)
-- [ ] Lingkaran default tawaran: *Keluarga besar* atau *Kerabat ≤ 3 langkah*? (usulan: Keluarga besar)
-- [ ] Fee rekber tahap 4 dan apakah transaksi dalam keluarga gratis? (usulan: gratis dalam keluarga)
+- [x] Uang **tidak** ditransaksikan di Market (hanya catatan pribadi utang-piutang + donasi diteruskan ke lembaga berizin)? (usulan: ya, karena risiko POJK 10/2022 & UU PUB) — **diputuskan 2026-12-14: ikut usulan**
+- [x] Lingkaran default tawaran: *Keluarga besar* atau *Kerabat ≤ 3 langkah*? (usulan: Keluarga besar) — **diputuskan 2026-12-14: ikut usulan**
+- [x] Fee rekber tahap 4 dan apakah transaksi dalam keluarga gratis? (usulan: gratis dalam keluarga) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Penengah keluarga default: steward pohon atau ditunjuk saat kesepakatan dibuat?
 
 ---
@@ -431,8 +433,8 @@ Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: *
 
 ### Keputusan yang perlu dikonfirmasi (MB-00)
 
-- [ ] Agen: gratis-dengan-verifikasi sebagai jalur utama, biaya kecil hanya sebagai jalur cepat? (usulan: ya, agar Agen tidak terkesan membeli posisi)
-- [ ] `super_user` diserap ke tier Agen? (usulan: ya)
+- [x] Agen: gratis-dengan-verifikasi sebagai jalur utama, biaya kecil hanya sebagai jalur cepat? (usulan: ya, agar Agen tidak terkesan membeli posisi) — **diputuskan 2026-12-14: ikut usulan**
+- [x] `super_user` diserap ke tier Agen? (usulan: ya) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Harga Superagen dan persentase komisi level-1/level-2.
 - [ ] Ambang Skor Monetisasi dan bentuk pembayaran Digsan Family.
 - [ ] Langganan di aplikasi mobile: IAP atau web saja?
@@ -474,7 +476,7 @@ Rancangan lengkap: `docs/build-fitur-spot-iklan.md`. Kajian kode menunjukkan sis
 ### Keputusan yang perlu dikonfirmasi (AD-00)
 
 - [ ] Daftar zona bebas iklan §2.4: tambah/kurangi?
-- [ ] Model tarif awal: flat per periode atau CPM? (usulan: flat dulu, CPM setelah pengukuran stabil)
+- [x] Model tarif awal: flat per periode atau CPM? (usulan: flat dulu, CPM setelah pengukuran stabil) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Superagen: bebas iklan penuh atau ringan (iklan rumah saja)?
 - [ ] Persentase bagi hasil Digsan Family.
 - [ ] Izinkan jaringan eksternal (AdSense) untuk spot sisa dengan filter kategori?
@@ -522,8 +524,8 @@ Rancangan lengkap: `docs/build-fitur-permodalan.md`. Usulan anggota dan sinyal d
 
 ### Keputusan yang perlu dikonfirmasi (PM-00)
 
-- [ ] Modal tahap awal 100% dari Digsan (tanpa menghimpun dana anggota)? (usulan: ya)
-- [ ] Bentuk badan usaha prioritas: koperasi, PT, atau per proyek? (usulan: koperasi untuk usaha komunal)
+- [x] Modal tahap awal 100% dari Digsan (tanpa menghimpun dana anggota)? (usulan: ya) — **diputuskan 2026-12-14: ikut usulan**
+- [x] Bentuk badan usaha prioritas: koperasi, PT, atau per proyek? (usulan: koperasi untuk usaha komunal) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Skema pendanaan yang ditawarkan (ekuitas, bagi hasil syariah, pinjaman lunak).
 - [ ] Anggaran dan jumlah proyek percontohan tahun pertama.
 - [ ] Komposisi komite pendanaan.
@@ -578,8 +580,8 @@ Rancangan lengkap: `docs/build-fitur-ibadah.md`. Alat kejujuran pada diri sendir
 
 ### Keputusan yang perlu dikonfirmasi (IB-00)
 
-- [ ] Angka ibadah **tidak dapat ditukar hadiah** dan terpisah dari poin gamifikasi umum? (usulan: ya)
-- [ ] Fitur pengurang (dosa) aktif atau mati secara default? (usulan: mati, diaktifkan sendiri)
+- [x] Angka ibadah **tidak dapat ditukar hadiah** dan terpisah dari poin gamifikasi umum? (usulan: ya) — **diputuskan 2026-12-14: ikut usulan**
+- [x] Fitur pengurang (dosa) aktif atau mati secara default? (usulan: mati, diaktifkan sendiri) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Penasihat/dewan peninjau per agama (lembaga atau tokoh).
 - [ ] Verifikasi pengelola tempat ibadah: surat keterangan pengurus atau verifikasi admin manual dulu?
 - [ ] Mode hanya-perangkat sejak tahap 1 atau menyusul?
@@ -632,7 +634,7 @@ Rancangan lengkap: `docs/build-fitur-mobile-app.md`. Aplikasi Flutter (`apps/mob
 
 ### Keputusan yang perlu dikonfirmasi (MA-00)
 
-- [ ] Identitas aplikasi final: `id.digsan.app` di kedua platform? (tidak bisa diubah setelah terbit)
+- [x] Identitas aplikasi final: `id.digsan.app` di kedua platform? (tidak bisa diubah setelah terbit) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Akun developer Google Play & Apple atas nama badan usaha (disarankan, perlu D-U-N-S) atau pribadi?
 - [ ] Langganan tier di aplikasi: IAP atau beli di web saja?
 - [ ] Penyedia CI: GitHub Actions (+ runner macOS) atau Codemagic?
