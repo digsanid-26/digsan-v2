@@ -321,15 +321,16 @@ multi-hop yang beragam.
 
 ---
 
-## Urutan pembangunan lintas fitur baru (Market · Keanggotaan · Spot Iklan · Permodalan · Ibadah · Mobile)
+## Urutan pembangunan lintas fitur baru (Market · Keanggotaan · Spot Iklan · Permodalan · Ibadah · Mobile · AI)
 
-> Enam fitur berikut saling bergantung. Urutan yang disarankan agar tiap rilis berdiri sendiri:
+> Tujuh fitur berikut saling bergantung. Urutan yang disarankan agar tiap rilis berdiri sendiri:
 >
 > 1. **MA tahap 1–2** (mobile siap rilis + push). Dikerjakan paralel karena tidak bergantung fitur lain dan menjadi kanal utama semua fitur di bawah.
 > 2. **MB tahap 1–2** (tier + verifikasi identitas). Verifikasi menjadi syarat Market lingkaran terbuka, pengelola Permodalan, dan Agen.
 > 3. **AD tahap 1–2** (pasang ulang spot + pengukuran). Pendapatan cepat, sekaligus dasar komisi/bagi hasil keanggotaan.
 > 4. **MK MVP keluarga** → **IB inti pribadi** (mobile-first).
 > 5. **MB komisi/Superagen/Digsan Family** (butuh data AD + MK yang sudah berjalan) → **PM** (butuh data MK, Kerja, MB).
+> 6. **AI tahap 1–2** (fondasi terpusat + produksi admin) bisa dikerjakan kapan saja karena tidak bergantung fitur lain, dan langsung memberi data biaya AI untuk proyeksi investor. **AI tahap 3–4** (Kredit AI + fitur anggota) sebaiknya setelah MB tahap 1 (kuota per tier) dan MA tahap 2 (rekam suara/foto paling alami di ponsel).
 
 > **Keputusan pemilik produk (2026-12-14):** untuk saat ini mengikuti seluruh rekomendasi di dokumen rancangan, termasuk batasan perizinan (uang tidak ditransaksikan di Market, modal Permodalan hanya dari Digsan, dsb.). Batasan ini bisa dilonggarkan kelak bila izin terkait sudah dipenuhi. Butir keputusan yang belum punya usulan (harga, persentase komisi/bagi hasil, ambang skor, dewan peninjau agama, anggaran) tetap terbuka.
 
@@ -643,3 +644,72 @@ Rancangan lengkap: `docs/build-fitur-mobile-app.md`. Aplikasi Flutter (`apps/mob
 - [ ] Langganan tier di aplikasi: IAP atau beli di web saja?
 - [ ] Penyedia CI: GitHub Actions (+ runner macOS) atau Codemagic?
 - [ ] Pemantauan crash: Firebase Crashlytics atau Sentry?
+
+---
+
+## Fitur AI Terpusat (Digsan AI)
+
+Rancangan lengkap: `docs/build-fitur-ai.md`. Pengembangan lanjutan integrasi OpenRouter di Ads Builder menjadi satu lapisan AI terpusat: semua fitur memanggil **tugas** (`ai.run('cms.article.draft', …)`) lewat satu `AiGateway`; model, prompt, parameter, anggaran, dan harga kredit diatur admin tanpa deploy. Kajian kode menemukan: daftar model di-hardcode di frontend, API menerima model apa pun dari klien, biaya AI tidak dicatat sama sekali, dan gambar AI yang tidak dipakai menjadi file yatim di `public/uploads`.
+
+### Permintaan wajib (dari pengguna)
+
+1. **Tahap produksi (admin):** mempermudah pengelolaan situs/aplikasi — generate konten CMS (banner, artikel, gambar), bantuan menyusun rumusan/template investasi, gambar dan video (audio-visual) untuk iklan/media sosial, dst.
+2. **Tahap anggota:** penukaran poin menjadi token AI, pemakaian token untuk generate gambar dan teks guna membangun profil pribadi dan keluarga, sampai bantuan AI berbentuk chat atau lainnya.
+3. **Sentralisasi konfigurasi AI** yang lebih advance dan fleksibel untuk pengembangan berikutnya.
+4. Masukan untuk memperkaya fitur (lihat rancangan §6).
+
+### Butir tugas
+
+#### Tahap 1 — Fondasi terpusat
+
+- [ ] **AI-01 — Model + migrasi.** `AiProvider`, `AiModel`, `AiTask`, `AiPromptVersion`, `AiBrandKit`, `AiGeneration`, `AiJob`, `AiAsset`, `AiAssetUsage`, `AiBudget` (rancangan §3, §8). **DoD:** migrasi aditif ter-generate, teraplikasi di dev setelah izin; `prisma generate` + typecheck bersih.
+- [ ] **AI-02 — Aturan murni + uji.** `ai-policy.util.ts` (siapa boleh menjalankan tugas apa: audiens, `minTier`, saklar, batas laju; tugas `member` wajib ZDR), `ai-output.util.ts` (validasi `outputSchema`; tolak angka rupiah/persen literal untuk tugas `invest.*`), perhitungan anggaran. **DoD:** uji unit mencakup setiap penolakan; tugas anggota tanpa ZDR tidak pernah lolos.
+- [ ] **AI-03 — Adaptor OpenRouter.** Teks (+ `response_format`, tool calling), gambar (logika `/images` → fallback `/chat/completions` dipindah dari Ads Builder), fallback model via array `models`, header `provider.zdr`/`data_collection`, pembacaan `usage.cost`. Antarmuka `AiProviderAdapter` agar penyedia lain bisa ditambahkan. **DoD:** uji dengan respons tiruan untuk sukses, fallback, dan kegagalan total; tidak ada modul lain yang memanggil `openrouter.ai` langsung.
+- [ ] **AI-04 — Gateway + log biaya + anggaran.** `AiGateway.run` mengikuti alur rancangan §3.6; setiap panggilan tercatat di `AiGeneration` dengan biaya nyata; anggaran global/tugas/audiens dengan peringatan 80% dan penghentian sopan di 100%; saklar darurat. **DoD:** verifikasi live: biaya tercatat sama dengan aktivitas di dasbor OpenRouter (selisih ≤ 1%); anggaran habis → tugas berhenti dengan pesan, tidak memanggil OpenRouter.
+- [ ] **AI-05 — Katalog model.** Sinkron harian + manual dari `/models`, `/videos/models`, `/audio/speech/models`: modalitas, harga, konteks, ZDR. Admin meng-enable model; model yang hilang ditandai usang dan tugasnya beralih ke fallback + peringatan. **DoD:** sinkron mengisi katalog di dev; tugas dengan model usang tetap jalan lewat fallback.
+- [ ] **AI-06 — Pustaka aset.** Semua media hasil AI tercatat di `AiAsset` (prompt, model, biaya, pembuat, status) beserta tempat pemakaiannya; pembersihan aset draf tak terpakai > 30 hari. **DoD:** gambar yang dibuat lalu tidak dipakai tetap terlacak dan terhapus oleh pembersihan; aset yang dipakai tidak pernah terhapus.
+- [ ] **AI-07 — Migrasi Ads Builder.** `/admin/ads/ai-generate` tetap ada (kompatibel) tetapi memanggil tugas `ads.banner.image`; dropdown model di frontend diganti data katalog (hanya model yang di-enable). **DoD:** Ads Builder bekerja seperti sebelumnya; model di luar daftar izin ditolak server.
+- [ ] **AI-08 — Panel admin `/admin/ai`.** Ringkasan biaya (per hari/tugas/model) · Model · Tugas · Prompt berversi + playground + kembalikan versi · Brand Kit · Aset · Anggaran & saklar · Log generasi. **DoD:** admin bisa mengganti model sebuah tugas dan mengembalikan versi prompt tanpa deploy; typecheck + eslint bersih.
+
+#### Tahap 2 — Produksi admin
+
+- [ ] **AI-09 — CMS.** Tugas `cms.article.draft` (+ lanjutkan/ringkas/perbaiki ejaan/ubah nada), `cms.article.cover`, `cms.hero.slide`, `cms.event.announce`, `cms.seo.meta`, `cms.testimonial.polish` (makna tetap, tidak pernah membuat testimoni fiktif); tombol "Bantu dengan AI" di editor `/admin/cms`. Brand Kit tersisip otomatis. **DoD:** keluaran selalu masuk sebagai draf; tanggal/tempat kegiatan berasal dari data, bukan AI.
+- [ ] **AI-10 — Investasi.** `invest.section.draft`, `invest.template.suggest`, `invest.faq.suggest`, `invest.risk.review` di editor `/admin/invest/[id]`. **DoD:** draf yang memuat angka literal ditolak validator; angka hanya lewat rujukan variabel yang dirender `invest-calc.util.ts`.
+- [ ] **AI-11 — Paket media sosial.** `social.pack`: satu brief → gambar 1:1, 9:16, 16:9 + caption + tagar + versi WhatsApp; `social.calendar` usulan konten bulanan dari momen nasional/keagamaan. **DoD:** satu klik menghasilkan paket lengkap di pustaka aset, siap diunduh.
+- [ ] **AI-12 — Video + suara (asinkron).** `social.video.short` (teks-ke-video dan gambar-ke-video lewat `POST /videos` → poll → unduh), `social.voiceover` (TTS Bahasa Indonesia); `AiJob` + pekerja + notifikasi saat selesai; biaya per detik ditampilkan sebelum mulai. **DoD:** video 5–15 detik selesai dan tersimpan di pustaka aset; job yang gagal/kedaluwarsa tidak menggantung dan biayanya tercatat.
+- [ ] **AI-13 — Operasional.** `ops.moderation` (skor + alasan untuk konten yang dilaporkan; keputusan tetap admin — butuh lapor & blokir MA-04), `ops.support.reply`, `ops.insight.summary` (dari angka agregat saja). **DoD:** moderasi tidak pernah mengambil tindakan otomatis; ringkasan mingguan tidak memuat data pribadi.
+
+#### Tahap 3 — Kredit AI anggota
+
+- [ ] **AI-14 — Dompet Kredit AI.** `AiCreditLedger` (buku besar, saldo = jumlah baris), `ai-credit.util.ts` murni + uji: cadangkan → selesaikan sesuai biaya nyata → kembalikan bila gagal; kunci idempotensi per permintaan; harga dari `creditFormula` (biaya × kurs × margin). **DoD:** uji unit + live: tugas gagal mengembalikan kredit penuh; permintaan ganda tidak memotong dua kali; saldo tidak pernah negatif.
+- [ ] **AI-15 — Tukar poin → kredit.** Hanya jenis poin `PointType.exchangeable` (poin Ibadah tidak pernah), kurs dan batas harian/bulanan diatur admin, satu arah, transaksi + penguncian baris. **DoD:** e2e: dua penukaran bersamaan tidak bisa memakai poin yang sama dua kali; poin Ibadah ditolak.
+- [ ] **AI-16 — Kuota bulanan per tier.** Kuota gratis per tier Keanggotaan (Anggota/Agen/Superagen/Digsan Family), hangus di akhir bulan; kredit hasil tukar poin berlaku 12 bulan (MB tahap 1 sebagai prasyarat; sebelum MB siap, satu kuota rata untuk semua). **DoD:** pergantian bulan mengisi ulang kuota tanpa menyentuh kredit hasil tukar.
+- [ ] **AI-17 — UI dompet.** Saldo + riwayat di web (`/profile` atau `/rewards`) dan mobile; **perkiraan biaya kredit tampil sebelum tombol ditekan**; persetujuan pemrosesan AI pihak ketiga per fitur (UU PDP). **DoD:** anggota tidak pernah terpotong kredit tanpa melihat perkiraannya lebih dulu.
+
+#### Tahap 4 — Fitur anggota
+
+- [ ] **AI-18 — Bio & kartu ucapan.** `member.bio.write` (hanya data milik sendiri), `member.card` (Lebaran, Natal, Imlek, Nyepi, Waisak, ulang tahun, pernikahan, duka cita). **DoD:** tugas berjalan dengan ZDR; tidak ada data orang lain yang terkirim.
+- [ ] **AI-19 — Pemulihan foto lama.** `member.photo.restore` (perbaiki goresan, pertajam, warnai), foto asli tetap disimpan, label "dipulihkan dengan AI"; `member.avatar.style` dari foto diri sendiri. Kebijakan foto (`ai-policy.util.ts`): hanya foto diri, anak yang diwalikan, atau Person yang dikelola. **DoD:** uji kebijakan: foto Person milik anggota lain ditolak; tidak ada tugas tukar wajah.
+- [ ] **AI-20 — Kisah keluarga.** `member.family.story` dari silsilah dalam lingkup `GenealogyService.scopeOf`; hubungan berasal dari `relationsOf`, bukan ditebak AI; orang hidup ber-privasi PRIVATE tidak terkirim (F2-09). **DoD:** uji: Person PRIVATE milik orang lain tidak pernah muncul di prompt.
+- [ ] **AI-21 — Sejarah lisan.** Rekam suara (mobile) → `member.oral.history` (transkripsi `/audio/transcriptions` → dirapikan) → tersimpan sebagai catatan di profil Person beserta audio asli; hanya oleh steward/akun Person tersebut. **DoD:** rekaman 5 menit menjadi catatan tertaut ke Person; audio asli tetap dapat diputar.
+- [ ] **AI-22 — Bantuan Persemayaman & terjemahan.** `member.memorial.draft` (nada khidmat, hanya pengelola halaman), `member.translate` (Jawa/Sunda/Belanda lama ↔ Indonesia). **DoD:** draf masuk sebagai draf, tidak terbit otomatis.
+- [ ] **AI-23 — Asisten Digsan (chat).** `/asisten` web + mobile: (a) bantuan aplikasi lewat RAG dari panduan Digsan (`AiKnowledgeChunk` + embeddings); (b) teman silsilah dengan tool calling baca-saja ke `relationsOf`/pencarian Person yang dicek ulang hak aksesnya di server; tidak memberi fatwa/ajaran agama; tidak tersedia untuk akun < 18 tahun; riwayat bisa dihapus. **DoD:** "apa hubungan saya dengan X" dijawab sama persis dengan `relationsOf`; uji prompt injection tidak bisa membaca data di luar lingkup penanya.
+
+#### Tahap 5 — Pengerasan & dokumentasi
+
+- [ ] **AI-24 — Deteksi duplikat semantik.** `ops.duplicate.hint` dengan embeddings nama + tempat/tanggal lahir menambah kandidat ke `MergeService`. **DoD:** kandidat baru muncul di antrean merge; tidak pernah menggabungkan otomatis (aturan Fase 2).
+- [ ] **AI-25 — E2E + tinjauan privasi.** Suite e2e gateway, kredit, kebijakan foto, lingkup asisten; pembaruan `/privasi` (pemrosesan AI pihak ketiga, transfer lintas negara) dengan tinjauan hukum. **DoD:** suite lulus; teks privasi disetujui.
+- [ ] **AI-26 — Panduan admin & proyeksi biaya.** `docs/panduan-admin-ai.md` (menambah tugas, mengganti model, mengelola anggaran); isi baris biaya OpenRouter di `docs/investor/03-financial-projections.md` dari data `AiGeneration` nyata. **DoD:** panduan tertaut dari rancangan; baris proyeksi tidak lagi "akan dilengkapi".
+
+### Keputusan yang perlu dikonfirmasi (AI-00)
+
+- [ ] Istilah untuk anggota "Kredit AI" (bukan "token", yang bisa disangka aset kripto)? (usulan: ya)
+- [ ] Kredit satu arah — tidak bisa ditukar kembali ke poin/uang? (usulan: ya)
+- [ ] Kuota tier hangus bulanan; kredit hasil tukar poin berlaku 12 bulan? (usulan: ya)
+- [ ] Poin Ibadah tidak bisa ditukar ke Kredit AI? (usulan: ya, konsisten IB-00)
+- [ ] AI tidak boleh menulis angka di halaman investasi (hanya rujukan variabel)? (usulan: ya)
+- [ ] Gambar publik buatan AI diberi label kecil "Dibuat dengan AI"? (usulan: ya)
+- [ ] Dua kunci OpenRouter terpisah untuk admin dan anggota? (usulan: ya)
+- [ ] Anggaran bulanan awal AI (admin dan anggota) — perlu angka.
+- [ ] Kurs tukar poin → kredit dan margin harga kredit — perlu angka.
+- [ ] Fitur anggota pertama: pemulihan foto atau sejarah lisan? (usulan: pemulihan foto)
