@@ -1,22 +1,11 @@
 'use client';
 
 /** Shared bits for the CMS admin pages: upload + small form primitives. */
-import { getTokens } from '@/lib/auth';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-
+/** @deprecated use uploadMediaImage from '@/lib/media-upload' — uploads now go
+    into the shared media library so files are registered. Kept as a wrapper. */
 export async function uploadCmsImage(file: File): Promise<string> {
-  const tokens = getTokens();
-  const fd = new FormData();
-  fd.append('file', file);
-  const res = await fetch(`${API_URL}/admin/cms/uploads`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${tokens?.accessToken ?? ''}` },
-    body: fd,
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((json as { message?: string }).message ?? 'Gagal mengunggah gambar');
-  return ((json as { data?: { url: string } }).data ?? json).url as string;
+  const { uploadMediaImage } = await import('@/lib/media-upload');
+  return uploadMediaImage(file);
 }
 
 export const inputCls = 'w-full rounded-lg bg-white dark:bg-white/5 border border-slate-300 dark:border-white/15 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-white/30 focus:outline-none focus:border-blue-400';

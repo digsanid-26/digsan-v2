@@ -18,6 +18,7 @@ import {
   Newspaper, TrendingUp,
   FolderTree,
   Package,
+  Image,
 } from 'lucide-react';
 import { useAuth } from '@/components/providers/auth-provider';
 
@@ -32,6 +33,7 @@ const adminNav = [
   { href: '/admin/advertising', label: 'Advertising', icon: Megaphone },
   { href: '/admin/cms', label: 'CMS Homepage', icon: Newspaper },
   { href: '/admin/invest', label: 'Investasi', icon: TrendingUp },
+  { href: '/admin/media', label: 'Media Manager', icon: Image },
   { href: '/admin/settings', label: 'Pengaturan', icon: Settings },
 ];
 

@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import { useApi, useAuthApi } from '@/lib/hooks';
 import { Plus, Trash2, Pencil, X } from 'lucide-react';
-import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls, uploadCmsImage } from '../lib';
+import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../lib';
+import { MediaPicker } from '@/app/components/MediaPicker';
+import { mediaUrl } from '@/lib/media';
+import { ImagePlus } from 'lucide-react';
 
 interface Article {
   id: string; type: string; title: string; slug: string; excerpt: string | null; body: string;
@@ -32,6 +35,7 @@ export default function AdminCmsArticlesPage() {
   const [editing, setEditing] = useState<Partial<Article> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [picking, setPicking] = useState(false);
 
   const save = async () => {
     if (!editing) return;
@@ -139,15 +143,11 @@ export default function AdminCmsArticlesPage() {
             </div>
             <div>
               <label className={labelCls}>Gambar sampul (opsional)</label>
-              {editing.coverUrl && <img src={editing.coverUrl} alt="" className="w-full h-28 object-cover rounded-lg mb-2" />}
-              <input type="file" accept="image/*" className="text-sm text-slate-500 dark:text-white/50" onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                setBusy(true);
-                try { setEditing({ ...editing, coverUrl: await uploadCmsImage(f) }); }
-                catch (err: any) { setError(err.message); }
-                finally { setBusy(false); }
-              }} />
+              {editing.coverUrl && <img src={mediaUrl(editing.coverUrl)} alt="" className="w-full h-28 object-cover rounded-lg mb-2" />}
+<button type="button" onClick={() => setPicking(true)} className={btnGhost + ' flex items-center gap-2'}>
+                <ImagePlus size={14} /> {editing.coverUrl ? 'Ganti gambar' : 'Pilih / unggah gambar'}
+              </button>
+              <MediaPicker open={picking} onClose={() => setPicking(false)} onSelect={(url) => setEditing({ ...editing, coverUrl: url })} />
             </div>
             {editing.type === 'EVENT' && (
               <div className="rounded-lg border border-blue-200 dark:border-blue-500/20 p-3 space-y-3">

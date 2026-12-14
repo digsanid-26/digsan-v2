@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
 import { useRouter } from 'next/navigation';
 import { getTokens } from '@/lib/auth';
+import { mediaUrl } from '@/lib/media';
 import {
   Megaphone,
   Plus,
@@ -445,6 +446,11 @@ function BuilderTab() {
         body: JSON.stringify({ prompt, includeText, textContent, fontFamily, colorScheme, aspectRatio, style, model, attachments: attachments.filter(Boolean) }),
       });
       setResult(data);
+      // register the generated file in the media library (fire and forget)
+      apiRequest('/admin/media/register', {
+        method: 'POST',
+        body: JSON.stringify({ url: data.imageUrl, originalName: `AI — ${(prompt || '').slice(0, 60)}` }),
+      }).catch(() => {});
     } catch (err: any) {
       setError(err.message || 'Gagal generate gambar');
     }
@@ -633,7 +639,7 @@ function BuilderTab() {
         {result ? (
           <div className="space-y-3">
             <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-white/10">
-              <img src={result.imageUrl.startsWith('http') ? result.imageUrl : `${API_URL.replace(/\/api$/, '')}${result.imageUrl}`} alt="Generated banner" className="w-full" />
+              <img src={mediaUrl(result.imageUrl)} alt="Generated banner" className="w-full" />
             </div>
             <p className="text-xs text-slate-400 dark:text-white/40">Prompt: {result.prompt}</p>
           </div>
@@ -694,7 +700,7 @@ function ManagerTab() {
           ) : (
             banners.map((b) => (
               <div key={b.id} className="rounded-lg border border-slate-200 dark:border-white/10 overflow-hidden group relative">
-                <img src={b.imageUrl} alt={b.title} className="w-full h-32 object-cover" />
+                <img src={mediaUrl(b.imageUrl)} alt={b.title} className="w-full h-32 object-cover" />
                 <div className="p-2">
                   <p className="text-xs font-medium text-slate-900 dark:text-white truncate">{b.title}</p>
                   <p className="text-[10px] text-slate-400 dark:text-white/40">{b.aspectRatio} {b.isAiGenerated && '· AI'}</p>
@@ -726,7 +732,7 @@ function ManagerTab() {
             assignments.map((a) => (
               <div key={a.id} className="flex items-center justify-between p-4">
                 <div className="flex items-center gap-3">
-                  {a.banner && <img src={a.banner.imageUrl} alt="" className="w-12 h-12 rounded-lg object-cover" />}
+                  {a.banner && <img src={mediaUrl(a.banner.imageUrl)} alt="" className="w-12 h-12 rounded-lg object-cover" />}
                   <div>
                     <p className="text-sm font-medium text-slate-900 dark:text-white">{a.banner?.title || 'Unknown'}</p>
                     <p className="text-xs text-slate-500 dark:text-white/50">

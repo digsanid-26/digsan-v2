@@ -95,6 +95,7 @@ model User {
   evidences        Evidence[]
   cmsArticles      CmsArticle[]
   investAccess     InvestAccess[]
+  mediaAssets      MediaAsset[]
   @@map("users")
 }
 
@@ -1904,4 +1905,25 @@ model InvestAccess {
 
   @@unique([pageId, userId])
   @@map("invest_access")
+}
+
+// ================================================================
+// MEDIA LIBRARY (Media Manager)
+// ================================================================
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  fileName     String   @map("file_name")
+  originalName String   @map("original_name")
+  url          String // relative, e.g. /api/uploads/media/x.png — clients prefix the API host
+  mimeType     String   @map("mime_type")
+  size         Int
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([mimeType])
+  @@index([createdAt])
+  @@map("media_assets")
 }

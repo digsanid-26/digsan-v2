@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import { useApi, useAuthApi } from '@/lib/hooks';
 import { Plus, Trash2, ArrowUp, ArrowDown, Pencil, X } from 'lucide-react';
-import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls, uploadCmsImage } from '../lib';
+import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../lib';
+import { MediaPicker } from '@/app/components/MediaPicker';
+import { mediaUrl } from '@/lib/media';
+import { ImagePlus } from 'lucide-react';
 
 interface Slide {
   id: string; imageUrl: string; title: string | null; subtitle: string | null;
@@ -18,6 +21,7 @@ export default function AdminCmsHeroPage() {
   const [editing, setEditing] = useState<Partial<Slide> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [picking, setPicking] = useState(false);
 
   const save = async () => {
     if (!editing) return;
@@ -61,7 +65,7 @@ export default function AdminCmsHeroPage() {
       <div className="space-y-3">
         {(data ?? []).map((s) => (
           <div key={s.id} className={cardCls + ' flex items-center gap-4'}>
-            <img src={s.imageUrl} alt="" className="w-24 h-14 object-cover rounded-lg bg-slate-100 dark:bg-white/10" />
+            <img src={mediaUrl(s.imageUrl)} alt="" className="w-24 h-14 object-cover rounded-lg bg-slate-100 dark:bg-white/10" />
             <div className="flex-1 min-w-0">
               <p className="font-medium text-slate-900 dark:text-white truncate">{s.title || '(tanpa judul)'}</p>
               <p className="text-xs text-slate-500 dark:text-white/50 truncate">{s.subtitle}</p>
@@ -88,15 +92,11 @@ export default function AdminCmsHeroPage() {
             </div>
             <div>
               <label className={labelCls}>Gambar *</label>
-              {editing.imageUrl && <img src={editing.imageUrl} alt="" className="w-full h-32 object-cover rounded-lg mb-2" />}
-              <input type="file" accept="image/*" className="text-sm text-slate-500 dark:text-white/50" onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                setBusy(true);
-                try { setEditing({ ...editing, imageUrl: await uploadCmsImage(f) }); }
-                catch (err: any) { setError(err.message); }
-                finally { setBusy(false); }
-              }} />
+              {editing.imageUrl && <img src={mediaUrl(editing.imageUrl)} alt="" className="w-full h-32 object-cover rounded-lg mb-2" />}
+<button type="button" onClick={() => setPicking(true)} className={btnGhost + ' flex items-center gap-2'}>
+                <ImagePlus size={14} /> {editing.imageUrl ? 'Ganti gambar' : 'Pilih / unggah gambar'}
+              </button>
+              <MediaPicker open={picking} onClose={() => setPicking(false)} onSelect={(url) => setEditing({ ...editing, imageUrl: url })} />
             </div>
             <div><label className={labelCls}>Judul</label><input className={inputCls} value={editing.title ?? ''} onChange={(e) => setEditing({ ...editing, title: e.target.value })} /></div>
             <div><label className={labelCls}>Subjudul</label><input className={inputCls} value={editing.subtitle ?? ''} onChange={(e) => setEditing({ ...editing, subtitle: e.target.value })} /></div>

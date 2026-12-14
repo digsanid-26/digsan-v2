@@ -9,11 +9,12 @@ import { AdvertisingAdminController } from './advertising-admin.controller';
 import { AdvertisingAdminService } from './advertising-admin.service';
 import { JobAdminController } from './job-admin.controller';
 import { JobAdminService } from './job-admin.service';
+import { MediaAdminController } from './media-admin.controller';
 import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [NotificationModule],
-  controllers: [AdminController, EmailSettingsController, GamificationAdminController, AdvertisingAdminController, JobAdminController],
+  controllers: [MediaAdminController, AdminController, EmailSettingsController, GamificationAdminController, AdvertisingAdminController, JobAdminController],
   providers: [AdminService, EmailSettingsService, GamificationAdminService, AdvertisingAdminService, JobAdminService],
 })
 export class AdminModule {}
