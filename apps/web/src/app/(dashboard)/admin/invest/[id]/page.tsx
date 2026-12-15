@@ -6,6 +6,7 @@ import { useApi, useAuthApi } from '@/lib/hooks';
 import { Plus, Trash2, X, ArrowUp, ArrowDown, Eye, EyeOff, Copy } from 'lucide-react';
 import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../../cms/lib';
 import { InvestSections, type InvestPayload } from '../../../invest/sections';
+import AiAssist from '@/app/components/AiAssist';
 
 /* INV-09 — full page editor: sections, variables, access, preview. */
 
@@ -222,6 +223,12 @@ function SectionEditor({ section, onCfg }: { section: any; onCfg: (p: any) => vo
       return (
         <div className="space-y-2">
           <Field label="Judul" value={c.title ?? ''} onChange={(v) => onCfg({ title: v })} />
+          <AiAssist actions={[{
+            label: 'Draf dengan AI', taskKey: 'invest.section.draft', kind: 'text',
+            vars: () => ({ section: c.title || 'narasi', konteks: 'dokumen penawaran investasi Digsan — platform silsilah keluarga' }),
+            apply: (t) => onCfg({ body: t }),
+          }]} />
+          <p className="text-[10px] text-slate-400">AI tidak bisa menulis angka — rujuk angka lewat placeholder variabel, mis. {'{{investment}}'}; sistem yang mengisinya.</p>
           <Field label="Isi — markdown sederhana" value={c.body ?? ''} onChange={(v) => onCfg({ body: v })} textarea placeholder="## Subjudul&#10;Teks **tebal** dan - daftar" />
         </div>
       );
@@ -236,6 +243,15 @@ function SectionEditor({ section, onCfg }: { section: any; onCfg: (p: any) => vo
       return (
         <div className="space-y-2">
           <Field label="Judul" value={c.title ?? ''} onChange={(v) => onCfg({ title: v })} />
+          <AiAssist actions={[{
+            label: 'Tinjau risiko dengan AI', taskKey: 'invest.risk.review', kind: 'text',
+            vars: () => ({ naskah: (c.items ?? []).map((x: any) => `${x.risk ?? ''} — ${x.mitigation ?? ''}`).join('; ') || '(belum ada)', konteks: 'platform silsilah keluarga Indonesia' }),
+            apply: (t) => {
+              const rows = t.split(String.fromCharCode(10)).map((x) => x.trim()).filter((x) => x.length > 8)
+                .map((line) => ({ risk: line.replace(/^[-•*]\s*/, '').slice(0, 200), mitigation: '(lengkapi mitigasi)' }));
+              if (rows.length > 0) onCfg({ items: [...(c.items ?? []), ...rows] });
+            },
+          }]} />
           <PairsEditor label="Risiko & mitigasi" items={c.items ?? []} keys={[['risk', 'Risiko'], ['mitigation', 'Mitigasi']]} onChange={(v) => onCfg({ items: v })} />
         </div>
       );
@@ -255,6 +271,20 @@ function SectionEditor({ section, onCfg }: { section: any; onCfg: (p: any) => vo
       return (
         <div className="space-y-2">
           <Field label="Judul" value={c.title ?? ''} onChange={(v) => onCfg({ title: v })} />
+          <AiAssist actions={[{
+            label: 'Usulkan FAQ dengan AI', taskKey: 'invest.faq.suggest', kind: 'text',
+            vars: () => ({ konteks: 'penawaran investasi pengembangan platform silsilah keluarga Digsan' }),
+            apply: (t) => {
+              const items = [];
+              let q = '';
+              for (const line of t.split(String.fromCharCode(10))) {
+                const trim = line.trim();
+                if (/^T[:.]/.test(trim)) q = trim.replace(/^T[:.]\s*/, '');
+                else if (/^J[:.]/.test(trim) && q) { items.push({ q, a: trim.replace(/^J[:.]\s*/, '') }); q = ''; }
+              }
+              if (items.length > 0) onCfg({ items: [...(c.items ?? []), ...items] });
+            },
+          }]} />
           <PairsEditor label="Tanya-jawab" items={c.items ?? []} keys={[['q', 'Pertanyaan'], ['a', 'Jawaban']]} onChange={(v) => onCfg({ items: v })} />
         </div>
       );

@@ -8,6 +8,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../common/database/prisma.service';
 import { AiGatewayService, AiRunInput } from './ai-gateway.service';
 import { AiCatalogService } from './ai-catalog.service';
+import { AiJobService } from './ai-job.service';
 
 /**
  * Admin AI panel endpoints (rancangan §8): run tasks, manage tasks/prompts/
@@ -22,6 +23,7 @@ export class AiAdminController {
     private readonly prisma: PrismaService,
     private readonly gateway: AiGatewayService,
     private readonly catalog: AiCatalogService,
+    private readonly jobs: AiJobService,
   ) {}
 
   // ─── Run ───────────────────────────────────────────────────────
@@ -38,6 +40,89 @@ export class AiAdminController {
       modelOverride: body.modelOverride,
     };
     return this.gateway.run(body.taskKey, input, { userId, isAdmin: true, tier: null });
+  }
+
+  // ─── Social pack (AI-11): one brief -> 3 aspect-ratio images + captions ──
+  @Post('social-pack')
+  @ApiOperation({ summary: 'One click: images 1:1/9:16/16:9 + caption + WhatsApp version' })
+  async socialPack(@CurrentUser('id') userId: string, @Body() body: { brief: string }) {
+    if (!body.brief?.trim()) throw new BadRequestException('brief wajib diisi');
+    const actor = { userId, isAdmin: true, tier: null };
+
+    // Caption first — the image prompt benefits from the same brief only.
+    const caption = await this.gateway.run('social.caption', { vars: { brief: body.brief } }, actor);
+    const ratios = ['1:1', '9:16', '16:9'];
+    const images: { ratio: string; url?: string; error?: string }[] = [];
+    for (const ratio of ratios) {
+      try {
+        const img = await this.gateway.run('social.image', {
+          vars: { brief: body.brief },
+          params: { aspect_ratio: ratio },
+        }, actor);
+        images.push({ ratio, url: img.kind === 'image' ? img.url : undefined });
+      } catch (err) {
+        // A failing ratio must not sink the whole pack — partial results are useful.
+        images.push({ ratio, error: (err as Error).message });
+      }
+    }
+    return { caption: caption.kind === 'text' ? caption.text : '', images };
+  }
+
+  @Post('social-calendar')
+  async socialCalendar(@CurrentUser('id') userId: string, @Body() body: { bulan: string; fokus?: string }) {
+    const r = await this.gateway.run('social.calendar', {
+      vars: { bulan: body.bulan, fokus: body.fokus || 'pengenalan fitur silsilah keluarga' },
+    }, { userId, isAdmin: true, tier: null });
+    return { text: r.kind === 'text' ? r.text : '' };
+  }
+
+  // ─── Video + voiceover (AI-12, async) ─────────────────────────
+  @Post('video')
+  @ApiOperation({ summary: 'Submit an async short-video job — poll /admin/ai/jobs' })
+  async video(@CurrentUser('id') userId: string, @Body() body: { prompt: string; seconds?: number; aspectRatio?: string; referenceImageUrl?: string }) {
+    if (!body.prompt?.trim()) throw new BadRequestException('prompt wajib diisi');
+    if (body.seconds && (body.seconds < 2 || body.seconds > 30)) throw new BadRequestException('durasi 2-30 detik');
+    return this.jobs.createVideoJob({ userId }, {
+      prompt: body.prompt, seconds: body.seconds, aspectRatio: body.aspectRatio,
+      referenceImageUrl: body.referenceImageUrl,
+    });
+  }
+
+  @Get('jobs')
+  async jobList() {
+    return this.prisma.aiJob.findMany({ orderBy: { createdAt: 'desc' }, take: 30 });
+  }
+
+  @Post('voiceover')
+  async voiceover(@CurrentUser('id') userId: string, @Body() body: { text: string; voice?: string }) {
+    if (!body.text?.trim()) throw new BadRequestException('teks wajib diisi');
+    if (body.text.length > 4000) throw new BadRequestException('maksimal 4000 karakter');
+    return this.jobs.generateVoiceover({ userId }, { text: body.text, voice: body.voice });
+  }
+
+  // ─── Operasional (AI-13): wawasan mingguan dari angka agregat saja ──
+  @Post('ops/insight')
+  @ApiOperation({ summary: 'Weekly insight — aggregate numbers only, never personal data' })
+  async opsInsight(@CurrentUser('id') userId: string) {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+    // Aggregate counts only — no names, no contacts, no content (rancangan §4.4).
+    const [newUsers, totalUsers, newPersons, totalPersons, totalTrees, aiCalls, aiCost] = await Promise.all([
+      this.prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
+      this.prisma.user.count(),
+      this.prisma.person.count({ where: { createdAt: { gte: weekAgo } } }),
+      this.prisma.person.count(),
+      this.prisma.familyTree.count(),
+      this.prisma.aiGeneration.count({ where: { createdAt: { gte: weekAgo } } }),
+      this.prisma.aiGeneration.aggregate({ _sum: { costUsd: true }, where: { createdAt: { gte: weekAgo }, status: 'success' } }),
+    ]);
+    const data = {
+      anggota_baru_minggu_ini: newUsers, total_anggota: totalUsers,
+      profil_orang_baru_minggu_ini: newPersons, total_profil_orang: totalPersons,
+      total_pohon_keluarga: totalTrees,
+      panggilan_ai_minggu_ini: aiCalls, biaya_ai_minggu_ini_usd: Number((aiCost._sum.costUsd ?? 0).toFixed(4)),
+    };
+    const r = await this.gateway.run('ops.insight.summary', { vars: { data: JSON.stringify(data) } }, { userId, isAdmin: true, tier: null });
+    return { data, summary: r.kind === 'text' ? r.text : '' };
   }
 
   // ─── Tasks ─────────────────────────────────────────────────────

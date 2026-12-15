@@ -6,6 +6,7 @@ import { Plus, Trash2, Pencil, X, Star } from 'lucide-react';
 import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../lib';
 import { MediaPicker } from '@/app/components/MediaPicker';
 import { mediaUrl } from '@/lib/media';
+import AiAssist from '@/app/components/AiAssist';
 import { ImagePlus } from 'lucide-react';
 
 interface Testimonial {
@@ -82,7 +83,16 @@ export default function AdminCmsTestimonialsPage() {
               <div><label className={labelCls}>Nama *</label><input className={inputCls} value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
               <div><label className={labelCls}>Peran</label><input className={inputCls} value={editing.role ?? ''} onChange={(e) => setEditing({ ...editing, role: e.target.value })} placeholder="Ibu Rumah Tangga, Jakarta" /></div>
             </div>
-            <div><label className={labelCls}>Isi testimoni *</label><textarea rows={3} className={inputCls} value={editing.text ?? ''} onChange={(e) => setEditing({ ...editing, text: e.target.value })} /></div>
+            <div>
+              <label className={labelCls}>Isi testimoni *</label>
+              <AiAssist className="mb-1" actions={[{
+                label: 'Rapikan bahasa', taskKey: 'cms.testimonial.polish', kind: 'text',
+                vars: () => ({ teks: editing.text ?? '' }),
+                apply: (t) => setEditing((prev) => prev ? { ...prev, text: t } : prev),
+              }]} />
+              <textarea rows={3} className={inputCls} value={editing.text ?? ''} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+              <p className="text-[10px] text-slate-400 mt-0.5">AI hanya merapikan ejaan — makna kesaksian tidak pernah diubah.</p>
+            </div>
             <div>
               <label className={labelCls}>Rating</label>
               <div className="flex gap-1">

@@ -30,6 +30,7 @@ const tabs = [
   { key: 'model', label: 'Model', icon: Boxes },
   { key: 'brand', label: 'Brand Kit', icon: Palette },
   { key: 'aset', label: 'Aset', icon: Images },
+  { key: 'sosial', label: 'Media Sosial', icon: ScrollText },
   { key: 'anggaran', label: 'Anggaran', icon: Wallet },
 ] as const;
 
@@ -72,6 +73,7 @@ export default function AdminAiPage() {
       {tab === 'model' && <ModelTab request={request} setError={setError} />}
       {tab === 'brand' && <BrandTab request={request} setError={setError} />}
       {tab === 'aset' && <AsetTab request={request} setError={setError} />}
+      {tab === 'sosial' && <SosialTab request={request} setError={setError} />}
       {tab === 'anggaran' && <AnggaranTab request={request} setError={setError} />}
     </div>
   );
@@ -522,6 +524,160 @@ function AnggaranTab({ request, setError }: { request: RequestFn; setError: (s: 
         <p className="text-[11px] text-slate-400 mt-3">
           Ingat: pasang juga angka yang sama sebagai plafon `limit` + `limit_reset: monthly` pada kedua key di dasbor OpenRouter — itu batas kerasnya; anggaran ini batas lunak yang berhenti lebih dulu dengan pesan sopan.
         </p>
+      </div>
+    </div>
+  );
+}
+
+// ─── Media sosial: paket satu klik + kalender konten (AI-11) ─────
+function SosialTab({ request, setError }: { request: RequestFn; setError: (s: string) => void }) {
+  const [brief, setBrief] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pack, setPack] = useState<{ caption: string; images: { ratio: string; url?: string; error?: string }[] } | null>(null);
+  const [bulan, setBulan] = useState(() => {
+    const d = new Date(); d.setMonth(d.getMonth() + 1);
+    return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  });
+  const [calBusy, setCalBusy] = useState(false);
+  const [calendar, setCalendar] = useState('');
+
+  const generate = async () => {
+    if (!brief.trim()) return;
+    setBusy(true); setPack(null);
+    try {
+      const r = await request('/admin/ai/social-pack', { method: 'POST', body: JSON.stringify({ brief }) });
+      setPack(r);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  const genCalendar = async () => {
+    setCalBusy(true); setCalendar('');
+    try {
+      const r = await request('/admin/ai/social-calendar', { method: 'POST', body: JSON.stringify({ bulan }) });
+      setCalendar(r.text);
+    } catch (e) { setError((e as Error).message); } finally { setCalBusy(false); }
+  };
+
+  // ── video + voiceover (AI-12) ──
+  const [videoPrompt, setVideoPrompt] = useState('');
+  const [videoSeconds, setVideoSeconds] = useState(8);
+  const [videoMsg, setVideoMsg] = useState('');
+  const [voText, setVoText] = useState('');
+  const [voUrl, setVoUrl] = useState('');
+  const [jobs, setJobs] = useState<{ id: string; taskKey: string; status: string; error: string | null; createdAt: string }[]>([]);
+  const [busyVideo, setBusyVideo] = useState(false);
+  const [busyVo, setBusyVo] = useState(false);
+
+  const loadJobs = useCallback(async () => {
+    try {
+      const r = await request('/admin/ai/jobs');
+      setJobs(Array.isArray(r) ? r : (r as { data?: never[] }).data ?? []);
+    } catch { /* panel only */ }
+  }, [request]);
+  useEffect(() => { loadJobs(); const t = setInterval(loadJobs, 10000); return () => clearInterval(t); }, [loadJobs]);
+
+  const submitVideo = async () => {
+    if (!videoPrompt.trim() || busyVideo) return;
+    setBusyVideo(true); setError(''); setVideoMsg('');
+    try {
+      const r = await request('/admin/ai/video', { method: 'POST', body: JSON.stringify({ prompt: videoPrompt, seconds: videoSeconds }) });
+      const id = (r as { jobId?: string }).jobId ?? (r as { data?: { jobId?: string } }).data?.jobId;
+      setVideoMsg(id ? `Job terkirim — video selesai dalam beberapa menit; pantau daftar job di bawah.` : 'Job terkirim.');
+      loadJobs();
+    } catch (e) { setError((e as Error).message); } finally { setBusyVideo(false); }
+  };
+
+  const submitVo = async () => {
+    if (!voText.trim() || busyVo) return;
+    setBusyVo(true); setError(''); setVoUrl('');
+    try {
+      const r = await request('/admin/ai/voiceover', { method: 'POST', body: JSON.stringify({ text: voText }) });
+      const url = (r as { url?: string }).url ?? (r as { data?: { url?: string } }).data?.url;
+      if (url) setVoUrl(url);
+    } catch (e) { setError((e as Error).message); } finally { setBusyVo(false); }
+  };
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className={cardCls + ' space-y-3'}>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Paket media sosial satu klik</h3>
+        <p className="text-xs text-slate-500 dark:text-white/50">Satu brief menghasilkan gambar 1:1, 9:16, dan 16:9 plus caption, versi WhatsApp, dan hook story. Bisa memakan waktu 1-2 menit.</p>
+        <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} className={inputCls} placeholder="mis. ajak keluarga mengunduh aplikasi Digsan untuk merawat silsilah sebelum kakek-nenek berpulang" />
+        <button onClick={generate} disabled={busy || !brief.trim()} className={btnPrimary}>
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Buat paket
+        </button>
+        {pack && (
+          <div className="space-y-3 pt-2">
+            <div className="grid grid-cols-3 gap-2">
+              {pack.images.map((img) => (
+                <div key={img.ratio} className="space-y-1">
+                  <p className="text-[10px] font-mono text-slate-400">{img.ratio}</p>
+                  {img.url
+                    ? <a href={mediaUrl(img.url)} target="_blank" rel="noreferrer"><img src={mediaUrl(img.url)} alt={img.ratio} className="w-full rounded-lg border border-slate-200 dark:border-white/10 object-cover aspect-square" /></a>
+                    : <div className="w-full aspect-square rounded-lg bg-rose-50 dark:bg-rose-500/10 flex items-center justify-center text-[10px] text-rose-500 text-center p-1">{img.error ?? 'gagal'}</div>}
+                </div>
+              ))}
+            </div>
+            <pre className="text-xs whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-black/30 p-3 max-h-64 overflow-auto font-sans">{pack.caption}</pre>
+          </div>
+        )}
+      </div>
+
+      <div className={cardCls + ' space-y-3'}>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Usulan kalender konten</h3>
+        <div className="flex gap-2">
+          <input value={bulan} onChange={(e) => setBulan(e.target.value)} className={inputCls} placeholder="mis. Januari 2027" />
+          <button onClick={genCalendar} disabled={calBusy} className={btnPrimary}>
+            {calBusy ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Susun
+          </button>
+        </div>
+        {calendar && <pre className="text-xs whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-black/30 p-3 max-h-96 overflow-auto font-sans">{calendar}</pre>}
+      </div>
+
+      <div className={cardCls + ' space-y-3 lg:col-span-2'}>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Video pendek (asinkron)</h3>
+        <p className="text-xs text-slate-500 dark:text-white/50">Diproses di latar belakang, biasanya beberapa menit. Biaya mengikuti harga per detik model di tab Model; job gagal/kedaluwarsa tidak menggantung.</p>
+        <textarea value={videoPrompt} onChange={(e) => setVideoPrompt(e.target.value)} rows={2} className={inputCls} placeholder="mis. suasana silaturahmi keluarga besar di pendopo, sinematik, hangat" />
+        <div className="flex items-center gap-3">
+          <label className="text-xs text-slate-500 dark:text-white/50">Durasi (2–30 dtk)</label>
+          <input type="number" min={2} max={30} value={videoSeconds} onChange={(e) => setVideoSeconds(Number(e.target.value))} className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-sm dark:border-white/10 dark:bg-black/20 dark:text-white" />
+          <button onClick={submitVideo} disabled={busyVideo || !videoPrompt.trim()} className={btnPrimary}>
+            {busyVideo ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Buat video
+          </button>
+        </div>
+        {videoMsg && <p className="text-xs text-emerald-600">{videoMsg}</p>}
+      </div>
+
+      <div className={cardCls + ' space-y-3 lg:col-span-2'}>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Sulih suara (TTS Bahasa Indonesia)</h3>
+        <textarea value={voText} onChange={(e) => setVoText(e.target.value)} rows={2} className={inputCls} placeholder="Teks yang akan diucapkan" />
+        <button onClick={submitVo} disabled={busyVo || !voText.trim()} className={btnPrimary}>
+          {busyVo ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Buat suara
+        </button>
+        {voUrl && (
+          <div className="space-y-1">
+            <audio controls src={mediaUrl(voUrl)} className="w-full" />
+            <a href={mediaUrl(voUrl)} download className="text-xs text-emerald-600 underline">Unduh</a>
+          </div>
+        )}
+      </div>
+
+      <div className={cardCls + ' space-y-2 lg:col-span-2'}>
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Job latar belakang</h3>
+        {jobs.length === 0 ? <p className="text-xs text-slate-500 dark:text-white/50">Belum ada job.</p> : (
+          <table className="w-full text-xs">
+            <thead><tr className="text-left text-slate-500 dark:text-white/40"><th className="pr-3">Tugas</th><th className="pr-3">Status</th><th className="pr-3">Waktu</th><th>Error</th></tr></thead>
+            <tbody>
+              {jobs.map((j) => (
+                <tr key={j.id} className="border-t border-slate-100 dark:border-white/5">
+                  <td className="py-1 pr-3 font-mono">{j.taskKey}</td>
+                  <td className="py-1 pr-3">{j.status}</td>
+                  <td className="py-1 pr-3">{new Date(j.createdAt).toLocaleString('id-ID')}</td>
+                  <td className="py-1 text-rose-500">{j.error ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

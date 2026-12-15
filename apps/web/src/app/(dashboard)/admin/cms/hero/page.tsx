@@ -6,6 +6,7 @@ import { Plus, Trash2, ArrowUp, ArrowDown, Pencil, X } from 'lucide-react';
 import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../lib';
 import { MediaPicker } from '@/app/components/MediaPicker';
 import { mediaUrl } from '@/lib/media';
+import AiAssist from '@/app/components/AiAssist';
 import { ImagePlus } from 'lucide-react';
 
 interface Slide {
@@ -98,6 +99,14 @@ export default function AdminCmsHeroPage() {
               </button>
               <MediaPicker open={picking} onClose={() => setPicking(false)} onSelect={(url) => setEditing({ ...editing, imageUrl: url })} />
             </div>
+            <AiAssist actions={[{
+              label: 'Usulkan teks slide', taskKey: 'cms.hero.slide', kind: 'text',
+              vars: () => ({ topik: editing.title || 'platform silsilah keluarga Indonesia' }),
+              apply: (t) => {
+                const lines = t.split(String.fromCharCode(10)).map((x) => x.trim()).filter(Boolean);
+                setEditing((prev) => prev ? { ...prev, title: lines[0] ?? prev.title, subtitle: lines.slice(1).join(' ') || prev.subtitle } : prev);
+              },
+            }]} />
             <div><label className={labelCls}>Judul</label><input className={inputCls} value={editing.title ?? ''} onChange={(e) => setEditing({ ...editing, title: e.target.value })} /></div>
             <div><label className={labelCls}>Subjudul</label><input className={inputCls} value={editing.subtitle ?? ''} onChange={(e) => setEditing({ ...editing, subtitle: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3">

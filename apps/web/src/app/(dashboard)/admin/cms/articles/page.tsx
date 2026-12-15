@@ -6,6 +6,7 @@ import { Plus, Trash2, Pencil, X } from 'lucide-react';
 import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../lib';
 import { MediaPicker } from '@/app/components/MediaPicker';
 import { mediaUrl } from '@/lib/media';
+import AiAssist from '@/app/components/AiAssist';
 import { ImagePlus } from 'lucide-react';
 
 interface Article {
@@ -137,12 +138,50 @@ export default function AdminCmsArticlesPage() {
             </div>
             <div><label className={labelCls}>Judul *</label><input className={inputCls} value={editing.title ?? ''} onChange={(e) => setEditing({ ...editing, title: e.target.value })} /></div>
             <div><label className={labelCls}>Ringkasan (excerpt)</label><input className={inputCls} value={editing.excerpt ?? ''} onChange={(e) => setEditing({ ...editing, excerpt: e.target.value })} placeholder="Satu kalimat pembuka untuk kartu" /></div>
+            <AiAssist actions={[
+              {
+                label: 'Draf artikel', taskKey: 'cms.article.draft', kind: 'text',
+                vars: () => ({ judul: editing.title || '(belum ada judul)', arahan: editing.excerpt || 'tulis artikel pengumuman/berita komunitas' }),
+                apply: (t) => setEditing((prev) => prev ? { ...prev, body: t } : prev),
+              },
+              {
+                label: 'Lanjutkan', taskKey: 'cms.article.draft', kind: 'text',
+                vars: () => ({ judul: editing.title || '', arahan: 'lanjutkan paragraf berikut' }),
+                instruction: `Lanjutkan teks berikut dengan 1-2 paragraf baru tanpa mengulang bagian yang sudah ada. Tulis hanya kelanjutannya.` + String.fromCharCode(10, 10) + (editing.body ?? '').slice(-3000),
+                apply: (t) => setEditing((prev) => prev ? { ...prev, body: ((prev.body ?? '') + `
+
+` + t).trim() } : prev),
+              },
+              {
+                label: 'Perbaiki ejaan', taskKey: 'cms.article.draft', kind: 'text',
+                vars: () => ({ judul: editing.title || '', arahan: 'perbaiki ejaan dan tata bahasa teks berikut tanpa mengubah makna' }),
+                instruction: `Perbaiki HANYA ejaan dan tata bahasa teks berikut, kembalikan seluruh teks lengkap tanpa komentar:
+
+${(editing.body ?? '').slice(0, 4000)}`,
+                apply: (t) => setEditing((prev) => prev ? { ...prev, body: t } : prev),
+              },
+              {
+                label: 'Ringkas jadi excerpt', taskKey: 'cms.seo.meta', kind: 'text',
+                vars: () => ({ judul: editing.title || '', ringkasan: (editing.body ?? '').slice(0, 800) }),
+                apply: (t) => setEditing((prev) => prev ? { ...prev, excerpt: t.split(String.fromCharCode(10)).join(' ').trim() } : prev),
+              },
+              ...(editing.type === 'EVENT' ? [{
+                label: 'Pengumuman kegiatan', taskKey: 'cms.event.announce', kind: 'text' as const,
+                vars: () => ({ data: `Judul: ${editing.title ?? ''}; mulai: ${editing.eventStartAt ?? ''}; selesai: ${editing.eventEndAt ?? ''}; lokasi: ${editing.eventLocation ?? ''}; pendaftaran: ${editing.eventUrl ?? ''}` }),
+                apply: (t: string) => setEditing((prev) => prev ? { ...prev, body: t } : prev),
+              }] : []),
+            ]} />
             <div>
               <label className={labelCls}>Isi * — markdown sederhana (**tebal**, *miring*, - daftar, ## subjudul, [tautan](url))</label>
               <textarea rows={10} className={inputCls + ' font-mono text-xs'} value={editing.body ?? ''} onChange={(e) => setEditing({ ...editing, body: e.target.value })} />
             </div>
             <div>
               <label className={labelCls}>Gambar sampul (opsional)</label>
+              <AiAssist className="mb-2" actions={[{
+                label: 'Buat gambar sampul', taskKey: 'cms.article.cover', kind: 'image',
+                vars: () => ({ judul: editing.title || 'artikel komunitas keluarga' }),
+                apply: (url) => setEditing((prev) => prev ? { ...prev, coverUrl: url } : prev),
+              }]} />
               {editing.coverUrl && <img src={mediaUrl(editing.coverUrl)} alt="" className="w-full h-28 object-cover rounded-lg mb-2" />}
 <button type="button" onClick={() => setPicking(true)} className={btnGhost + ' flex items-center gap-2'}>
                 <ImagePlus size={14} /> {editing.coverUrl ? 'Ganti gambar' : 'Pilih / unggah gambar'}

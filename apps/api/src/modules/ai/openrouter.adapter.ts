@@ -268,3 +268,102 @@ export function resolveApiKey(env: NodeJS.ProcessEnv, audience: string): string 
   }
   return env.OPENROUTER_API_KEY_ADMIN || env.OPENROUTER_API_KEY || null;
 }
+
+// ─── Video + speech (AI-12) ─────────────────────────────────────
+// Video is async: submit, poll, download. Response shapes are read
+// defensively — OpenRouter normalizes several upstream video providers.
+
+export interface AiVideoJob {
+  providerJobId: string;
+}
+
+export interface AiVideoStatus {
+  state: 'pending' | 'done' | 'failed';
+  videoUrl: string | null; // url to download once done
+  error: string | null;
+}
+
+export async function submitVideoJob(
+  apiKey: string,
+  req: { model: string; prompt: string; seconds?: number; aspectRatio?: string; referenceImageUrl?: string; zdr: boolean },
+): Promise<AiVideoJob> {
+  const body: any = {
+    model: req.model,
+    prompt: req.prompt,
+    ...providerBody(req.zdr),
+  };
+  if (req.seconds) body.seconds = req.seconds;
+  if (req.aspectRatio) body.aspect_ratio = req.aspectRatio;
+  if (req.referenceImageUrl) body.input_references = [{ type: 'image_url', image_url: { url: req.referenceImageUrl } }];
+
+  const res = await fetch(`${BASE}/videos`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      ...zdrHeaders(req.zdr),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readError(res);
+  const data = await res.json() as any;
+  const id = data?.id ?? data?.job_id ?? data?.data?.id;
+  if (!id) throw new AiProviderError('Video submit returned no job id', null);
+  return { providerJobId: String(id) };
+}
+
+export async function pollVideoJob(apiKey: string, providerJobId: string, zdr: boolean): Promise<AiVideoStatus> {
+  const res = await fetch(`${BASE}/videos/${encodeURIComponent(providerJobId)}`, {
+    headers: { Authorization: `Bearer ${apiKey}`, ...zdrHeaders(zdr) },
+  });
+  if (!res.ok) await readError(res);
+  const data = await res.json() as any;
+  const status = String(data?.status ?? data?.state ?? '').toLowerCase();
+  if (status === 'failed' || status === 'error' || data?.error) {
+    return { state: 'failed', videoUrl: null, error: data?.error?.message ?? data?.error ?? 'video generation failed' };
+  }
+  const url = data?.video_url ?? data?.url ?? data?.data?.video_url ?? data?.output?.url ?? null;
+  if (status === 'succeeded' || status === 'completed' || status === 'done' || url) {
+    return { state: 'done', videoUrl: url, error: null };
+  }
+  return { state: 'pending', videoUrl: null, error: null };
+}
+
+export interface AiSpeechResult {
+  buffer: Buffer;
+  mediaType: string;
+  costUsd: number | null;
+}
+
+export async function generateSpeech(
+  apiKey: string,
+  req: { model: string; text: string; voice?: string; zdr: boolean },
+): Promise<AiSpeechResult> {
+  const res = await fetch(`${BASE}/audio/speech`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      ...zdrHeaders(req.zdr),
+    },
+    body: JSON.stringify({
+      model: req.model,
+      input: req.text,
+      ...(req.voice ? { voice: req.voice } : {}),
+      usage: { include: true },
+      ...providerBody(req.zdr),
+    }),
+  });
+  if (!res.ok) await readError(res);
+  const contentType = res.headers.get('content-type') || 'audio/mpeg';
+  // Some providers answer with JSON wrapping base64 instead of raw audio.
+  if (contentType.includes('json')) {
+    const data = await res.json() as any;
+    const b64 = data?.audio ?? data?.data?.[0]?.b64 ?? data?.audio_base64;
+    if (!b64) throw new AiProviderError('Speech response had no audio', null);
+    return { buffer: Buffer.from(String(b64), 'base64'), mediaType: 'audio/mpeg', costUsd: extractCost(data) };
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length === 0) throw new AiProviderError('Speech response empty', null);
+  return { buffer: buf, mediaType: contentType.split(';')[0], costUsd: null };
+}
