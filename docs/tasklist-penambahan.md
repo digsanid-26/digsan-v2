@@ -683,11 +683,11 @@ Rancangan lengkap: `docs/build-fitur-ai.md`. Pengembangan lanjutan integrasi Ope
 
 #### Tahap 3 — Kredit AI anggota
 
-- [ ] **AI-14 — Dompet Kredit AI.** `AiCreditLedger` (buku besar, saldo = jumlah baris), `ai-credit.util.ts` murni + uji: cadangkan → selesaikan sesuai biaya nyata → kembalikan bila gagal; kunci idempotensi per permintaan; harga dari `creditFormula` (biaya × kurs × margin). **DoD:** uji unit + live: tugas gagal mengembalikan kredit penuh; permintaan ganda tidak memotong dua kali; saldo tidak pernah negatif.
-- [ ] **AI-15 — Tukar poin → kredit.** Hanya jenis poin `PointType.exchangeable` (poin Ibadah tidak pernah), kurs dan batas harian/bulanan diatur admin, satu arah, transaksi + penguncian baris. **DoD:** e2e: dua penukaran bersamaan tidak bisa memakai poin yang sama dua kali; poin Ibadah ditolak.
+- [x] **AI-14 — Dompet Kredit AI.** `AiCreditLedger` (buku besar, saldo = jumlah baris), `ai-credit.util.ts` murni + uji: cadangkan → selesaikan sesuai biaya nyata → kembalikan bila gagal; kunci idempotensi per permintaan; harga dari `creditFormula` (biaya × kurs × margin). **DoD:** uji unit + live: tugas gagal mengembalikan kredit penuh; permintaan ganda tidak memotong dua kali; saldo tidak pernah negatif.
+- [x] **AI-15 — Tukar poin → kredit.** Hanya jenis poin `PointType.exchangeable` (poin Ibadah tidak pernah), kurs dan batas harian/bulanan diatur admin, satu arah, transaksi + penguncian baris. **DoD:** e2e: dua penukaran bersamaan tidak bisa memakai poin yang sama dua kali; poin Ibadah ditolak.
   > **Keputusan saat build (AI-00 #9):** kurs ___ poin = 1 Kredit AI; 1 Kredit AI ≈ USD ___ biaya model; margin ___ %; batas tukar ___ kredit/hari dan ___ kredit/bulan. Disimpan sebagai konfigurasi admin, bukan konstanta kode.
-- [ ] **AI-16 — Kuota bulanan per tier.** Kuota gratis per tier Keanggotaan (Anggota/Agen/Superagen/Digsan Family), hangus di akhir bulan; kredit hasil tukar poin berlaku 12 bulan (MB tahap 1 sebagai prasyarat; sebelum MB siap, satu kuota rata untuk semua). **DoD:** pergantian bulan mengisi ulang kuota tanpa menyentuh kredit hasil tukar.
-- [ ] **AI-17 — UI dompet.** Saldo + riwayat di web (`/profile` atau `/rewards`) dan mobile; **perkiraan biaya kredit tampil sebelum tombol ditekan**; persetujuan pemrosesan AI pihak ketiga per fitur (UU PDP). **DoD:** anggota tidak pernah terpotong kredit tanpa melihat perkiraannya lebih dulu.
+- [x] **AI-16 — Kuota bulanan per tier.** *(satu kuota rata sampai tier siap)* Kuota gratis per tier Keanggotaan (Anggota/Agen/Superagen/Digsan Family), hangus di akhir bulan; kredit hasil tukar poin berlaku 12 bulan (MB tahap 1 sebagai prasyarat; sebelum MB siap, satu kuota rata untuk semua). **DoD:** pergantian bulan mengisi ulang kuota tanpa menyentuh kredit hasil tukar.
+- [~] **AI-17 — UI dompet.** *(web selesai; mobile menyusul bersama fitur anggota Tahap 4)* Saldo + riwayat di web (`/profile` atau `/rewards`) dan mobile; **perkiraan biaya kredit tampil sebelum tombol ditekan**; persetujuan pemrosesan AI pihak ketiga per fitur (UU PDP). **DoD:** anggota tidak pernah terpotong kredit tanpa melihat perkiraannya lebih dulu.
 
 #### Tahap 4 — Fitur anggota
 

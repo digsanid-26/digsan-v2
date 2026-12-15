@@ -125,6 +125,56 @@ export class AiAdminController {
     return { data, summary: r.kind === 'text' ? r.text : '' };
   }
 
+  // ─── Kredit AI: konfigurasi kurs, margin, batas, kuota (AI-15/16) ──
+  @Get('credit-config')
+  async creditConfig() {
+    const keys = ['credit.config', 'exchange.config', 'quota.config'];
+    const rows = await this.prisma.aiSetting.findMany({ where: { key: { in: keys } } });
+    const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    return {
+      credit: map['credit.config'] ?? { usdPerCredit: 0.01, margin: 1.3 },
+      exchange: map['exchange.config'] ?? { pointsPerCredit: 0, dailyLimit: 20, monthlyLimit: 100 },
+      quota: map['quota.config'] ?? { monthlyCredits: 0 },
+    };
+  }
+
+  @Post('credit-config')
+  @ApiOperation({ summary: 'Set credit.config / exchange.config / quota.config — keputusan AI-00 #9' })
+  async setCreditConfig(@Body() body: { credit?: object; exchange?: { pointsPerCredit?: number; dailyLimit?: number; monthlyLimit?: number }; quota?: { monthlyCredits?: number } }) {
+    if (body.exchange?.pointsPerCredit != null && body.exchange.pointsPerCredit < 0)
+      throw new BadRequestException('kurs tidak boleh negatif');
+    if (body.quota?.monthlyCredits != null && body.quota.monthlyCredits < 0)
+      throw new BadRequestException('kuota tidak boleh negatif');
+    for (const [key, value] of Object.entries({ 'credit.config': body.credit, 'exchange.config': body.exchange, 'quota.config': body.quota })) {
+      if (!value) continue;
+      await this.prisma.aiSetting.upsert({
+        where: { key },
+        update: { value: value as object },
+        create: { key, value: value as object },
+      });
+    }
+    return this.creditConfig();
+  }
+
+  // Kalau point type belum ada yang exchangeable, penukaran tertutup — lihat
+  // endpoint ini untuk mengatur benderanya tanpa menyentuh DB langsung.
+  @Get('exchangeable-types')
+  async exchangeableTypes() {
+    const types = await this.prisma.pointType.findMany({ orderBy: { name: 'asc' } });
+    return types.map((t) => ({ name: t.name, label: t.label, exchangeable: t.exchangeable }));
+  }
+
+  @Post('exchangeable-types/:name')
+  async setExchangeableType(@Param('name') name: string, @Body() body: { exchangeable: boolean }) {
+    const t = await this.prisma.pointType.findUnique({ where: { name } });
+    if (!t) throw new BadRequestException('jenis poin tidak dikenal');
+    if (/ibadah/i.test(t.name) || /ibadah/i.test(t.label)) {
+      throw new BadRequestException('Poin Ibadah tidak pernah bisa ditukar — keputusan AI-00 #4');
+    }
+    await this.prisma.pointType.update({ where: { name }, data: { exchangeable: Boolean(body.exchangeable) } });
+    return { name, exchangeable: Boolean(body.exchangeable) };
+  }
+
   // ─── Tasks ─────────────────────────────────────────────────────
   @Get('tasks')
   async tasks() {

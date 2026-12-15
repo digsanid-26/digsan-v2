@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   Award,
+  Coins,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -24,6 +25,7 @@ const navItems = [
   { href: '/tree', label: 'Silsilah', icon: TreePine },
   { href: '/chat', label: 'Chat', icon: MessageSquare },
   { href: '/gamification', label: 'Gamifikasi', icon: Trophy },
+  { href: '/kredit-ai', label: 'Kredit AI', icon: Coins },
   { href: '/notifications', label: 'Notifikasi', icon: Bell },
 ];
 

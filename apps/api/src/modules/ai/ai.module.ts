@@ -3,10 +3,12 @@ import { AiGatewayService } from './ai-gateway.service';
 import { AiAdminController } from './ai-admin.controller';
 import { AiCatalogService } from './ai-catalog.service';
 import { AiJobService } from './ai-job.service';
+import { AiCreditService } from './ai-credit.service';
+import { AiMemberController } from './ai-member.controller';
 
 @Module({
-  controllers: [AiAdminController],
-  providers: [AiGatewayService, AiCatalogService, AiJobService],
-  exports: [AiGatewayService, AiCatalogService],
+  controllers: [AiAdminController, AiMemberController],
+  providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService],
+  exports: [AiGatewayService, AiCatalogService, AiCreditService],
 })
 export class AiModule {}

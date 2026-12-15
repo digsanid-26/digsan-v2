@@ -98,6 +98,9 @@ model User {
   mediaAssets      MediaAsset[]
   aiPromptVersions AiPromptVersion[]
   aiGenerations    AiGeneration[]
+  aiCreditLedger AiCreditLedger[]
+  /// Persetujuan pemrosesan AI pihak ketiga per fitur (UU PDP): { "member.bio.write": "2026-12-15T...", ... }
+  aiConsents    Json?            @map("ai_consents")
   aiJobs           AiJob[]
   aiAssets         AiAsset[]
   @@map("users")
@@ -1082,6 +1085,8 @@ model PointType {
   icon        String?
   color       String?
   isActive    Boolean  @default(true) @map("is_active")
+  /// Poin jenis ini boleh ditukar menjadi Kredit AI. Poin Ibadah SELALU false.
+  exchangeable Boolean  @default(false)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -2135,5 +2140,26 @@ model AiSetting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("ai_settings")
+}
+
+/// Buku besar Kredit AI — saldo = jumlah seluruh baris. Tidak pernah UPDATE/DELETE;
+/// kedaluwarsa kuota ditulis sebagai baris negatif (quota_expire).
+model AiCreditLedger {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount       Int // + grant/exchange/refund/koreksi; - cadangan/pemotongan/kedaluwarsa
+  kind         String // quota_grant | quota_expire | exchange | reserve | settle | refund | admin_adjust
+  /// Kunci idempotensi per permintaan — mis. reserve:<generationId>, settle:<generationId>, exchange:<uuid>.
+  refKey       String?   @unique @map("ref_key")
+  taskKey      String?   @map("task_key")
+  generationId String?   @map("generation_id")
+  meta         Json?
+  /// Kapan kredit ini hangus — kuota: akhir bulan; tukar poin: 12 bulan.
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("ai_credit_ledger")
 }
 

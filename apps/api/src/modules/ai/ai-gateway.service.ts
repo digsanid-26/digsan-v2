@@ -7,6 +7,8 @@ import { mayRunTask, effectivePrivacy, checkRateLimit, PolicyActor } from './ai-
 import { validateOutput, assertNoInventedNumbers } from './ai-output.util';
 import { checkBudget, monthStartUtc } from './ai-budget.util';
 import { renderTemplate, brandVars } from './ai-prompt.util';
+import { AiCreditService } from './ai-credit.service';
+import { estimateCostUsd, priceForTask } from './ai-credit.util';
 
 /**
  * AiGateway (AI-04, rancangan §3.6) — the single door for every AI call.
@@ -56,7 +58,9 @@ export class AiGatewayService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    
+    private readonly credits: AiCreditService,
+  private readonly config: ConfigService,
   ) {}
 
   async isMemberAiKilled(): Promise<boolean> {
@@ -173,11 +177,39 @@ export class AiGatewayService {
       if (!allowed) throw new BadRequestException(`Model tidak diizinkan untuk tugas ini: ${input.modelOverride}`);
       model = input.modelOverride;
     }
+    // Persetujuan PDP adalah validasi input — harus mendahului pemeriksaan
+    // infrastruktur (kunci), sama seperti validasi model di atas.
+    if (task.audience === 'member' && !actor.isAdmin && actor.userId) {
+      const memberRow = await this.prisma.user.findUnique({ where: { id: actor.userId }, select: { aiConsents: true } });
+      const consents = (memberRow?.aiConsents as Record<string, string> | null) ?? {};
+      if (!consents[task.key]) {
+        throw new ForbiddenException('Fitur ini memproses data Anda dengan AI pihak ketiga — berikan persetujuan lebih dulu di halaman dompet Kredit AI');
+      }
+    }
+
     const apiKey = resolveApiKey(process.env, task.audience);
     if (!apiKey) {
       const which = task.audience === 'member' ? 'OPENROUTER_API_KEY_MEMBER' : 'OPENROUTER_API_KEY_ADMIN';
       throw new ServiceUnavailableException(`Kunci AI belum diatur (${which}) — hubungi pengelola`);
     }
+    // ── 3b. Kredit anggota: persetujuan PDP → kuota → cadangkan ──
+    // Hanya untuk tugas audience member yang dijalankan non-admin. Admin yang
+    // menguji lewat panel tidak pernah dipotong kredit.
+    let creditRef: string | null = null;
+    let creditUserId: string | null = null;
+    let successCost: number | null = null;
+    const billedMember = task.audience === 'member' && !actor.isAdmin && actor.userId;
+    if (billedMember) {
+      await this.credits.ensureQuota(actor.userId!);
+      const modelRow = await this.prisma.aiModel.findFirst({ where: { slug: model }, select: { pricing: true } });
+      const cfg = await this.credits.creditConfig();
+      const estimated = estimateCostUsd(task.modality, modelRow?.pricing);
+      const creditsNeeded = priceForTask(task, estimated, cfg);
+      creditRef = `run:${Date.now()}:${Math.round(Math.random() * 1e9)}`;
+      creditUserId = actor.userId!;
+      await this.credits.reserve(creditUserId, creditRef, task.key, creditsNeeded);
+    }
+
     const zdr = privacy === 'zdr';
     const fallbackModels = (task.fallbackModels as string[] | null) ?? [];
     const params = { ...(task.params as object | null), ...(input.params ?? {}) } as any;
@@ -213,6 +245,7 @@ export class AiGatewayService {
           completionTokens: r.completionTokens, openrouterId: r.openrouterId,
           durationMs: Date.now() - started, inputSummary: this.summarize(task, prompt),
         });
+        successCost = r.costUsd ?? 0;
         return { kind: 'text', text: r.text, generationId, modelUsed: r.modelUsed, costUsd: r.costUsd };
       }
 
@@ -246,6 +279,7 @@ export class AiGatewayService {
             costUsd: r.costUsd, createdById: actor.userId, status: 'draft',
           },
         });
+        successCost = r.costUsd ?? 0;
         return { kind: 'image', mediaAssetId: media.id, url, generationId, modelUsed: r.modelUsed, costUsd: r.costUsd };
       }
 
@@ -263,6 +297,17 @@ export class AiGatewayService {
       });
       this.logger.warn(`AI run failed for ${taskKey}: ${(err as Error).message}`);
       throw new ServiceUnavailableException('AI sedang tidak dapat dijangkau — coba lagi nanti');
+    } finally {
+      // Selesaikan sesuai biaya nyata, atau kembalikan penuh bila gagal/ditolak.
+      // Kesalahan penyelesaian tidak boleh menenggelamkan hasil — dicatat saja.
+      if (creditRef && creditUserId) {
+        try {
+          if (successCost !== null) await this.credits.settle(creditUserId, creditRef, successCost);
+          else await this.credits.refund(creditUserId, creditRef);
+        } catch (creditErr) {
+          this.logger.warn(`kredit settle/refund ${creditRef}: ${(creditErr as Error).message}`);
+        }
+      }
     }
   }
 
