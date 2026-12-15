@@ -93,3 +93,45 @@ export function checkRateLimit(
 export function keyEnvForAudience(audience: string): 'OPENROUTER_API_KEY_ADMIN' | 'OPENROUTER_API_KEY_MEMBER' {
   return audience === 'member' ? 'OPENROUTER_API_KEY_MEMBER' : 'OPENROUTER_API_KEY_ADMIN';
 }
+
+// ─── Kebijakan foto anggota (AI-19, rancangan §4.2) ─────────────────────
+// Foto yang boleh diproses AI: diri sendiri, anak yang diwalikan, atau
+// Person yang dikelola (steward). TIDAK ADA tukar wajah/deepfake dalam bentuk apa pun.
+
+export type PhotoSubject =
+  | { kind: 'self' }
+  | { kind: 'child_in_custody'; personId: string }
+  | { kind: 'managed_person'; personId: string }
+  | { kind: 'other_person'; personId: string };
+
+/**
+ * Boleh-tidaknya memproses foto. `managesPerson` diisi pemanggil dari data
+ * kekerabatan (steward/early-access guardian) — fungsi ini tetap murni.
+ */
+export function mayProcessPhoto(
+  subject: PhotoSubject,
+  ctx: { managesPerson: (personId: string) => boolean },
+): { ok: boolean; message?: string } {
+  if (subject.kind === 'self') return { ok: true };
+  if (subject.kind === 'child_in_custody' || subject.kind === 'managed_person') {
+    return ctx.managesPerson(subject.personId)
+      ? { ok: true }
+      : { ok: false, message: 'Anda bukan pengelola profil orang ini' };
+  }
+  return { ok: false, message: 'Foto orang lain tidak boleh diproses AI tanpa pengelolaan profilnya' };
+}
+
+const FACE_MANIPULATION_PATTERNS = [
+  /tukar\s+wajah/i, /face\s*swap/i, /deep\s*fake/i, /deepfake/i,
+  /wajahnya?\s+(diganti|ditukar|diubah\s+menjadi)/i, /ganti\s+wajah/i,
+  /(masukkan|tempel|pindah)(kan)?\s+wajah/i, /wajah\s+(orang|dia|nya)\s+(ke|pada|di)/i,
+];
+
+/**
+ * Tukar wajah/deepfake ditolak kata per kata — berlaku untuk nama tugas,
+ * instruksi, maupun prompt, di semua fitur. Pola ini sengaja konservatif:
+ * permintaan restorasi/kolorisasi sah tidak pernah kena.
+ */
+export function isFaceManipulation(text: string): boolean {
+  return FACE_MANIPULATION_PATTERNS.some((p) => p.test(text));
+}

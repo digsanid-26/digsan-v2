@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useAuthApi } from '@/lib/hooks';
+import MemberAiButton from '@/app/components/MemberAiButton';
+import { mediaUrl } from '@/lib/media';
 import { Coins, ArrowRightLeft, ShieldCheck, ShieldOff, Loader2, Sparkles } from 'lucide-react';
 
 type HistoryRow = {
@@ -32,6 +34,8 @@ const KIND_LABEL: Record<string, string> = {
 // Tugas anggota yang tersedia saat ini — diperluas di Tahap 4.
 const MEMBER_TASKS = [
   { key: 'member.bio.write', label: 'Bantu tulis bio profil', desc: 'AI merapikan bio Anda dengan Bahasa Indonesia yang hangat.' },
+  { key: 'member.card', label: 'Kartu ucapan keluarga', desc: 'Teks ucapan untuk momen keluarga — Lebaran, ulang tahun, dan lainnya.' },
+  { key: 'member.photo.restore', label: 'Pulihkan foto lama', desc: 'Perbaiki goresan, pertajam, dan warnai foto hitam-putih.' },
 ];
 
 export default function KreditAiPage() {
@@ -43,6 +47,16 @@ export default function KreditAiPage() {
   const [msg, setMsg] = useState('');
   const [tasks, setTasks] = useState<Record<string, MemberTask>>({});
   const [busyConsent, setBusyConsent] = useState('');
+  const [momen, setMomen] = useState('Lebaran');
+  const [untuk, setUntuk] = useState('');
+  const [catatan, setCatatan] = useState('');
+  const [kartu, setKartu] = useState('');
+  const [namaSaya, setNamaSaya] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoSubject, setPhotoSubject] = useState<'self' | 'child_in_custody' | 'managed_person'>('self');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [restored, setRestored] = useState<{ url: string; originalUrl: string } | null>(null);
+  const [photoConsentNeeded, setPhotoConsentNeeded] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -63,6 +77,38 @@ export default function KreditAiPage() {
   }, [request]);
 
   useEffect(() => { load(); loadEstimates(); }, [load, loadEstimates]);
+
+  const doRestore = async () => {
+    if (!photoFile || photoBusy) return;
+    setPhotoBusy(true); setError(''); setRestored(null); setPhotoConsentNeeded(false);
+    try {
+      // 1. unggah foto asli (tidak pernah diubah)
+      // unggah memakai fetch langsung — FormData butuh boundary multipart, bukan JSON
+      const { getTokens } = await import('@/lib/auth');
+      const fd = new FormData();
+      fd.append('file', photoFile);
+      const upRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/ai/photo/upload`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getTokens()?.accessToken ?? ''}` },
+        body: fd,
+      });
+      const upJson = await upRes.json().catch(() => ({}));
+      if (!upRes.ok) throw new Error((upJson as { message?: string }).message ?? 'Gagal mengunggah foto');
+      const asset = ((upJson as { data?: { id: string } }).data ?? upJson) as { id: string };
+      // 2. pulihkan
+      const r = await request('/ai/photo/restore', {
+        method: 'POST',
+        body: JSON.stringify({ mediaAssetId: (asset as { id: string }).id, subject: photoSubject }),
+      });
+      const d = (r as { data?: { url: string; originalUrl: string } }).data ?? (r as { url: string; originalUrl: string });
+      setRestored(d);
+      load();
+    } catch (e) {
+      const m = (e as Error).message;
+      if (/persetujuan/i.test(m)) setPhotoConsentNeeded(true);
+      setError(m);
+    } finally { setPhotoBusy(false); }
+  };
 
   const doExchange = async () => {
     const p = parseInt(points, 10);
@@ -174,6 +220,73 @@ export default function KreditAiPage() {
             );
           })}
         </div>
+      </div>
+
+      {/* Kartu ucapan (AI-18) */}
+      <div className={card}>
+        <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Buat kartu ucapan</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-white/50">Teks ucapan siap kirim untuk keluarga — tinggal salin.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <select value={momen} onChange={(e) => setMomen(e.target.value)} className={input}>
+            {['Lebaran', 'Natal', 'Imlek', 'Nyepi', 'Waisak', 'Ulang tahun', 'Pernikahan', 'Duka cita'].map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <input value={untuk} onChange={(e) => setUntuk(e.target.value)} placeholder="Untuk (mis. Bude Painem)" className={input} />
+          <input value={namaSaya} onChange={(e) => setNamaSaya(e.target.value)} placeholder="Dari (nama Anda)" className={input} />
+          <input value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan tambahan (boleh kosong)" className={input} />
+        </div>
+        <div className="mt-3">
+          <MemberAiButton
+            taskKey="member.card"
+            label="Tulis ucapan"
+            disabled={!untuk.trim() || !namaSaya.trim()}
+            vars={() => ({ momen, untuk, dari: namaSaya, catatan: catatan || '-' })}
+            onResult={(text) => setKartu(text)}
+          />
+        </div>
+        {kartu && (
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-black/30">
+            <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-white/90">{kartu}</pre>
+            <button onClick={() => navigator.clipboard.writeText(kartu)} className="mt-2 text-xs text-emerald-600 underline">Salin</button>
+          </div>
+        )}
+      </div>
+
+      {/* Pemulihan foto (AI-19) */}
+      <div className={card}>
+        <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Pulihkan foto lama</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-white/50">
+          Perbaiki goresan, pertajam, dan warnai foto hitam-putih. Foto asli tetap tersimpan utuh;
+          hasil berlabel "Dipulihkan dengan AI". Hanya foto diri sendiri, anak yang diwalikan,
+          atau profil yang Anda kelola — tukar wajah tidak tersedia.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="file" accept="image/*" onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} className="text-xs text-slate-500" />
+          <select value={photoSubject} onChange={(e) => setPhotoSubject(e.target.value as typeof photoSubject)} className={input}>
+            <option value="self">Foto diri sendiri</option>
+            <option value="child_in_custody">Anak yang diwalikan</option>
+            <option value="managed_person">Profil yang saya kelola</option>
+          </select>
+          <button onClick={doRestore} disabled={!photoFile || photoBusy} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">
+            {photoBusy && <Loader2 size={12} className="animate-spin" />} Pulihkan
+          </button>
+        </div>
+        {photoConsentNeeded && (
+          <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">
+            Berikan persetujuan untuk "Pulihkan foto lama" di bagian Fitur AI untuk Anda di atas, lalu ulangi.
+          </p>
+        )}
+        {restored && (
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div>
+              <p className="mb-1 text-[10px] text-slate-400">Asli</p>
+              <img src={mediaUrl(restored.originalUrl)} alt="asli" className="w-full rounded-lg border border-slate-200 dark:border-white/10" />
+            </div>
+            <div>
+              <p className="mb-1 text-[10px] text-violet-500">Dipulihkan dengan AI</p>
+              <img src={mediaUrl(restored.url)} alt="dipulihkan" className="w-full rounded-lg border border-violet-200 dark:border-violet-500/30" />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Riwayat */}

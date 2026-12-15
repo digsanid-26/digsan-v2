@@ -18,6 +18,7 @@ async function upsertTask(def: {
   primaryModelSlug: string;
   fallbackModels?: string[];
   privacy?: string;
+  creditCost?: number;
   params?: Record<string, unknown>;
   limits?: Record<string, unknown>;
   prompt: { system: string; user: string; note?: string };
@@ -31,6 +32,7 @@ async function upsertTask(def: {
       primaryModelSlug: def.primaryModelSlug,
       fallbackModels: def.fallbackModels ?? [],
       privacy: def.privacy ?? 'standard',
+      creditCost: def.creditCost ?? null,
     },
     create: {
       key: def.key,
@@ -40,6 +42,7 @@ async function upsertTask(def: {
       primaryModelSlug: def.primaryModelSlug,
       fallbackModels: def.fallbackModels ?? [],
       privacy: def.privacy ?? 'standard',
+      creditCost: def.creditCost ?? null,
       params: (def.params ?? undefined) as any,
       limits: (def.limits ?? undefined) as any,
     },
@@ -132,7 +135,10 @@ async function main() {
       system:
         'Kamu membantu anggota menulis bio profilnya sendiri. Nada: {{brand.tone}}. ' +
         'Tulis orang pertama, jujur, tanpa mengarang prestasi atau gelar. Maksimal 120 kata.',
-      user: 'Tuliskan bio untuk: {{tentang}}',
+      user:
+        'Tuliskan bio orang pertama untuk {{nama}}. Fakta yang boleh dipakai: ' +
+        'pekerjaan: {{pekerjaan}}; hobi: {{hobi}}; pendidikan: {{pendidikan}}; tempat lahir: {{tempat_lahir}}. ' +
+        'Catatan anggota: {{tentang}}. Fakta kosong berarti jangan disebut. Jangan menambah fakta lain.',
     },
   });
 
@@ -320,6 +326,51 @@ async function main() {
     prompt: {
       system: 'Kamu asisten moderasi. Beri penilaian awal konten yang dilaporkan: skor keparahan 1-5, alasan singkat, dan rekomendasi (abaikan/peringatkan/hapus). Kamu TIDAK mengambil tindakan - keputusan mutlak di admin. Format tiga baris: "Skor: n", "Alasan: ...", "Rekomendasi: ..."',
       user: 'Konten dilaporkan karena: {{alasan_laporan}}. Konten: {{konten}}',
+    },
+  });
+
+  // -- AI-18: kartu ucapan keluarga --
+  await upsertTask({
+    key: 'member.card',
+    label: 'Kartu ucapan keluarga',
+    modality: 'text',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash',
+    fallbackModels: ['openai/gpt-4o-mini'],
+    privacy: 'zdr',
+    limits: { perMinute: 2, perDayPerUser: 15 },
+    params: { temperature: 0.8, max_tokens: 500 },
+    prompt: {
+      system:
+        'Kamu menulis kartu ucapan keluarga untuk anggota Digsan. Nada: {{brand.tone}}. ' +
+        'HANGAT, TULUS, TIDAK BERLEBIHAN. Maksimal 100 kata. Sesuaikan dengan momen dan latar ' +
+        'yang diberikan — jangan menyebut agama/tuhan bila momennya netral, jangan mengarang ' +
+        'detail keluarga yang tidak diberikan.',
+      user:
+        'Momen: {{momen}}. Untuk: {{untuk}}. Dari: {{dari}}. ' +
+        'Catatan tambahan (boleh kosong): {{catatan}}. Tulis ucapan siap kirim.',
+    },
+  });
+
+  // -- AI-19: pemulihan foto (gambar-ke-gambar, zdr) --
+  await upsertTask({
+    key: 'member.photo.restore',
+    label: 'Pulihkan foto lama',
+    modality: 'image',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash-image',
+    fallbackModels: [],
+    privacy: 'zdr',
+    limits: { perMinute: 1, perDayPerUser: 10 },
+    creditCost: 3,
+    params: { aspect_ratio: '1:1' },
+    prompt: {
+      system: '',
+      user:
+        'Restore this old photograph faithfully: repair scratches, tears, spots and fading; ' +
+        'sharpen details; natural colorization if black-and-white. Do NOT change faces, ' +
+        'expressions, poses, clothing, or composition. Do NOT add or remove people or objects. ' +
+        'Kembalikan persis orang yang sama, hanya lebih bersih dan jelas.',
     },
   });
 

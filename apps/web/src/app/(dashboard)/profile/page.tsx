@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getUser, clearAuth } from '@/lib/auth';
 import { useTheme } from '@/app/components/ThemeProvider';
+import MemberAiButton from '@/app/components/MemberAiButton';
 import { useAuthApi } from '@/lib/hooks';
 import { User, Mail, Lock, Eye, EyeOff, Briefcase, Heart, Check, Camera, MapPin, GraduationCap, Cake, Trash2 } from 'lucide-react';
 
@@ -233,6 +234,20 @@ export default function ProfilePage() {
 
           <div>
             <label className="block text-xs text-slate-500 dark:text-white/50 mb-1.5">Sekilas Info</label>
+            <MemberAiButton
+              taskKey="member.bio.write"
+              label="Bantu tulis dengan AI"
+              className="mb-2"
+              vars={() => ({
+                nama: form.fullName,
+                tentang: form.bio || '(kosong — tulis dari fakta di bawah)',
+                pekerjaan: form.occupation,
+                hobi: form.hobbies,
+                pendidikan: form.education,
+                tempat_lahir: form.birthPlace,
+              })}
+              onResult={(text) => setForm((f) => ({ ...f, bio: text.trim() }))}
+            />
             <textarea value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })}
               rows={3} placeholder="Ceritakan sedikit tentang diri Anda..."
               className="w-full px-4 py-2.5 rounded-xl text-sm outline-none border bg-white border-slate-200 text-slate-900 focus:border-blue-400 resize-none dark:bg-white/5 dark:border-white/15 dark:text-white" />
