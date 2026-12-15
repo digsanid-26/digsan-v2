@@ -45,10 +45,13 @@ export function useApi<T = any>(endpoint: string, options?: UseApiOptions) {
 }
 
 export function useAuthApi() {
-  const tokens = getTokens();
-
+  // Tokens are read inside the callback (not captured as a dependency):
+  // getTokens() returns a fresh object on every render, which would otherwise
+  // recreate `request` every render and re-fire any effect depending on it —
+  // an infinite fetch loop that hits the API rate limit (429).
   const request = useCallback(
     async <T = any>(endpoint: string, options: RequestInit = {}): Promise<T> => {
+      const tokens = getTokens();
       const res = await fetch(`${API_URL}${endpoint}`, {
         headers: {
           'Content-Type': 'application/json',
@@ -61,7 +64,7 @@ export function useAuthApi() {
       if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
       return json.data ?? json;
     },
-    [tokens],
+    [],
   );
 
   return { request };
