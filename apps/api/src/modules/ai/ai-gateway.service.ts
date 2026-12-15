@@ -1,0 +1,285 @@
+import { Injectable, Logger, BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { writeFileSync, mkdirSync } from 'fs';
+import { PrismaService } from '../../common/database/prisma.service';
+import { openRouterAdapter, resolveApiKey, AiBudgetCeilingError, AiProviderAdapter } from './openrouter.adapter';
+import { mayRunTask, effectivePrivacy, checkRateLimit, PolicyActor } from './ai-policy.util';
+import { validateOutput, assertNoInventedNumbers } from './ai-output.util';
+import { checkBudget, monthStartUtc } from './ai-budget.util';
+import { renderTemplate, brandVars } from './ai-prompt.util';
+
+/**
+ * AiGateway (AI-04, rancangan §3.6) — the single door for every AI call.
+ * Feature code asks for a TASK, never a model. The fixed pipeline:
+ *
+ *   1. policy (enabled, kill switch, audience, tier, rate limits)
+ *   2. budgets (global / task / audience — soft stop before the key ceiling)
+ *   3. render prompt (template + brand kit + input), enforce privacy
+ *   4. call the provider adapter with model fallbacks
+ *   5. validate output (schema, no invented numbers for invest tasks)
+ *   6. persist media to the library (MediaAsset + AiAsset)
+ *   7. record the generation with its real cost
+ *
+ * Member credits (step 2/7 of the full design) arrive in Tahap 3 — the
+ * credit service hooks into the marked seams without changing this flow.
+ */
+export interface AiActor {
+  userId: string | null;
+  isAdmin: boolean;
+  tier: string | null;
+}
+
+export interface AiRunInput {
+  vars?: Record<string, unknown>;
+  /** Extra instruction appended to the rendered user prompt. */
+  instruction?: string;
+  /** Absolute image URLs for image-to-image tasks. */
+  inputReferences?: string[];
+  params?: Record<string, unknown>;
+}
+
+export type AiRunResult =
+  | { kind: 'text'; text: string; generationId: string; modelUsed: string; costUsd: number | null }
+  | { kind: 'image'; mediaAssetId: string; url: string; generationId: string; modelUsed: string; costUsd: number | null };
+
+const KILL_SWITCH_KEY = 'memberAiKillSwitch';
+
+@Injectable()
+export class AiGatewayService {
+  private readonly logger = new Logger(AiGatewayService.name);
+
+  // The adapter is a plain object, not a DI token — swapping providers later
+  // happens here in one place (rancangan: antarmuka AiProviderAdapter).
+  private readonly adapter: AiProviderAdapter = openRouterAdapter;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+
+  async isMemberAiKilled(): Promise<boolean> {
+    const row = await this.prisma.aiSetting.findUnique({ where: { key: KILL_SWITCH_KEY } });
+    return row?.value === true;
+  }
+
+  async setMemberAiKilled(killed: boolean): Promise<void> {
+    await this.prisma.aiSetting.upsert({
+      where: { key: KILL_SWITCH_KEY },
+      update: { value: killed },
+      create: { key: KILL_SWITCH_KEY, value: killed },
+    });
+  }
+
+  /** Spend of the current UTC month, optionally filtered. */
+  private async monthSpend(where: Record<string, unknown>): Promise<number> {
+    const agg = await this.prisma.aiGeneration.aggregate({
+      _sum: { costUsd: true },
+      where: { createdAt: { gte: monthStartUtc(new Date()) }, status: 'success', ...where },
+    });
+    return agg._sum.costUsd ?? 0;
+  }
+
+  private async checkBudgets(task: { key: string; audience: string; budgetMonthlyUsd: number | null }): Promise<void> {
+    const budgets = await this.prisma.aiBudget.findMany({
+      where: {
+        OR: [
+          { scope: 'global' },
+          { scope: 'task', scopeKey: task.key },
+          { scope: 'audience', scopeKey: task.audience },
+        ],
+      },
+    });
+    for (const b of budgets) {
+      const where =
+        b.scope === 'task' ? { taskKey: task.key } :
+        b.scope === 'audience' ? { audience: task.audience } : {};
+      const spent = await this.monthSpend(where);
+      const check = checkBudget(spent, b.monthlyLimitUsd);
+      if (check.status === 'exhausted') {
+        throw new ServiceUnavailableException(check.message);
+      }
+      if (check.status === 'warn' && !b.warnNotifiedAt) {
+        this.logger.warn(`AI budget ${b.scope}/${b.scopeKey || '-'} at ${check.percentUsed.toFixed(0)}% of monthly limit`);
+        await this.prisma.aiBudget.update({ where: { id: b.id }, data: { warnNotifiedAt: new Date() } });
+      }
+    }
+    // Per-task budget column on the task itself.
+    if (task.budgetMonthlyUsd != null) {
+      const spent = await this.monthSpend({ taskKey: task.key });
+      const check = checkBudget(spent, task.budgetMonthlyUsd);
+      if (check.status === 'exhausted') throw new ServiceUnavailableException(check.message);
+    }
+  }
+
+  async run(taskKey: string, input: AiRunInput, actor: AiActor): Promise<AiRunResult> {
+    const started = Date.now();
+    const task = await this.prisma.aiTask.findUnique({
+      where: { key: taskKey },
+      include: { activePrompt: true },
+    });
+    if (!task) throw new BadRequestException(`Tugas AI tidak dikenal: ${taskKey}`);
+
+    // ── 1. Policy ────────────────────────────────────────────────
+    const policyTask = {
+      key: task.key, audience: task.audience, isEnabled: task.isEnabled,
+      privacy: task.privacy, minTier: task.minTier,
+      limits: task.limits as { perMinute?: number; perDayPerUser?: number } | null,
+    };
+    const policy = mayRunTask(policyTask, actor as PolicyActor, { memberAiKilled: await this.isMemberAiKilled() });
+    if (!policy.ok) throw new ForbiddenException(policy.message);
+
+    const limits = (task.limits as { perMinute?: number; perDayPerUser?: number } | null) ?? null;
+    if ((limits?.perMinute != null || limits?.perDayPerUser != null) && actor.userId) {
+      const minuteAgo = new Date(Date.now() - 60_000);
+      const dayAgo = new Date(Date.now() - 86_400_000);
+      const [lastMinute, today] = await Promise.all([
+        this.prisma.aiGeneration.count({ where: { actorUserId: actor.userId, taskKey, createdAt: { gte: minuteAgo } } }),
+        this.prisma.aiGeneration.count({ where: { actorUserId: actor.userId, taskKey, createdAt: { gte: dayAgo } } }),
+      ]);
+      const rl = checkRateLimit(limits, { lastMinute, today });
+      if (!rl.ok) throw new ForbiddenException(rl.message);
+    }
+
+    // ── 2. Budgets ───────────────────────────────────────────────
+    await this.checkBudgets(task);
+
+    // ── 3. Prompt + privacy ──────────────────────────────────────
+    const privacy = effectivePrivacy(policyTask);
+    if (!privacy) {
+      // Unsafe configuration — never let member data reach the provider.
+      await this.record(task, actor, 'rejected', { error: 'member task tanpa zdr' });
+      throw new ServiceUnavailableException('Konfigurasi privasi tugas ini belum aman — hubungi pengelola');
+    }
+    const kit = await this.prisma.aiBrandKit.findUnique({ where: { key: 'default' } });
+    const vars = { ...(input.vars ?? {}), brand: brandVars(kit) };
+    let prompt = task.activePrompt
+      ? renderTemplate(task.activePrompt.userTemplate, vars)
+      : String(input.vars?.prompt ?? '');
+    if (input.instruction) prompt = `${prompt}\n\n${input.instruction}`;
+    const system = task.activePrompt ? renderTemplate(task.activePrompt.systemTemplate, vars) : undefined;
+    if (!prompt.trim()) throw new BadRequestException('Prompt kosong — periksa templat tugas');
+
+    // ── 4. Provider call ─────────────────────────────────────────
+    const apiKey = resolveApiKey(process.env, task.audience);
+    if (!apiKey) {
+      const which = task.audience === 'member' ? 'OPENROUTER_API_KEY_MEMBER' : 'OPENROUTER_API_KEY_ADMIN';
+      throw new ServiceUnavailableException(`Kunci AI belum diatur (${which}) — hubungi pengelola`);
+    }
+    const zdr = privacy === 'zdr';
+    const model = task.primaryModelSlug;
+    const fallbackModels = (task.fallbackModels as string[] | null) ?? [];
+    const params = { ...(task.params as object | null), ...(input.params ?? {}) } as any;
+
+    try {
+      if (task.modality === 'text') {
+        const r = await this.adapter.generateText(apiKey, {
+          model, fallbackModels, system, prompt, params, zdr,
+        });
+        // ── 5. Validate ──────────────────────────────────────────
+        const numbersCheck = assertNoInventedNumbers(task.key, r.text);
+        if (!numbersCheck.ok) {
+          await this.record(task, actor, 'rejected', {
+            error: numbersCheck.errors.join('; '), modelUsed: r.modelUsed, costUsd: r.costUsd, durationMs: Date.now() - started,
+          });
+          throw new ServiceUnavailableException('Keluaran AI tidak memenuhi aturan — coba lagi atau hubungi pengelola');
+        }
+        if (task.outputSchema) {
+          let parsed: unknown = null;
+          try { parsed = JSON.parse(r.text); } catch { /* plain text stays */ }
+          if (parsed !== null) {
+            const v = validateOutput(task.outputSchema, parsed);
+            if (!v.ok) {
+              await this.record(task, actor, 'rejected', {
+                error: `skema: ${v.errors.join('; ')}`, modelUsed: r.modelUsed, costUsd: r.costUsd, durationMs: Date.now() - started,
+              });
+              throw new ServiceUnavailableException('Keluaran AI tidak sesuai format — coba lagi');
+            }
+          }
+        }
+        const generationId = await this.record(task, actor, 'success', {
+          modelUsed: r.modelUsed, costUsd: r.costUsd, promptTokens: r.promptTokens,
+          completionTokens: r.completionTokens, openrouterId: r.openrouterId,
+          durationMs: Date.now() - started, inputSummary: this.summarize(task, prompt),
+        });
+        return { kind: 'text', text: r.text, generationId, modelUsed: r.modelUsed, costUsd: r.costUsd };
+      }
+
+      if (task.modality === 'image') {
+        const r = await this.adapter.generateImage(apiKey, {
+          model, fallbackModels, prompt,
+          aspectRatio: (params as any)?.aspect_ratio ?? (params as any)?.aspectRatio,
+          inputReferences: input.inputReferences, zdr,
+        });
+        // ── 6. Persist media ─────────────────────────────────────
+        const ext = r.mediaType.includes('jpeg') || r.mediaType.includes('jpg') ? 'jpg'
+          : r.mediaType.includes('webp') ? 'webp' : 'png';
+        const fileName = `ai-${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`;
+        mkdirSync(`${process.cwd()}/public/uploads/media`, { recursive: true });
+        writeFileSync(`${process.cwd()}/public/uploads/media/${fileName}`, r.buffer);
+        const url = `/api/uploads/media/${fileName}`;
+        const media = await this.prisma.mediaAsset.create({
+          data: {
+            fileName, originalName: fileName, url, mimeType: r.mediaType,
+            size: r.buffer.length, uploadedById: actor.userId,
+          },
+        });
+        const generationId = await this.record(task, actor, 'success', {
+          modelUsed: r.modelUsed, costUsd: r.costUsd, openrouterId: r.openrouterId,
+          durationMs: Date.now() - started, inputSummary: this.summarize(task, prompt),
+        });
+        await this.prisma.aiAsset.create({
+          data: {
+            mediaAssetId: media.id, url, kind: 'image', taskKey: task.key,
+            prompt: task.audience === 'member' ? null : prompt, modelSlug: r.modelUsed,
+            costUsd: r.costUsd, createdById: actor.userId, status: 'draft',
+          },
+        });
+        return { kind: 'image', mediaAssetId: media.id, url, generationId, modelUsed: r.modelUsed, costUsd: r.costUsd };
+      }
+
+      throw new BadRequestException(`Modalitas belum didukung: ${task.modality}`);
+    } catch (err) {
+      if (err instanceof AiBudgetCeilingError) {
+        await this.record(task, actor, 'failed', { error: err.message, durationMs: Date.now() - started });
+        throw new ServiceUnavailableException('Batas belanja AI bulan ini tercapai — fitur dihentikan sementara');
+      }
+      if (err instanceof BadRequestException || err instanceof ForbiddenException || err instanceof ServiceUnavailableException) {
+        throw err;
+      }
+      await this.record(task, actor, 'failed', {
+        error: (err as Error).message?.substring(0, 500), durationMs: Date.now() - started,
+      });
+      this.logger.warn(`AI run failed for ${taskKey}: ${(err as Error).message}`);
+      throw new ServiceUnavailableException('AI sedang tidak dapat dijangkau — coba lagi nanti');
+    }
+  }
+
+  /** Never store full member input — a short summary is enough for the log. */
+  private summarize(task: { audience: string }, prompt: string): string {
+    const clean = prompt.replace(/\s+/g, ' ').trim();
+    return task.audience === 'member' ? clean.substring(0, 80) : clean.substring(0, 300);
+  }
+
+  private async record(
+    task: { id: string; key: string; audience: string },
+    actor: AiActor,
+    status: string,
+    extra: {
+      modelUsed?: string; costUsd?: number | null; promptTokens?: number | null;
+      completionTokens?: number | null; openrouterId?: string | null;
+      durationMs?: number; inputSummary?: string; error?: string;
+    },
+  ): Promise<string> {
+    const row = await this.prisma.aiGeneration.create({
+      data: {
+        taskId: task.id, taskKey: task.key, audience: task.audience,
+        modelSlug: extra.modelUsed ?? '-', actorUserId: actor.userId, status,
+        promptTokens: extra.promptTokens ?? null, completionTokens: extra.completionTokens ?? null,
+        costUsd: extra.costUsd ?? null, durationMs: extra.durationMs ?? null,
+        openrouterId: extra.openrouterId ?? null, inputSummary: extra.inputSummary ?? null,
+        error: extra.error ?? null,
+      },
+    });
+    return row.id;
+  }
+}

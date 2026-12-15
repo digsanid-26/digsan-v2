@@ -96,6 +96,10 @@ model User {
   cmsArticles      CmsArticle[]
   investAccess     InvestAccess[]
   mediaAssets      MediaAsset[]
+  aiPromptVersions AiPromptVersion[]
+  aiGenerations    AiGeneration[]
+  aiJobs           AiJob[]
+  aiAssets         AiAsset[]
   @@map("users")
 }
 
@@ -1927,3 +1931,209 @@ model MediaAsset {
   @@index([createdAt])
   @@map("media_assets")
 }
+
+// ================================================================
+// AI TERPUSAT (rancangan: docs/build-fitur-ai.md)
+// Semua pemakaian AI lewat "tugas" (AiTask), bukan model langsung.
+// ================================================================
+
+model AiProvider {
+  id           String  @id @default(cuid())
+  key          String  @unique // openrouter
+  baseUrl      String  @map("base_url")
+  keyEnvAdmin  String  @map("key_env_admin") // nama variabel env, bukan kuncinya
+  keyEnvMember String  @map("key_env_member")
+  isActive     Boolean @default(true) @map("is_active")
+
+  models AiModel[]
+
+  @@map("ai_providers")
+}
+
+model AiModel {
+  id            String    @id @default(cuid())
+  providerId    String    @map("provider_id")
+  slug          String // mis. google/gemini-2.5-flash
+  name          String
+  inputKinds    Json      @map("input_kinds") // ["text","image"]
+  outputKind    String    @map("output_kind") // text | image | video | audio | embedding
+  pricing       Json?     // mentah dari katalog penyedia
+  contextLength Int?      @map("context_length")
+  supportsZdr   Boolean   @default(false) @map("supports_zdr")
+  isEnabled     Boolean   @default(false) @map("is_enabled") // admin yang mengizinkan
+  isStale       Boolean   @default(false) @map("is_stale") // hilang dari katalog
+  syncedAt      DateTime? @map("synced_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  provider AiProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, slug])
+  @@index([outputKind, isEnabled])
+  @@map("ai_models")
+}
+
+model AiTask {
+  id               String   @id @default(cuid())
+  key              String   @unique // mis. cms.article.draft
+  label            String
+  modality         String // text | image | video | speech | transcribe | embed
+  audience         String // admin | member
+  primaryModelSlug String   @map("primary_model_slug")
+  fallbackModels   Json     @default("[]") @map("fallback_models") // array slug
+  promptVersionId  String?  @unique @map("prompt_version_id")
+  params           Json?
+  outputSchema     Json?    @map("output_schema")
+  privacy          String   @default("standard") // standard | zdr — member wajib zdr
+  creditCost       Int?     @map("credit_cost")
+  creditFormula    String?  @map("credit_formula")
+  limits           Json?    // { perMinute, perDayPerUser, maxOutput }
+  budgetMonthlyUsd Float?   @map("budget_monthly_usd")
+  minTier          String?  @map("min_tier")
+  isEnabled        Boolean  @default(true) @map("is_enabled")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  promptVersions AiPromptVersion[]
+  activePrompt   AiPromptVersion?  @relation("ActivePrompt", fields: [promptVersionId], references: [id], onDelete: SetNull)
+  generations    AiGeneration[]
+  jobs           AiJob[]
+
+  @@index([audience, isEnabled])
+  @@map("ai_tasks")
+}
+
+model AiPromptVersion {
+  id             String   @id @default(cuid())
+  taskId         String   @map("task_id")
+  version        Int
+  systemTemplate String   @map("system_template") @db.Text
+  userTemplate   String   @map("user_template") @db.Text
+  note           String?
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  task      AiTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  activeFor AiTask? @relation("ActivePrompt")
+
+  @@unique([taskId, version])
+  @@map("ai_prompt_versions")
+}
+
+model AiBrandKit {
+  id        String   @id @default(cuid())
+  key       String   @unique @default("default")
+  tone      String // nada bahasa merek
+  palette   Json?    // warna merek
+  fonts     Json?
+  avoidWords Json?   @map("avoid_words") // kata/frasa yang dihindari
+  taglines  Json?    // contoh tagline
+  logoAssetId String? @map("logo_asset_id")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_brand_kits")
+}
+
+model AiGeneration {
+  id               String   @id @default(cuid())
+  taskId           String?  @map("task_id")
+  taskKey          String   @map("task_key") // disalin agar log bertahan bila tugas berubah
+  audience         String
+  modelSlug        String   @map("model_slug") // model yang benar-benar dipakai
+  actorUserId      String?  @map("actor_user_id")
+  status           String // success | failed | rejected
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  costUsd          Float?   @map("cost_usd") // biaya nyata dari usage.cost
+  durationMs       Int?     @map("duration_ms")
+  openrouterId     String?  @map("openrouter_id")
+  inputSummary     String?  @map("input_summary") // ringkasan, bukan isi lengkap (privasi)
+  feedback         Int?     // 1 = 👍, -1 = 👎
+  error            String?
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  task  AiTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  actor User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([taskKey, createdAt])
+  @@index([audience, createdAt])
+  @@map("ai_generations")
+}
+
+model AiJob {
+  id        String    @id @default(cuid())
+  taskId    String?   @map("task_id")
+  taskKey   String    @map("task_key")
+  kind      String // video | batch
+  status    String    @default("pending") // pending | running | done | failed
+  input     Json
+  result    Json?
+  error     String?
+  attempts  Int       @default(0)
+  actorUserId String? @map("actor_user_id")
+  runAfter  DateTime  @default(now()) @map("run_after")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  task  AiTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  actor User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, runAfter])
+  @@map("ai_jobs")
+}
+
+model AiAsset {
+  id           String   @id @default(cuid())
+  mediaAssetId String?  @map("media_asset_id") // tautan ke pustaka Media Manager
+  url          String // salinan url untuk ketahanan
+  kind         String // image | video | audio
+  taskKey      String   @map("task_key")
+  prompt       String?  @db.Text
+  modelSlug    String?  @map("model_slug")
+  costUsd      Float?   @map("cost_usd")
+  createdById  String?  @map("created_by_id")
+  status       String   @default("draft") // draft | used | archived
+  meta         Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  usages    AiAssetUsage[]
+
+  @@index([status, createdAt])
+  @@index([taskKey])
+  @@map("ai_assets")
+}
+
+model AiAssetUsage {
+  id      String @id @default(cuid())
+  assetId String @map("asset_id")
+  refType String @map("ref_type") // banner | hero_slide | article | post | profile
+  refId   String @map("ref_id")
+
+  asset AiAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, refType, refId])
+  @@map("ai_asset_usages")
+}
+
+model AiBudget {
+  id             String  @id @default(cuid())
+  scope          String // global | task | audience
+  scopeKey       String  @default("") @map("scope_key") // taskKey / audience / kosong untuk global
+  monthlyLimitUsd Float  @map("monthly_limit_usd")
+  warnNotifiedAt DateTime? @map("warn_notified_at") // peringatan 80% terakhir
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([scope, scopeKey])
+  @@map("ai_budgets")
+}
+
+model AiSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_settings")
+}
+

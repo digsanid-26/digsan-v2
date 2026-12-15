@@ -1,0 +1,270 @@
+/**
+ * OpenRouter adapter (AI-03, rancangan §3.1/§8). The ONLY place in the
+ * codebase allowed to call openrouter.ai. Returns raw results — persistence,
+ * budget logging and asset storage belong to the gateway.
+ *
+ * Key separation: admin tasks use OPENROUTER_API_KEY_ADMIN (falling back to
+ * the legacy OPENROUTER_API_KEY so the Ads Builder never breaks), member
+ * tasks use OPENROUTER_API_KEY_MEMBER. A member task must never touch the
+ * admin key (and vice versa) — the gateway passes the audience and this
+ * adapter resolves exactly one key.
+ */
+
+export interface AiTextRequest {
+  model: string;
+  fallbackModels?: string[];
+  system?: string;
+  prompt: string;
+  params?: { temperature?: number; max_tokens?: number; response_format?: unknown } | null;
+  zdr: boolean;
+}
+
+export interface AiImageRequest {
+  model: string;
+  fallbackModels?: string[];
+  prompt: string;
+  aspectRatio?: string;
+  inputReferences?: string[]; // absolute image URLs for image-to-image
+  zdr: boolean;
+}
+
+export interface AiTextResult {
+  text: string;
+  modelUsed: string;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  costUsd: number | null;
+  openrouterId: string | null;
+}
+
+export interface AiImageResult {
+  /** Raw image bytes; the caller decides where to store them. */
+  buffer: Buffer;
+  mediaType: string;
+  modelUsed: string;
+  costUsd: number | null;
+  openrouterId: string | null;
+}
+
+/** Thrown when OpenRouter rejects the key's spending ceiling (402/403). */
+export class AiBudgetCeilingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AiBudgetCeilingError';
+  }
+}
+
+export class AiProviderError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+  ) {
+    super(message);
+    this.name = 'AiProviderError';
+  }
+}
+
+export interface AiProviderAdapter {
+  generateText(apiKey: string, req: AiTextRequest): Promise<AiTextResult>;
+  generateImage(apiKey: string, req: AiImageRequest): Promise<AiImageResult>;
+}
+
+const BASE = 'https://openrouter.ai/api/v1';
+
+function zdrHeaders(zdr: boolean): Record<string, string> {
+  // Zero data retention: never let the provider store/train on this request.
+  return zdr ? { 'X-Data-Collection': 'deny' } : {};
+}
+
+function providerBody(zdr: boolean): Record<string, unknown> {
+  return zdr ? { provider: { zdr: true, data_collection: 'deny' } } : {};
+}
+
+async function readError(res: Response): Promise<never> {
+  const text = await res.text().catch(() => '');
+  if (res.status === 402 || res.status === 403) {
+    throw new AiBudgetCeilingError(
+      `Plafon key OpenRouter tercapai (${res.status}): ${text.substring(0, 200)}`,
+    );
+  }
+  throw new AiProviderError(`OpenRouter ${res.status}: ${text.substring(0, 300)}`, res.status);
+}
+
+function extractCost(data: any): number | null {
+  const cost = data?.usage?.cost;
+  return typeof cost === 'number' && Number.isFinite(cost) ? cost : null;
+}
+
+/** Model array for fallback: OpenRouter tries them in order. */
+function modelArray(primary: string, fallback?: string[]): string | string[] {
+  const all = [primary, ...(fallback ?? [])].filter(Boolean);
+  return all.length > 1 ? all : primary;
+}
+
+export const openRouterAdapter: AiProviderAdapter = {
+  async generateText(apiKey, req) {
+    const messages: any[] = [];
+    if (req.system) messages.push({ role: 'system', content: req.system });
+    messages.push({ role: 'user', content: req.prompt });
+
+    const body: any = {
+      model: modelArray(req.model, req.fallbackModels),
+      messages,
+      usage: { include: true },
+      ...providerBody(req.zdr),
+    };
+    if (req.params?.temperature != null) body.temperature = req.params.temperature;
+    if (req.params?.max_tokens != null) body.max_tokens = req.params.max_tokens;
+    if (req.params?.response_format) body.response_format = req.params.response_format;
+
+    const res = await fetch(`${BASE}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Title': 'Digsan AI',
+        ...zdrHeaders(req.zdr),
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) await readError(res);
+    const data = await res.json() as any;
+    const text = data?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) {
+      throw new AiProviderError('OpenRouter returned no text content', null);
+    }
+    return {
+      text,
+      modelUsed: data?.model ?? req.model,
+      promptTokens: data?.usage?.prompt_tokens ?? null,
+      completionTokens: data?.usage?.completion_tokens ?? null,
+      costUsd: extractCost(data),
+      openrouterId: data?.id ?? null,
+    };
+  },
+
+  async generateImage(apiKey, req) {
+    const models = [req.model, ...(req.fallbackModels ?? [])].filter(Boolean);
+    let lastError: Error | null = null;
+
+    for (const model of models) {
+      try {
+        return await generateImageWithModel(apiKey, model, req);
+      } catch (err) {
+        // Spending ceilings are terminal — trying the next model would hit
+        // the same key ceiling and waste time.
+        if (err instanceof AiBudgetCeilingError) throw err;
+        lastError = err as Error;
+      }
+    }
+    throw lastError ?? new AiProviderError('Semua model gambar gagal', null);
+  },
+};
+
+async function generateImageWithModel(apiKey: string, model: string, req: AiImageRequest): Promise<AiImageResult> {
+  // Strategy 1: dedicated /images endpoint (moved from the Ads Builder).
+  const inputRefs = (req.inputReferences ?? []).filter(Boolean).map((url) => ({
+    type: 'image_url',
+    image_url: { url },
+  }));
+  try {
+    const imagesBody: any = {
+      model,
+      prompt: req.prompt,
+      aspect_ratio: req.aspectRatio || '1:1',
+      n: 1,
+      ...providerBody(req.zdr),
+    };
+    if (inputRefs.length > 0) imagesBody.input_references = inputRefs;
+
+    const res = await fetch(`${BASE}/images`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        ...zdrHeaders(req.zdr),
+      },
+      body: JSON.stringify(imagesBody),
+    });
+    if (res.ok) {
+      const data = await res.json() as any;
+      const first = data?.data?.[0];
+      if (first?.b64_json) {
+        return {
+          buffer: Buffer.from(first.b64_json, 'base64'),
+          mediaType: first.media_type || 'image/png',
+          modelUsed: model,
+          costUsd: extractCost(data),
+          openrouterId: data?.id ?? null,
+        };
+      }
+    } else if (res.status === 402 || res.status === 403) {
+      await readError(res);
+    }
+    // Any other failure falls through to the chat-completions strategy.
+  } catch (err) {
+    if (err instanceof AiBudgetCeilingError) throw err;
+    // network/parse errors fall through to strategy 2
+  }
+
+  // Strategy 2: chat completions with image modality (Gemini-style).
+  const content: any[] = [{ type: 'text', text: req.prompt }, ...inputRefs];
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'X-Title': 'Digsan AI',
+      ...zdrHeaders(req.zdr),
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'user', content }],
+      modalities: ['image', 'text'],
+      usage: { include: true },
+      ...providerBody(req.zdr),
+    }),
+  });
+  if (!res.ok) await readError(res);
+  const data = await res.json() as any;
+  const message = data?.choices?.[0]?.message;
+
+  let dataUrl: string | null = null;
+  if (Array.isArray(message?.images)) {
+    for (const img of message.images) {
+      if (img?.image_url?.url) { dataUrl = img.image_url.url; break; }
+    }
+  }
+  if (!dataUrl && Array.isArray(message?.content)) {
+    for (const part of message.content) {
+      if (part?.type === 'image_url' && part?.image_url?.url) { dataUrl = part.image_url.url; break; }
+    }
+  }
+  if (!dataUrl && typeof message?.content === 'string' && message.content.startsWith('data:image/')) {
+    dataUrl = message.content;
+  }
+  if (!dataUrl) throw new AiProviderError('OpenRouter returned no image', null);
+
+  const match = dataUrl.match(/^data:(image\/[a-z+]+);base64,(.+)$/);
+  if (!match) throw new AiProviderError('Image data URL malformed', null);
+  return {
+    buffer: Buffer.from(match[2], 'base64'),
+    mediaType: match[1],
+    modelUsed: data?.model ?? model,
+    costUsd: extractCost(data),
+    openrouterId: data?.id ?? null,
+  };
+}
+
+/**
+ * Resolve the API key for an audience from the environment.
+ * Admin falls back to the legacy OPENROUTER_API_KEY so existing setups keep
+ * working; member tasks have NO fallback — without the member key they must
+ * never silently spend on the admin key (rancangan §3.1).
+ */
+export function resolveApiKey(env: NodeJS.ProcessEnv, audience: string): string | null {
+  if (audience === 'member') {
+    return env.OPENROUTER_API_KEY_MEMBER || null;
+  }
+  return env.OPENROUTER_API_KEY_ADMIN || env.OPENROUTER_API_KEY || null;
+}

@@ -11,6 +11,7 @@ import { TreeModule } from './modules/tree/tree.module';
 import { JobModule } from './modules/job/job.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { AiModule } from './modules/ai/ai.module';
 import { CmsModule } from './modules/cms/cms.module';
 import { InvestModule } from './modules/invest/invest.module';
 import { GamificationModule } from './modules/gamification/gamification.module';
@@ -49,6 +50,7 @@ import { HealthController } from './health.controller';
     JobModule,
     NotificationModule,
     AdminModule,
+    AiModule,
     CmsModule,
     InvestModule,
     GamificationModule,

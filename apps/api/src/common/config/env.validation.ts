@@ -98,10 +98,20 @@ export class EnvironmentVariables {
   @IsOptional()
   FONNTE_API_KEY: string;
 
-  // OpenRouter AI (optional — for Ads Builder image generation)
+  // OpenRouter AI. Legacy single key — still read as the admin fallback so
+  // existing setups never break (rancangan AI §3.1).
   @IsString()
   @IsOptional()
   OPENROUTER_API_KEY: string;
+
+  // Per-audience keys with independent monthly USD ceilings in OpenRouter.
+  @IsString()
+  @IsOptional()
+  OPENROUTER_API_KEY_ADMIN?: string;
+
+  @IsString()
+  @IsOptional()
+  OPENROUTER_API_KEY_MEMBER?: string;
 
   // Genealogy graph dual-write (Fase 1). 'true' mirrors every legacy tree
   // write into persons/parentages/unions; anything else disables it.
