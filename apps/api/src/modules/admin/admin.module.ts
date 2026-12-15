@@ -11,9 +11,10 @@ import { JobAdminController } from './job-admin.controller';
 import { JobAdminService } from './job-admin.service';
 import { MediaAdminController } from './media-admin.controller';
 import { NotificationModule } from '../notification/notification.module';
+import { AiModule } from '../ai/ai.module';
 
 @Module({
-  imports: [NotificationModule],
+  imports: [NotificationModule, AiModule],
   controllers: [MediaAdminController, AdminController, EmailSettingsController, GamificationAdminController, AdvertisingAdminController, JobAdminController],
   providers: [AdminService, EmailSettingsService, GamificationAdminService, AdvertisingAdminService, JobAdminService],
 })

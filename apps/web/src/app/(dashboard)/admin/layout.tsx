@@ -19,6 +19,7 @@ import {
   FolderTree,
   Package,
   Image,
+  Bot,
 } from 'lucide-react';
 import { useAuth } from '@/components/providers/auth-provider';
 
@@ -34,6 +35,7 @@ const adminNav = [
   { href: '/admin/cms', label: 'CMS Homepage', icon: Newspaper },
   { href: '/admin/invest', label: 'Investasi', icon: TrendingUp },
   { href: '/admin/media', label: 'Media Manager', icon: Image },
+  { href: '/admin/ai', label: 'Digsan AI', icon: Bot },
   { href: '/admin/settings', label: 'Pengaturan', icon: Settings },
 ];
 

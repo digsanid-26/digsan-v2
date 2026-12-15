@@ -33,6 +33,8 @@ export interface AiRunInput {
   vars?: Record<string, unknown>;
   /** Extra instruction appended to the rendered user prompt. */
   instruction?: string;
+  /** Admin-picked model — must be catalog-enabled with the right output kind. */
+  modelOverride?: string;
   /** Absolute image URLs for image-to-image tasks. */
   inputReferences?: string[];
   params?: Record<string, unknown>;
@@ -160,13 +162,23 @@ export class AiGatewayService {
     if (!prompt.trim()) throw new BadRequestException('Prompt kosong — periksa templat tugas');
 
     // ── 4. Provider call ─────────────────────────────────────────
+    // Input validation comes before any infrastructure check: a client-
+    // supplied model outside the enabled catalog is a 400 even when the
+    // provider key is missing (AI-07 DoD).
+    let model = task.primaryModelSlug;
+    if (input.modelOverride && input.modelOverride !== model) {
+      const allowed = await this.prisma.aiModel.findFirst({
+        where: { slug: input.modelOverride, isEnabled: true, isStale: false, outputKind: task.modality === 'speech' ? 'audio' : task.modality },
+      });
+      if (!allowed) throw new BadRequestException(`Model tidak diizinkan untuk tugas ini: ${input.modelOverride}`);
+      model = input.modelOverride;
+    }
     const apiKey = resolveApiKey(process.env, task.audience);
     if (!apiKey) {
       const which = task.audience === 'member' ? 'OPENROUTER_API_KEY_MEMBER' : 'OPENROUTER_API_KEY_ADMIN';
       throw new ServiceUnavailableException(`Kunci AI belum diatur (${which}) — hubungi pengelola`);
     }
     const zdr = privacy === 'zdr';
-    const model = task.primaryModelSlug;
     const fallbackModels = (task.fallbackModels as string[] | null) ?? [];
     const params = { ...(task.params as object | null), ...(input.params ?? {}) } as any;
 

@@ -375,7 +375,7 @@ function BuilderTab() {
 
   const inputCls = 'w-full px-3 py-2 rounded-lg text-sm outline-none border bg-white border-slate-200 text-slate-900 focus:border-blue-400 dark:bg-[#0a0e1a] dark:border-white/15 dark:text-white';
 
-  const aiModels = [
+  const aiModelsFallback = [
     { value: 'google/gemini-2.5-flash-image', label: 'Google Gemini 2.5 Flash Image (Nano Banana)' },
     { value: 'google/gemini-3.1-flash-image', label: 'Google Gemini 3.1 Flash Image (Nano Banana 2)' },
     { value: 'google/gemini-3.1-flash-image-preview', label: 'Google Gemini 3.1 Flash Image Preview' },
@@ -405,6 +405,19 @@ function BuilderTab() {
     { value: 'sourceful/riverflow-v2.5-fast', label: 'Sourceful Riverflow V2.5 Fast' },
     { value: 'x-ai/grok-imagine-image-quality', label: 'Grok Imagine Image Quality' },
   ];
+
+  // Model dropdown comes from the enabled catalog (AI-07); the hardcoded
+  // list is only a fallback while the catalog has not been synced.
+  const [catalogModels, setCatalogModels] = useState<{ value: string; label: string }[]>([]);
+  useEffect(() => {
+    apiRequest('/admin/ai/models?outputKind=image&enabledOnly=true')
+      .then((rows: any) => {
+        const list = (Array.isArray(rows) ? rows : []).map((m: any) => ({ value: m.slug, label: m.name }));
+        if (list.length > 0) setCatalogModels(list);
+      })
+      .catch(() => {});
+  }, []);
+  const aiModels = catalogModels.length > 0 ? catalogModels : aiModelsFallback;
 
   const handleUploadAttachments = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -446,11 +459,7 @@ function BuilderTab() {
         body: JSON.stringify({ prompt, includeText, textContent, fontFamily, colorScheme, aspectRatio, style, model, attachments: attachments.filter(Boolean) }),
       });
       setResult(data);
-      // register the generated file in the media library (fire and forget)
-      apiRequest('/admin/media/register', {
-        method: 'POST',
-        body: JSON.stringify({ url: data.imageUrl, originalName: `AI — ${(prompt || '').slice(0, 60)}` }),
-      }).catch(() => {});
+      // the file is already registered in the media library by the AI gateway
     } catch (err: any) {
       setError(err.message || 'Gagal generate gambar');
     }
