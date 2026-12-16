@@ -31,11 +31,15 @@ const KIND_LABEL: Record<string, string> = {
   admin_adjust: 'Penyesuaian admin',
 };
 
-// Tugas anggota yang tersedia saat ini — diperluas di Tahap 4.
+// Tugas anggota yang tersedia saat ini.
 const MEMBER_TASKS = [
   { key: 'member.bio.write', label: 'Bantu tulis bio profil', desc: 'AI merapikan bio Anda dengan Bahasa Indonesia yang hangat.' },
   { key: 'member.card', label: 'Kartu ucapan keluarga', desc: 'Teks ucapan untuk momen keluarga — Lebaran, ulang tahun, dan lainnya.' },
   { key: 'member.photo.restore', label: 'Pulihkan foto lama', desc: 'Perbaiki goresan, pertajam, dan warnai foto hitam-putih.' },
+  { key: 'member.family.story', label: 'Kisah keluarga', desc: 'Kisah naratif dari fakta silsilah Anda — hubungan tidak ditebak.' },
+  { key: 'member.oral.history', label: 'Sejarah lisan', desc: 'Rekaman cerita ditranskripsikan dan dirapikan menjadi catatan.' },
+  { key: 'member.memorial.draft', label: 'Draf kenangan Persemayaman', desc: 'Teks khidmat untuk mengenang almarhum/ah.' },
+  { key: 'member.translate', label: 'Terjemahan dokumen', desc: 'Jawa, Sunda, Belanda lama ke Bahasa Indonesia.' },
 ];
 
 export default function KreditAiPage() {
@@ -57,6 +61,26 @@ export default function KreditAiPage() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [restored, setRestored] = useState<{ url: string; originalUrl: string } | null>(null);
   const [photoConsentNeeded, setPhotoConsentNeeded] = useState(false);
+  const [story, setStory] = useState('');
+  const [storyBusy, setStoryBusy] = useState(false);
+  const [storyConsentNeeded, setStoryConsentNeeded] = useState(false);
+  const [trTeks, setTrTeks] = useState('');
+  const [trDari, setTrDari] = useState('Jawa');
+  const [trHasil, setTrHasil] = useState('');
+  const [memNama, setMemNama] = useState('');
+  const [memFakta, setMemFakta] = useState('');
+  const [memKenangan, setMemKenangan] = useState('');
+  const [memHasil, setMemHasil] = useState('');
+  // Sejarah lisan (AI-21)
+  type OralTarget = { id: string; displayName: string; relation?: string | null };
+  type OralNote = { id: string; text: string; audioUrl: string | null; createdAt: string };
+  const [oralTargets, setOralTargets] = useState<OralTarget[]>([]);
+  const [oralPerson, setOralPerson] = useState('');
+  const [oralTeller, setOralTeller] = useState('');
+  const [oralFile, setOralFile] = useState<File | null>(null);
+  const [oralBusy, setOralBusy] = useState(false);
+  const [oralNotes, setOralNotes] = useState<OralNote[]>([]);
+  const [oralConsentNeeded, setOralConsentNeeded] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +101,75 @@ export default function KreditAiPage() {
   }, [request]);
 
   useEffect(() => { load(); loadEstimates(); }, [load, loadEstimates]);
+
+  // Daftar subjek cerita: diri sendiri + profil yang dikelola
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await request('/genealogy/me/stewardships');
+        const d = (r as { data?: { me?: { personId: string } | null; persons?: { id: string; displayName: string; relation?: string | null }[] } }).data
+          ?? (r as { me?: { personId: string } | null; persons?: { id: string; displayName: string; relation?: string | null }[] });
+        const targets: OralTarget[] = [];
+        if (d.me?.personId) targets.push({ id: d.me.personId, displayName: 'Diri saya sendiri' });
+        for (const p of d.persons ?? []) targets.push({ id: p.id, displayName: p.displayName, relation: p.relation });
+        setOralTargets(targets);
+        if (targets.length && !oralPerson) setOralPerson(targets[0].id);
+      } catch { /* silsilah belum ada — seksi ini tidak bisa dipakai */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
+
+  const loadOralNotes = useCallback(async (personId: string) => {
+    if (!personId) { setOralNotes([]); return; }
+    try {
+      const r = await request(`/ai/oral-history/${personId}`);
+      setOralNotes(((r as { data?: OralNote[] }).data ?? r) as OralNote[]);
+    } catch { setOralNotes([]); }
+  }, [request]);
+
+  useEffect(() => { loadOralNotes(oralPerson); }, [oralPerson, loadOralNotes]);
+
+  const doOralHistory = async () => {
+    if (!oralFile || !oralPerson || oralBusy) return;
+    setOralBusy(true); setError(''); setOralConsentNeeded(false);
+    try {
+      const { getTokens } = await import('@/lib/auth');
+      const fd = new FormData();
+      fd.append('file', oralFile);
+      fd.append('personId', oralPerson);
+      if (oralTeller.trim()) fd.append('storyteller', oralTeller.trim());
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/ai/oral-history`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getTokens()?.accessToken ?? ''}` },
+        body: fd,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json as { message?: string }).message ?? 'Transkripsi gagal');
+      setOralFile(null); setOralTeller('');
+      await loadOralNotes(oralPerson);
+      load();
+      setMsg('Cerita tersimpan sebagai catatan di profil — audio asli tetap dapat diputar.');
+    } catch (e) {
+      const m = (e as Error).message;
+      if (/persetujuan/i.test(m)) setOralConsentNeeded(true);
+      setError(m);
+    } finally { setOralBusy(false); }
+  };
+
+  const doStory = async () => {
+    if (storyBusy) return;
+    setStoryBusy(true); setError(''); setStory(''); setStoryConsentNeeded(false);
+    try {
+      const r = await request('/ai/story', { method: 'POST', body: '{}' });
+      const d = (r as { data?: { story: string } }).data ?? (r as { story: string });
+      setStory(d.story ?? '');
+      load();
+    } catch (e) {
+      const m = (e as Error).message;
+      if (/persetujuan/i.test(m)) setStoryConsentNeeded(true);
+      setError(m);
+    } finally { setStoryBusy(false); }
+  };
 
   const doRestore = async () => {
     if (!photoFile || photoBusy) return;
@@ -285,6 +378,129 @@ export default function KreditAiPage() {
               <p className="mb-1 text-[10px] text-violet-500">Dipulihkan dengan AI</p>
               <img src={mediaUrl(restored.url)} alt="dipulihkan" className="w-full rounded-lg border border-violet-200 dark:border-violet-500/30" />
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Kisah keluarga (AI-20) */}
+      <div className={card}>
+        <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Kisah keluarga</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-white/50">
+          AI menulis kisah dari silsilah Anda sendiri — hubungan dihitung dari pohon, bukan ditebak.
+          Orang hidup ber-privasi PRIVATE tidak pernah disertakan.
+        </p>
+        <button onClick={doStory} disabled={storyBusy} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">
+          {storyBusy && <Loader2 size={12} className="animate-spin" />} Tulis kisah keluarga saya
+        </button>
+        {storyConsentNeeded && (
+          <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">
+            Berikan persetujuan untuk "Kisah keluarga" di bagian Fitur AI untuk Anda di atas, lalu ulangi.
+          </p>
+        )}
+        {story && (
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-black/30">
+            <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-white/90">{story}</pre>
+            <button onClick={() => navigator.clipboard.writeText(story)} className="mt-2 text-xs text-emerald-600 underline">Salin</button>
+          </div>
+        )}
+      </div>
+
+      {/* Sejarah lisan (AI-21) */}
+      <div className={card}>
+        <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Sejarah lisan</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-white/50">
+          Unggah rekaman cerita keluarga — AI mentranskripsikan dan merapikannya menjadi catatan naratif
+          yang tertaut di profil. Rekaman asli tetap tersimpan dan dapat diputar ulang; AI tidak menambah fakta.
+        </p>
+        {oralTargets.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-white/50">Isi silsilah keluarga Anda lebih dulu untuk memakai fitur ini.</p>
+        ) : (
+          <>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select value={oralPerson} onChange={(e) => setOralPerson(e.target.value)} className={input}>
+                {oralTargets.map((t) => (
+                  <option key={t.id} value={t.id}>{t.displayName}{t.relation ? ` (${t.relation})` : ''}</option>
+                ))}
+              </select>
+              <input value={oralTeller} onChange={(e) => setOralTeller(e.target.value)} placeholder="Pencerita (mis. Eyang Painem)" className={input} />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input type="file" accept="audio/*,video/mp4" onChange={(e) => setOralFile(e.target.files?.[0] ?? null)} className="text-xs text-slate-500" />
+              <button onClick={doOralHistory} disabled={!oralFile || oralBusy} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">
+                {oralBusy && <Loader2 size={12} className="animate-spin" />} Unggah &amp; transkripsikan
+              </button>
+            </div>
+            {oralConsentNeeded && (
+              <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">
+                Berikan persetujuan untuk "Sejarah lisan" di bagian Fitur AI untuk Anda di atas, lalu ulangi.
+              </p>
+            )}
+            {oralNotes.length > 0 && (
+              <div className="mt-3 space-y-2">
+                <p className="text-xs font-medium text-slate-600 dark:text-white/70">Catatan tersimpan ({oralNotes.length})</p>
+                {oralNotes.map((n) => (
+                  <div key={n.id} className="rounded-lg bg-slate-50 p-3 dark:bg-black/30">
+                    <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-white/90">{n.text}</pre>
+                    <div className="mt-2 flex items-center gap-3">
+                      {n.audioUrl && <audio controls preload="none" src={mediaUrl(n.audioUrl)} className="h-8 w-56" />}
+                      <span className="text-[10px] text-slate-400">{new Date(n.createdAt).toLocaleString('id-ID')}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Terjemahan + Persemayaman (AI-22) */}
+      <div className={card}>
+        <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Terjemahan dokumen keluarga</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-white/50">Jawa, Sunda, atau Belanda lama ke Bahasa Indonesia — berguna untuk surat dan dokumen lama keluarga.</p>
+        <div className="grid gap-2">
+          <select value={trDari} onChange={(e) => setTrDari(e.target.value)} className={input + ' w-48'}>
+            {['Jawa', 'Sunda', 'Belanda lama'].map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+          <textarea value={trTeks} onChange={(e) => setTrTeks(e.target.value)} rows={3} placeholder="Tempel teks asli di sini…" className={input} />
+        </div>
+        <div className="mt-2">
+          <MemberAiButton
+            taskKey="member.translate"
+            label="Terjemahkan"
+            disabled={!trTeks.trim()}
+            vars={() => ({ dari: trDari, ke: 'Bahasa Indonesia', teks: trTeks })}
+            onResult={(t) => setTrHasil(t)}
+          />
+        </div>
+        {trHasil && (
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-black/30">
+            <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-white/90">{trHasil}</pre>
+            <button onClick={() => navigator.clipboard.writeText(trHasil)} className="mt-2 text-xs text-emerald-600 underline">Salin</button>
+          </div>
+        )}
+      </div>
+
+      <div className={card}>
+        <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Draf kenangan Persemayaman</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-white/50">Teks khidmat untuk mengenang almarhum/ah. Hasilnya draf — Anda yang menyunting dan menerbitkan.</p>
+        <div className="grid gap-2">
+          <input value={memNama} onChange={(e) => setMemNama(e.target.value)} placeholder="Nama almarhum/ah" className={input} />
+          <input value={memFakta} onChange={(e) => setMemFakta(e.target.value)} placeholder="Fakta singkat (mis. lahir 1948 di Yogyakarta, petani, 4 anak)" className={input} />
+          <textarea value={memKenangan} onChange={(e) => setMemKenangan(e.target.value)} rows={2} placeholder="Kenangan yang ingin disampaikan…" className={input} />
+        </div>
+        <div className="mt-2">
+          <MemberAiButton
+            taskKey="member.memorial.draft"
+            label="Tulis draf kenangan"
+            disabled={!memNama.trim() || !memFakta.trim()}
+            vars={() => ({ nama: memNama, fakta: memFakta, kenangan: memKenangan || '-' })}
+            onResult={(t) => setMemHasil(t)}
+          />
+        </div>
+        {memHasil && (
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-black/30">
+            <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 dark:text-white/90">{memHasil}</pre>
+            <button onClick={() => navigator.clipboard.writeText(memHasil)} className="mt-2 text-xs text-emerald-600 underline">Salin</button>
           </div>
         )}
       </div>

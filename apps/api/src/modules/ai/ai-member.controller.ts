@@ -11,6 +11,13 @@ import { AiCreditService } from './ai-credit.service';
 import { AiGatewayService } from './ai-gateway.service';
 import { estimateCostUsd, priceForTask } from './ai-credit.util';
 import { isFaceManipulation, mayProcessPhoto } from './ai-policy.util';
+import { buildStoryFacts } from './ai-story.util';
+import { GenealogyService } from '../genealogy/genealogy.service';
+import { GraphRepository } from '../genealogy/graph.repository';
+import { relationOf } from '../genealogy/graph-rules.util';
+import { transcribeAudio, resolveApiKey } from './openrouter.adapter';
+import { writeFileSync } from 'fs';
+import { ServiceUnavailableException } from '@nestjs/common';
 
 /**
  * Endpoint Kredit AI untuk ANGGOTA (AI-14..17). Terpisah dari /admin/ai:
@@ -26,6 +33,8 @@ export class AiMemberController {
     private readonly prisma: PrismaService,
     private readonly credits: AiCreditService,
     private readonly gateway: AiGatewayService,
+    private readonly genealogy: GenealogyService,
+    private readonly graph: GraphRepository,
   ) {}
 
   // ─── Dompet ──────────────────────────────────────────────────
@@ -188,6 +197,166 @@ export class AiMemberController {
       data: { meta: { restoredWithAi: true, sourceMediaAssetId: asset.id, label: 'Dipulihkan dengan AI' } },
     });
     return { url: r.url, originalUrl: asset.url, label: 'Dipulihkan dengan AI' };
+  }
+
+  // ─── Kisah keluarga (AI-20) ──────────────────────────────────
+  @Post('story')
+  @ApiOperation({ summary: 'Kisah keluarga dari silsilah sendiri — hubungan dari graph, bukan tebakan AI' })
+  async familyStory(@CurrentUser('id') userId: string) {
+    const ego = await this.prisma.person.findUnique({ where: { userId } });
+    if (!ego) throw new BadRequestException('Profil silsilah Anda belum ada — lengkapi dulu pohon keluarga');
+
+    // Lingkup keluarga sendiri, batu nisan dan placeholder tidak ikut.
+    const scope = [...(await this.genealogy.scopeOf(userId))].filter((id) => id !== ego.id);
+    if (scope.length === 0) throw new BadRequestException('Belum ada kerabat di pohon Anda — tambahkan dulu');
+    const persons = await this.prisma.person.findMany({
+      where: { id: { in: scope }, mergedIntoId: null, isPlaceholder: false },
+      select: { id: true, displayName: true, sex: true, privacy: true, vitalStatus: true, birthDate: true, deathDate: true },
+      take: 60,
+    });
+    const g = await this.graph.loadGraph([ego.id, ...persons.map((p) => p.id)]);
+
+    // Hanya kerabat dekat (≤2 derajat naik/turun atau pasangan), maksimal 20 —
+    // prompt kecil, biaya kecil, dan tidak ada orang jauh yang ikut terkirim.
+    const relatives = [];
+    for (const p of persons) {
+      const kin = relationOf(g, ego.id, p.id) as { up?: number; down?: number; label?: string; code?: string } | null;
+      if (!kin || kin.code === 'SELF') continue;
+      const depth = (kin.up ?? 0) + (kin.down ?? 0);
+      const isSpouse = (kin.label ?? '').toLowerCase().includes('pasangan') || (kin.code ?? '') === 'SPOUSE';
+      if (!isSpouse && depth > 2) continue;
+      relatives.push({
+        id: p.id, displayName: p.displayName, sex: p.sex,
+        vitalStatus: p.vitalStatus, privacy: p.privacy,
+        birthYear: p.birthDate ? new Date(p.birthDate).getUTCFullYear() : null,
+        deathYear: p.deathDate ? new Date(p.deathDate).getUTCFullYear() : null,
+        relationLabel: kin.label?.toLowerCase() ?? null,
+      });
+      if (relatives.length >= 20) break;
+    }
+
+    // Penanya adalah ego sendiri — semua subjek adalah keluarganya (viewerIsFamily true).
+    // Lapisan kedua: buildStoryFacts tetap menyaring PRIVATE bila konteks berubah kelak.
+    const data = buildStoryFacts(
+      {
+        id: ego.id, displayName: ego.displayName, sex: ego.sex,
+        vitalStatus: ego.vitalStatus, privacy: ego.privacy,
+        birthYear: ego.birthDate ? new Date(ego.birthDate).getUTCFullYear() : null,
+        deathYear: ego.deathDate ? new Date(ego.deathDate).getUTCFullYear() : null,
+      },
+      relatives,
+      { viewerIsFamily: true },
+    );
+
+    const r = await this.gateway.run('member.family.story', { vars: { data } }, { userId, isAdmin: false, tier: null });
+    return { story: r.kind === 'text' ? r.text : '', peopleCount: relatives.length };
+  }
+
+  // ─── Sejarah lisan (AI-21) ───────────────────────────────────
+  @Post('oral-history')
+  @ApiOperation({ summary: 'Rekaman cerita → transkripsi → catatan rapi di profil Person; audio asli tersimpan' })
+  @UseInterceptors(FileInterceptor('file', {
+    storage: diskStorage({
+      destination: (() => {
+        const dir = join(process.cwd(), 'public', 'uploads', 'media');
+        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+        return dir;
+      })(),
+      filename: (_req, file, cb) => cb(null, `oral-${Date.now()}-${Math.round(Math.random() * 1e9)}${extname(file.originalname).toLowerCase()}`),
+    }),
+    limits: { fileSize: 25 * 1024 * 1024 }, // ± 25 menit rekaman telepon
+    fileFilter: (_req, file, cb) => {
+      const ok = file.mimetype.startsWith('audio/') || file.mimetype === 'video/mp4';
+      cb(ok ? null : new BadRequestException('Hanya berkas audio') as never, ok);
+    },
+  }))
+  async oralHistory(
+    @CurrentUser('id') userId: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: { personId?: string; storyteller?: string },
+  ) {
+    if (!file) throw new BadRequestException('Berkas audio tidak diterima');
+    if (!body.personId) throw new BadRequestException('personId wajib diisi');
+
+    // ── hanya akun Person itu sendiri atau pengelolanya (steward) ──
+    const person = await this.prisma.person.findUnique({
+      where: { id: body.personId },
+      select: { id: true, displayName: true, userId: true, stewards: { select: { userId: true } } },
+    });
+    if (!person) throw new BadRequestException('Person tidak ditemukan');
+    const isSelf = person.userId === userId;
+    const isSteward = person.stewards.some((st) => st.userId === userId);
+    if (!isSelf && !isSteward) throw new ForbiddenException('Hanya pemilik akun atau pengelola profil yang bisa menambahkan cerita');
+
+    // ── persetujuan PDP dulu — audio dikirim ke penyedia untuk transkripsi ──
+    const memberRow = await this.prisma.user.findUnique({ where: { id: userId }, select: { aiConsents: true } });
+    const consents = (memberRow?.aiConsents as Record<string, string> | null) ?? {};
+    if (!consents['member.oral.history']) {
+      throw new ForbiddenException('Fitur ini memproses audio Anda dengan AI pihak ketiga — berikan persetujuan lebih dulu di halaman dompet Kredit AI');
+    }
+
+    // ── transkripsi (biaya dicatat sebagai generation) ──
+    const apiKey = resolveApiKey(process.env, 'member');
+    if (!apiKey) throw new ServiceUnavailableException('Kunci AI anggota belum diatur (OPENROUTER_API_KEY_MEMBER)');
+    const audioAsset = await this.prisma.mediaAsset.create({
+      data: {
+        fileName: file.filename,
+        originalName: Buffer.from(file.originalname, 'latin1').toString('utf8'),
+        url: `/api/uploads/media/${file.filename}`,
+        mimeType: file.mimetype, size: file.size, uploadedById: userId,
+      },
+    });
+    let transcription;
+    try {
+      const buffer = readFileSync(join(process.cwd(), 'public', 'uploads', 'media', file.filename));
+      transcription = await transcribeAudio(apiKey, {
+        model: 'openai/whisper-large-v3', file: buffer, fileName: file.filename, mimeType: file.mimetype, zdr: true,
+      });
+    } catch (err) {
+      throw new ServiceUnavailableException(`Transkripsi gagal: ${(err as Error).message?.substring(0, 200)}`);
+    }
+    const task = await this.prisma.aiTask.findUnique({ where: { key: 'member.oral.history' } });
+    if (task) {
+      await this.prisma.aiGeneration.create({
+        data: {
+          taskId: task.id, taskKey: task.key, audience: 'member', modelSlug: 'openai/whisper-large-v3',
+          actorUserId: userId, status: 'success', costUsd: transcription.costUsd,
+          inputSummary: `transkripsi audio ${file.filename}`,
+        },
+      });
+    }
+
+    // ── rapikan lewat gateway (kredit dicadangkan/dipotong di sana) ──
+    const r = await this.gateway.run('member.oral.history', {
+      vars: {
+        pencerita: body.storyteller || 'seorang anggota keluarga',
+        subjek: person.displayName,
+        transkripsi: transcription.text.substring(0, 12000),
+      },
+    }, { userId, isAdmin: false, tier: null });
+    const text = r.kind === 'text' ? r.text : transcription.text;
+
+    // ── simpan sebagai catatan tertaut ke Person; audio asli tetap dapat diputar ──
+    const note = await this.prisma.personNote.create({
+      data: {
+        personId: person.id, authorUserId: userId, kind: 'oral_history',
+        text, audioUrl: audioAsset.url,
+      },
+    });
+    return { note, audioUrl: audioAsset.url, rawTranscript: transcription.text };
+  }
+
+  /** Catatan sejarah lisan milik satu Person — pembaca dibatasi keluarga/pengelola. */
+  @Get('oral-history/:personId')
+  async oralHistoryList(@CurrentUser('id') userId: string, @Param('personId') personId: string) {
+    const person = await this.prisma.person.findUnique({
+      where: { id: personId },
+      select: { userId: true, stewards: { select: { userId: true } } },
+    });
+    if (!person) throw new BadRequestException('Person tidak ditemukan');
+    const allowed = person.userId === userId || person.stewards.some((st) => st.userId === userId);
+    if (!allowed) throw new ForbiddenException('Bukan pengelola profil ini');
+    return this.prisma.personNote.findMany({ where: { personId }, orderBy: { createdAt: 'desc' } });
   }
 
   // ─── Menjalankan tugas anggota ───────────────────────────────

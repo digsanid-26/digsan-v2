@@ -367,3 +367,28 @@ export async function generateSpeech(
   if (buf.length === 0) throw new AiProviderError('Speech response empty', null);
   return { buffer: buf, mediaType: contentType.split(';')[0], costUsd: null };
 }
+
+// ─── Transkripsi (AI-21): audio → teks, /audio/transcriptions ─────────
+export interface AiTranscriptionResult {
+  text: string;
+  costUsd: number | null;
+}
+
+export async function transcribeAudio(
+  apiKey: string,
+  req: { model: string; file: Buffer; fileName: string; mimeType: string; zdr: boolean },
+): Promise<AiTranscriptionResult> {
+  const form = new FormData();
+  form.append('model', req.model);
+  form.append('file', new Blob([new Uint8Array(req.file)], { type: req.mimeType }), req.fileName);
+  if (req.zdr) form.append('provider', JSON.stringify({ data_collection: 'deny' }));
+  const res = await fetch(`${BASE}/audio/transcriptions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, ...zdrHeaders(req.zdr) },
+    body: form,
+  });
+  if (!res.ok) await readError(res);
+  const data = await res.json() as { text?: string };
+  if (!data.text) throw new AiProviderError('Transcription response had no text', null);
+  return { text: data.text, costUsd: extractCost(data) };
+}

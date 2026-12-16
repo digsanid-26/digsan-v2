@@ -342,6 +342,7 @@ model Person {
   unionsAsB   Union[]          @relation("PartnerB")
   legacyNodes LegacyNodeMap[]
   invites     PersonInvite[]
+  notes       PersonNote[]
 
   @@index([displayName])
   @@index([mergedIntoId])
@@ -2163,3 +2164,18 @@ model AiCreditLedger {
   @@map("ai_credit_ledger")
 }
 
+/// Catatan pada profil Person — kontribusi steward (mis. sejarah lisan AI-21).
+/// BUKAN field profil: tidak melalui ProposalService karena bukan suntingan data diri.
+model PersonNote {
+  id           String   @id @default(cuid())
+  personId     String   @map("person_id")
+  person       Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  authorUserId String   @map("author_user_id")
+  kind         String   @default("oral_history")
+  text         String
+  audioUrl     String?  @map("audio_url")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([personId, createdAt])
+  @@map("person_notes")
+}

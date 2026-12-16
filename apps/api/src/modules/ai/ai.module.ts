@@ -5,8 +5,10 @@ import { AiCatalogService } from './ai-catalog.service';
 import { AiJobService } from './ai-job.service';
 import { AiCreditService } from './ai-credit.service';
 import { AiMemberController } from './ai-member.controller';
+import { GenealogyModule } from '../genealogy/genealogy.module';
 
 @Module({
+  imports: [GenealogyModule],
   controllers: [AiAdminController, AiMemberController],
   providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService],
   exports: [AiGatewayService, AiCatalogService, AiCreditService],

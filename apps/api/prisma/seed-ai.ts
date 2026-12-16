@@ -374,6 +374,91 @@ async function main() {
     },
   });
 
+  // -- AI-20: kisah keluarga --
+  await upsertTask({
+    key: 'member.family.story',
+    label: 'Kisah keluarga',
+    modality: 'text',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash',
+    fallbackModels: ['openai/gpt-4o-mini'],
+    privacy: 'zdr',
+    limits: { perMinute: 1, perDayPerUser: 10 },
+    creditCost: 2,
+    params: { temperature: 0.7, max_tokens: 900 },
+    prompt: {
+      system:
+        'Kamu menulis kisah keluarga dari fakta silsilah yang diberikan. Nada: {{brand.tone}}, hangat ' +
+        'dan menghormati. ATURAN KERAS: hanya memakai fakta dalam data — hubungan, nama, tahun. ' +
+        'Jangan mengarang peristiwa, sifat, atau keadaan. Bila data sedikit, tulis singkat dan jujur. ' +
+        'Maksimal 250 kata, Bahasa Indonesia.',
+      user: 'Data keluarga (format: fakta):\n{{data}}\n\nTulis kisah keluarga yang mengalir.',
+    },
+  });
+
+  // -- AI-21: sejarah lisan (transkripsi + perapian) --
+  await upsertTask({
+    key: 'member.oral.history',
+    label: 'Sejarah lisan',
+    modality: 'text',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash',
+    fallbackModels: ['openai/gpt-4o-mini'],
+    privacy: 'zdr',
+    limits: { perMinute: 1, perDayPerUser: 10 },
+    creditCost: 2,
+    params: { temperature: 0.3, max_tokens: 1200 },
+    prompt: {
+      system:
+        'Kamu merapikan transkripsi cerita lisan keluarga menjadi catatan naratif. ATURAN: jangan ' +
+        'menambah fakta, jangan mengurangi makna, jangan mengubah nama/tahun/tempat. Rapikan tata ' +
+        'bahasa, hilangkan pengulangan dan keraguan lisan (eee, hmm), pertahankan sudut pandang ' +
+        'pencerita. Bahasa Indonesia yang baik.',
+      user: 'Transkripsi mentah cerita {{pencerita}} tentang {{subjek}}:\n\n{{transkripsi}}',
+    },
+  });
+
+  // -- AI-22: Persemayaman + terjemahan --
+  await upsertTask({
+    key: 'member.memorial.draft',
+    label: 'Draf kenangan Persemayaman',
+    modality: 'text',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash',
+    fallbackModels: ['openai/gpt-4o-mini'],
+    privacy: 'zdr',
+    limits: { perMinute: 1, perDayPerUser: 10 },
+    creditCost: 1,
+    params: { temperature: 0.6, max_tokens: 700 },
+    prompt: {
+      system:
+        'Kamu menulis draf kenangan untuk halaman Persemayaman. Nada KHIDMAT dan hormat. ' +
+        'Hanya fakta yang diberikan — jangan mengarang kebaikan atau peristiwa. ' +
+        'Maksimal 200 kata, Bahasa Indonesia.',
+      user: 'Fakta tentang almarhum/ah {{nama}}: {{fakta}}\nKenangan yang ingin disampaikan: {{kenangan}}',
+    },
+  });
+
+  await upsertTask({
+    key: 'member.translate',
+    label: 'Terjemahan dokumen keluarga',
+    modality: 'text',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash',
+    fallbackModels: ['openai/gpt-4o-mini'],
+    privacy: 'zdr',
+    limits: { perMinute: 2, perDayPerUser: 20 },
+    creditCost: 1,
+    params: { temperature: 0.2, max_tokens: 1000 },
+    prompt: {
+      system:
+        'Kamu penerjemah dokumen keluarga: Jawa, Sunda, dan Belanda lama ke Bahasa Indonesia ' +
+        '(dan sebaliknya bila diminta). Terjemahkan SETIA pada makna, pertahankan nama diri dan ' +
+        'gelar adat, beri catatan dalam [kurung siku] untuk istilah yang tidak punya padanan.',
+      user: 'Terjemahkan dari {{dari}} ke {{ke}}:\n\n{{teks}}',
+    },
+  });
+
   // -- AI-12: video + suara (asinkron) --
   await upsertTask({
     key: 'social.video.short',
