@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { authedFetch } from '@/lib/session';
 import { useAuthApi } from '@/lib/hooks';
 import MemberAiButton from '@/app/components/MemberAiButton';
 import { mediaUrl } from '@/lib/media';
@@ -136,14 +137,12 @@ export default function KreditAiPage() {
     if (!oralFile || !oralPerson || oralBusy) return;
     setOralBusy(true); setError(''); setOralConsentNeeded(false);
     try {
-      const { getTokens } = await import('@/lib/auth');
       const fd = new FormData();
       fd.append('file', oralFile);
       fd.append('personId', oralPerson);
       if (oralTeller.trim()) fd.append('storyteller', oralTeller.trim());
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/ai/oral-history`, {
+      const res = await authedFetch('/ai/oral-history', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${getTokens()?.accessToken ?? ''}` },
         body: fd,
       });
       const json = await res.json().catch(() => ({}));
@@ -180,12 +179,10 @@ export default function KreditAiPage() {
     try {
       // 1. unggah foto asli (tidak pernah diubah)
       // unggah memakai fetch langsung — FormData butuh boundary multipart, bukan JSON
-      const { getTokens } = await import('@/lib/auth');
       const fd = new FormData();
       fd.append('file', photoFile);
-      const upRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/ai/photo/upload`, {
+      const upRes = await authedFetch('/ai/photo/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${getTokens()?.accessToken ?? ''}` },
         body: fd,
       });
       const upJson = await upRes.json().catch(() => ({}));

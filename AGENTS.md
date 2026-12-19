@@ -4,6 +4,10 @@
 - pnpm workspace: `apps/api` (NestJS + Prisma/PostgreSQL), `apps/web` (Next.js), `apps/landing` (Next.js), `apps/mobile` (Flutter).
 - Plans/roadmap: `docs/FUTURE-FEATURES.md`, family-tree authority fixes: `docs/tasklist-perbaikan.md`.
 
+## Web session handling (fix 2026-12)
+- ALL authenticated fetches in `apps/web` must go through `apps/web/src/lib/session.ts` (`authedFetch`/`authedJson`) — never hand-rolled `fetch` + `Bearer` headers. It refreshes expired access tokens single-flight via the refresh token and retries once on 401. Network failures during refresh are NOT treated as logout (only a definitive server rejection is). `tree.ts` still carries its own older refresh logic — port it to `session.ts` when next touched.
+- Session status indicator: `SessionDot` in `AppHeader` subscribes to session events; green = valid, red = expired (click → `/login?redirect=...`).
+
 ## Verification
 - API typecheck: `npx tsc --noEmit -p tsconfig.json` (in `apps/api`). To include e2e specs, extend tsconfig with `"include": ["src/**/*", "test/**/*"]`.
 - Web typecheck: `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` (in `apps/web`). WARNING: `npx tsc` in apps/web silently runs nothing (exit 0 even with type errors) — never rely on it; if in doubt, plant a deliberate error to verify the checker. Lint: `npx eslint <files>`.

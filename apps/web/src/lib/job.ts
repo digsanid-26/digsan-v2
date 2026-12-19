@@ -1,14 +1,13 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
 async function jobRequest<T>(endpoint: string, options: RequestInit = {}, token?: string): Promise<T> {
-  const res = await fetch(`${API_URL}${endpoint}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-    ...options,
-  });
+  const doFetch = token
+    ? async () => (await import('./session')).authedFetch(endpoint, options)
+    : () => fetch(`${API_URL}${endpoint}`, {
+        headers: { 'Content-Type': 'application/json', ...options.headers },
+        ...options,
+      });
+  const res = await doFetch();
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error((json as any).message || `HTTP ${res.status}`) as Error & { status: number };

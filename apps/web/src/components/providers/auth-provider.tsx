@@ -3,30 +3,17 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { auth, getTokens, saveTokens, saveUser, getUser, clearAuth } from '@/lib/auth';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+import { refreshAccessToken } from '@/lib/session';
 
-async function tryRefreshToken(): Promise<boolean> {
-  const tokens = getTokens();
-  if (!tokens?.refreshToken) return false;
-  try {
-    const res = await fetch(`${API_URL}/auth/refresh-token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-    });
-    if (!res.ok) { clearAuth(); return false; }
-    const body = await res.json().catch(() => ({}));
-    const newTokens = (body as any).data ?? body;
-    if (newTokens?.accessToken && newTokens?.refreshToken) {
-      saveTokens({ accessToken: newTokens.accessToken, refreshToken: newTokens.refreshToken });
-      return true;
-    }
-    clearAuth();
-    return false;
-  } catch {
-    clearAuth();
-    return false;
-  }
+/**
+ * Segarkan token memakai util bersama (single-flight). Kunci perbaikan:
+ * gangguan jaringan TIDAK lagi mengeluarkan pengguna — hanya penolakan
+ * tegas dari server yang menganggap sesi tamat.
+ */
+async function tryRefreshToken(): Promise<'ok' | 'rejected' | 'error'> {
+  const result = await refreshAccessToken();
+  if (result.token) return 'ok';
+  return result.rejected ? 'rejected' : 'error';
 }
 
 interface User {
@@ -73,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (err?.status === 401 || err?.status === 403) {
         // Try refreshing the token before kicking the user out
         const refreshed = await tryRefreshToken();
-        if (refreshed) {
+        if (refreshed === 'ok') {
           try {
             const newTokens = getTokens();
             const profile = await auth.getProfile(newTokens!.accessToken);
@@ -81,11 +68,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             saveUser(profile);
             return;
           } catch {
-            // fall through to clearAuth
+            // fall through
           }
         }
-        clearAuth();
-        setUser(null);
+        if (refreshed !== 'error') {
+          // Hanya penolakan tegas yang mengeluarkan pengguna; gangguan
+          // jaringan mempertahankan user tercache (perilaku blok catch di bawah).
+          clearAuth();
+          setUser(null);
+        }
       }
       // Network/server errors: keep cached user, don't kick out
     } finally {

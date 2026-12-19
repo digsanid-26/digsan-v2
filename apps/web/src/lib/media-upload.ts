@@ -1,18 +1,16 @@
 'use client';
 
-import { getTokens } from '@/lib/auth';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+import { authedFetch } from './session';
 
 /** Upload an image into the shared media library — every picker and admin
-    upload flow goes here so files are always registered, never orphans. */
+    upload flow goes here so files are always registered, never orphans.
+    authedFetch: token kedaluwarsa diperbarui otomatis — unggahan tidak lagi
+    gagal karena sesi habis di tengah pekerjaan. */
 export async function uploadMediaImage(file: File): Promise<string> {
-  const tokens = getTokens();
   const fd = new FormData();
   fd.append('file', file);
-  const res = await fetch(`${API_URL}/admin/media/uploads`, {
+  const res = await authedFetch('/admin/media/uploads', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${tokens?.accessToken ?? ''}` },
     body: fd,
   });
   const json = await res.json().catch(() => ({}));

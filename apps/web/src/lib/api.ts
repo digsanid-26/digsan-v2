@@ -7,10 +7,21 @@ interface FetchOptions extends RequestInit {
 export async function api<T = any>(endpoint: string, options: FetchOptions = {}): Promise<T> {
   const { token, headers, ...rest } = options;
 
+  // Bila token disertakan, rute lewat authedFetch agar token kedaluwarsa
+  // otomatis diperbarui (single-flight) dan request dicoba ulang sekali.
+  if (token) {
+    const { authedFetch } = await import('./session');
+    const res = await authedFetch(endpoint, { headers, ...rest });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ message: 'Request failed' }));
+      throw new Error(error.message || `HTTP ${res.status}`);
+    }
+    return res.json();
+  }
+
   const res = await fetch(`${API_URL}${endpoint}`, {
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
     ...rest,

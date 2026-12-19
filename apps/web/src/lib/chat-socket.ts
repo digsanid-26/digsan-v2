@@ -14,7 +14,9 @@ function getSocket(): Socket | null {
   if (!tokens?.accessToken) return null;
 
   socket = io(`${SOCKET_URL}/chat`, {
-    auth: { token: tokens.accessToken },
+    // Callback (bukan objek tetap): setiap reconnection membaca token TERBARU
+    // — token lama yang kedaluwarsa tidak lagi memutus socket selamanya.
+    auth: (cb) => cb({ token: getTokens()?.accessToken ?? tokens.accessToken }),
     transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionDelay: 1000,

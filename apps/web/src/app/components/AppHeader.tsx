@@ -8,6 +8,7 @@ import HeaderNav from './HeaderNav';
 import ThemeToggle from './ThemeToggle';
 import NotificationBell from './NotificationBell';
 import BetaFeedbackModal from './BetaFeedbackModal';
+import SessionDot from './SessionDot';
 import { useTheme } from './ThemeProvider';
 
 const NAV = [
@@ -73,13 +74,16 @@ export default function AppHeader() {
       </div>
 
       <div className="flex items-center gap-3">
-        <button
-          onClick={() => setBetaOpen(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 transition-colors"
-          title="App Version: Beta — Kirim saran atau lapor bug"
-        >
-          Beta
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setBetaOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 transition-colors"
+            title="App Version: Beta — Kirim saran atau lapor bug"
+          >
+            Beta
+          </button>
+          <SessionDot />
+        </div>
         <NotificationBell dark={dark} />
         <ThemeToggle />
         <HeaderNav />

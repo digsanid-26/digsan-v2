@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Bell, CheckCheck, X, UserPlus, Check } from 'lucide-react';
 import { getTokens } from '@/lib/auth';
+import { authedJson } from '@/lib/session';
 import { treeApi } from '@/lib/tree';
 import { formatDistanceToNow } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
@@ -42,11 +43,8 @@ export default function NotificationBell({ dark }: { dark: boolean }) {
     const tokens = getTokens();
     if (!tokens?.accessToken) return;
     try {
-      const res = await fetch(`${API_URL}/notifications/unread-count`, {
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
-      const json = await res.json();
-      setUnread((json.data ?? json).unreadCount ?? 0);
+      const json = await authedJson<{ unreadCount?: number }>('/notifications/unread-count');
+      setUnread(json.unreadCount ?? 0);
     } catch {}
   }, []);
 
@@ -55,11 +53,8 @@ export default function NotificationBell({ dark }: { dark: boolean }) {
     if (!tokens?.accessToken) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/notifications?limit=8`, {
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
-      const json = await res.json();
-      setList((json.data ?? json).notifications ?? []);
+      const json = await authedJson<{ notifications?: NotifItem[] }>('/notifications?limit=8');
+      setList(json.notifications ?? []);
     } catch {}
     finally { setLoading(false); }
   }, []);
@@ -89,10 +84,7 @@ export default function NotificationBell({ dark }: { dark: boolean }) {
     const tokens = getTokens();
     if (!tokens?.accessToken) return;
     try {
-      await fetch(`${API_URL}/notifications/${id}/read`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
+      await authedJson(`/notifications/${id}/read`, { method: 'PUT' });
       setList((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
       setUnread((u) => Math.max(0, u - 1));
     } catch {}
@@ -103,10 +95,7 @@ export default function NotificationBell({ dark }: { dark: boolean }) {
     if (!tokens?.accessToken) return;
     try {
       await treeApi.acceptInvitation(token);
-      await fetch(`${API_URL}/notifications/${notifId}/read`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
+      await authedJson(`/notifications/${notifId}/read`, { method: 'PUT' });
       setList((prev) => prev.map((n) => n.id === notifId ? { ...n, isRead: true } : n));
       setUnread((u) => Math.max(0, u - 1));
     } catch (e: any) {
@@ -149,10 +138,7 @@ export default function NotificationBell({ dark }: { dark: boolean }) {
     const tokens = getTokens();
     if (!tokens?.accessToken) return;
     try {
-      await fetch(`${API_URL}/notifications/read-all`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
+      await authedJson('/notifications/read-all', { method: 'PUT' });
       setList((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnread(0);
     } catch {}

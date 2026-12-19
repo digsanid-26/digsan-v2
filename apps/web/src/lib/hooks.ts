@@ -1,9 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getTokens } from './auth';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+import { authedJson } from './session';
 
 interface UseApiOptions {
   immediate?: boolean;
@@ -18,16 +16,7 @@ export function useApi<T = any>(endpoint: string, options?: UseApiOptions) {
     setLoading(true);
     setError(null);
     try {
-      const tokens = getTokens();
-      const res = await fetch(`${API_URL}${endpoint}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-        },
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
-      setData(json.data ?? json);
+      setData(await authedJson<T>(endpoint));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -51,18 +40,7 @@ export function useAuthApi() {
   // an infinite fetch loop that hits the API rate limit (429).
   const request = useCallback(
     async <T = any>(endpoint: string, options: RequestInit = {}): Promise<T> => {
-      const tokens = getTokens();
-      const res = await fetch(`${API_URL}${endpoint}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-          ...options.headers,
-        },
-        ...options,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
-      return json.data ?? json;
+      return authedJson<T>(endpoint, options);
     },
     [],
   );

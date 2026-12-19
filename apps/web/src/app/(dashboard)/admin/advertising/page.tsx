@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
 import { useRouter } from 'next/navigation';
 import { getTokens } from '@/lib/auth';
+import { authedFetch, authedJson } from '@/lib/session';
 import { mediaUrl } from '@/lib/media';
 import AdPromptBuilder, { EMPTY_BRIEF, type AdBrief, type Compiled } from '@/app/components/AdPromptBuilder';
 import {
@@ -27,18 +28,8 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
 async function apiRequest(endpoint: string, options: RequestInit = {}) {
-  const tokens = getTokens();
-  const res = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-      ...options.headers,
-    },
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((json as any).message || `HTTP ${res.status}`);
-  return (json as any).data ?? json;
+  // authedJson: token kedaluwarsa otomatis diperbarui (single-flight).
+  return authedJson<any>(endpoint, options);
 }
 
 // ─── Types ──────────────────────────────────────────────────
@@ -457,10 +448,8 @@ function BuilderTab() {
       for (let i = 0; i < Math.min(files.length, 3); i++) {
         formData.append('files', files[i]);
       }
-      const tokens = getTokens();
-      const res = await fetch(`${API_URL}/admin/ads/upload-attachments`, {
+      const res = await authedFetch('/admin/ads/upload-attachments', {
         method: 'POST',
-        headers: { ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}) },
         body: formData,
       });
       const json = await res.json().catch(() => ({}));

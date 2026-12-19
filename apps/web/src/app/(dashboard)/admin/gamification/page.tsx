@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
 import { useRouter } from 'next/navigation';
-import { getTokens } from '@/lib/auth';
 import {
   Trophy,
   Plus,
@@ -20,21 +19,12 @@ import {
   Zap,
 } from 'lucide-react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+import { authedJson } from '@/lib/session';
 
 async function apiRequest(endpoint: string, options: RequestInit = {}) {
-  const tokens = getTokens();
-  const res = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-      ...options.headers,
-    },
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((json as any).message || `HTTP ${res.status}`);
-  return (json as any).data ?? json;
+  // authedJson: token kedaluwarsa otomatis diperbarui — simpan tidak lagi
+  // gagal karena sesi habis di tengah pekerjaan.
+  return authedJson<any>(endpoint, options);
 }
 
 export default function AdminGamificationPage() {
