@@ -19,6 +19,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { AdvertisingModule } from './modules/advertising/advertising.module';
 import { GenealogyModule } from './modules/genealogy/genealogy.module';
 import { HealthController } from './health.controller';
+import { MobileConfigController } from './modules/mobile-config/mobile-config.controller';
 
 @Module({
   imports: [
@@ -58,7 +59,7 @@ import { HealthController } from './health.controller';
     AdvertisingModule,
     GenealogyModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, MobileConfigController],
   providers: [
     {
       provide: APP_GUARD,

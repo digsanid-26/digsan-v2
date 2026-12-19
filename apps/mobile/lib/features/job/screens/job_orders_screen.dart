@@ -5,6 +5,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/di/injection.dart';
 import '../../../data/models/job_model.dart';
 import '../../../data/repositories/job_repository.dart';
+import '../../../core/notifications/local_notification_service.dart';
+import '../../../core/notifications/reminder_planner.dart';
 
 class JobOrdersScreen extends StatefulWidget {
   const JobOrdersScreen({super.key});
@@ -45,8 +47,31 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> with SingleTickerProv
         _providerOrders = results[1];
         _loading = false;
       });
+      _scheduleReminders();
     } catch (_) {
       setState(() => _loading = false);
+    }
+  }
+
+  /// MA-06: pengingat lokal untuk jadwal order aktif — bekerja luring,
+  /// penjadwalan ulang menimpa (kunci stabil), order selesai tidak diingatkan.
+  Future<void> _scheduleReminders() async {
+    final service = getIt<LocalNotificationService>();
+    final now = DateTime.now();
+    for (final order in [..._customerOrders, ..._providerOrders]) {
+      final plans = planOrderReminders(
+        orderId: order.id,
+        status: order.status,
+        scheduledDate: order.scheduledDate,
+        now: now,
+      );
+      for (final plan in plans) {
+        try {
+          await service.schedule(key: plan.key, title: plan.title, body: plan.body, at: plan.at, route: plan.route);
+        } catch (_) {
+          // pengingat best-effort — tidak mengganggu layar
+        }
+      }
     }
   }
 

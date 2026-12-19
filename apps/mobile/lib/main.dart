@@ -8,11 +8,69 @@ import 'features/tree/bloc/family_graph_bloc.dart';
 import 'features/chat/bloc/chat_bloc.dart';
 import 'features/notifications/bloc/notification_bloc.dart';
 import 'features/gamification/bloc/gamification_bloc.dart';
+import 'core/version/version_service.dart';
+import 'core/version/version_check.dart';
+import 'core/version/force_update_screen.dart';
+import 'core/deeplink/deep_link_service.dart';
+import 'core/notifications/local_notification_service.dart';
+import 'core/notifications/push_notification_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   setupDependencies();
   runApp(const DigsanApp());
+}
+
+/// MA-08 — gerbang versi: cek konfigurasi server sebelum aplikasi dipakai.
+/// Pembaruan paksa menutup seluruh aplikasi; pengingat lunak tampil sekali
+/// per sesi di atas halaman pertama. Kegagalan jaringan tidak mengunci.
+class UpdateGate extends StatefulWidget {
+  const UpdateGate({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<UpdateGate> createState() => _UpdateGateState();
+}
+
+class _UpdateGateState extends State<UpdateGate> {
+  final _service = VersionService();
+  VersionStatus? _status;
+  bool _softDismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _service.check().then((status) {
+      if (mounted) setState(() => _status = status);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _status;
+    if (status != null && status.decision == UpdateDecision.forced) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: ForceUpdateScreen(status: status),
+      );
+    }
+    return Stack(
+      children: [
+        widget.child,
+        if (status != null && status.decision == UpdateDecision.soft && !_softDismissed)
+          Positioned.fill(
+            child: Material(
+              color: Colors.black54,
+              child: ForceUpdateScreen(
+                status: status,
+                onDismiss: () => setState(() => _softDismissed = true),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class DigsanApp extends StatelessWidget {
@@ -33,12 +91,42 @@ class DigsanApp extends StatelessWidget {
   }
 }
 
-class _AppWithRouter extends StatelessWidget {
+class _AppWithRouter extends StatefulWidget {
+  @override
+  State<_AppWithRouter> createState() => _AppWithRouterState();
+}
+
+class _AppWithRouterState extends State<_AppWithRouter> {
+  DeepLinkService? _deepLinks;
+
+  @override
+  void dispose() {
+    _deepLinks?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final authBloc = context.read<AuthBloc>();
     final appRouter = AppRouter(authBloc);
 
+    // MA-07: dengarkan tautan masuk setelah router siap (sekali saja).
+    _deepLinks ??= DeepLinkService(appRouter.router)..init();
+    // MA-06: notifikasi lokal menavigasi ke rute payload saat disentuh.
+    final localNotif = getIt<LocalNotificationService>();
+    localNotif.init();
+    LocalNotificationService.onTapped ??= (route) => appRouter.router.go(route);
+    // MA-05: push notification — dorman sampai Firebase dikonfigurasi.
+    final push = getIt<PushNotificationService>();
+    push.onTapped ??= (route) => appRouter.router.go(route);
+    push.init();
+
+    return UpdateGate(
+      child: _buildMaterialApp(appRouter),
+    );
+  }
+
+  Widget _buildMaterialApp(AppRouter appRouter) {
     return MaterialApp.router(
       title: 'Digsan',
       debugShowCheckedModeBanner: false,

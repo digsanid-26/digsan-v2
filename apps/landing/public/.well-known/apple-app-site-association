@@ -1,0 +1,9 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [{
+      "appID": "TEAMID.id.digsan.app",
+      "paths": ["/family/*", "/id/*", "/invite/*", "/m/*", "/invest/*", "/kerja/*"]
+    }]
+  }
+}

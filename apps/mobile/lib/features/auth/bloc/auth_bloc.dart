@@ -1,6 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
 import '../../../data/repositories/auth_repository.dart';
+import '../../../core/di/injection.dart';
+import '../../../core/notifications/push_notification_service.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 
@@ -40,6 +42,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final data = await _authRepository.login(event.email, event.password);
       final user = data['user'] as Map<String, dynamic>;
+      // MA-05: daftarkan token push setelah login (no-op bila Firebase dorman).
+      try {
+        await getIt<PushNotificationService>().onLoggedIn();
+      } catch (_) {}
       emit(AuthAuthenticated(user: user));
     } on DioException catch (e) {
       final msg = e.response?.data?['message'] ?? e.message ?? 'Login gagal';
@@ -94,6 +100,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
+    // MA-05: cabut token push dulu agar notifikasi tidak nyasar ke pemakai
+    // berikutnya di perangkat yang sama. Best-effort — kegagalan tidak
+    // menghalangi logout.
+    try {
+      await getIt<PushNotificationService>().unregister();
+    } catch (_) {}
     await _authRepository.logout();
     emit(AuthUnauthenticated());
   }

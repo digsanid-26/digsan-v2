@@ -21,6 +21,7 @@ import '../../features/job/screens/job_worker_detail_screen.dart';
 import '../../features/job/screens/job_workers_screen.dart';
 import '../../features/job/screens/job_orders_screen.dart';
 import '../../features/job/screens/job_order_detail_screen.dart';
+import '../deeplink/deep_link_service.dart';
 
 class AppRouter {
   final AuthBloc authBloc;
@@ -46,7 +47,8 @@ class AppRouter {
       }
 
       if (authState is AuthAuthenticated && isOnAuth) {
-        return '/';
+        // MA-07: tautan deep-link yang tertunda login dibuka setelah autentikasi.
+        return DeepLinkService.consumePending() ?? '/';
       }
 
       return null;

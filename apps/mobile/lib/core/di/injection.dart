@@ -1,5 +1,7 @@
 import 'package:get_it/get_it.dart';
 import '../network/api_client.dart';
+import '../notifications/local_notification_service.dart';
+import '../notifications/push_notification_service.dart';
 import '../network/socket_service.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/genealogy_repository.dart';
@@ -21,6 +23,9 @@ void setupDependencies() {
   getIt.registerLazySingleton<SocketService>(
     () => SocketService(getIt<ApiClient>()),
   );
+
+  getIt.registerLazySingleton<LocalNotificationService>(() => LocalNotificationService());
+  getIt.registerLazySingleton<PushNotificationService>(() => PushNotificationService(getIt<ApiClient>()));
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(

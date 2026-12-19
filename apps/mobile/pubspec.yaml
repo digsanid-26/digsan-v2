@@ -38,6 +38,19 @@ dependencies:
   # WebSocket
   socket_io_client: ^3.0.2
 
+  # MA-07/08 — deep link, info versi, buka toko
+  app_links: ^6.4.0
+  package_info_plus: ^8.3.0
+  url_launcher: ^6.3.1
+
+  # MA-05 — push notification (aktif bila Firebase dikonfigurasi, lihat docs/MOBILE_PUSH.md)
+  firebase_core: ^3.12.1
+  firebase_messaging: ^15.2.5
+
+  # MA-06 — notifikasi lokal terjadwal
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.9.4
+
   # Utils
   intl: ^0.20.2
   timeago: ^3.7.0
