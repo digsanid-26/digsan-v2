@@ -98,11 +98,13 @@ model User {
   mediaAssets      MediaAsset[]
   aiPromptVersions AiPromptVersion[]
   aiGenerations    AiGeneration[]
-  aiCreditLedger AiCreditLedger[]
+  aiCreditLedger   AiCreditLedger[]
   /// Persetujuan pemrosesan AI pihak ketiga per fitur (UU PDP): { "member.bio.write": "2026-12-15T...", ... }
-  aiConsents    Json?            @map("ai_consents")
+  aiConsents       Json?             @map("ai_consents")
+  aiChatThreads    AiChatThread[]
   aiJobs           AiJob[]
   aiAssets         AiAsset[]
+
   @@map("users")
 }
 
@@ -678,7 +680,7 @@ model Evidence {
   id           String   @id @default(cuid())
   targetType   String   @map("target_type") // PERSON | PARENTAGE | UNION | DISPUTE
   targetId     String   @map("target_id")
-  kind         String   // DOCUMENT | PHOTO | ORAL | DNA_SUMMARY | OTHER
+  kind         String // DOCUMENT | PHOTO | ORAL | DNA_SUMMARY | OTHER
   fileUrl      String?  @map("file_url")
   note         String?
   visibility   String   @default("PRIVATE") // PRIVATE | FAMILY | PUBLIC
@@ -874,16 +876,15 @@ enum ConnectionStatus {
   REJECTED
 }
 
-
 /// F3-07 — one-time archive of legacy `FamilyTree.layoutMembers` JSON before the
 /// column is dropped. Never read by application code; purely for recovery.
 model LegacyTreeSnapshot {
-  id        String   @id @default(cuid())
-  treeId    String   @map("tree_id")
-  userId    String?  @map("user_id")
-  treeName  String?  @map("tree_name")
-  slug      String?
-  layout    Json
+  id         String   @id @default(cuid())
+  treeId     String   @map("tree_id")
+  userId     String?  @map("user_id")
+  treeName   String?  @map("tree_name")
+  slug       String?
+  layout     Json
   archivedAt DateTime @default(now()) @map("archived_at")
 
   @@unique([treeId])
@@ -1079,17 +1080,17 @@ model UserBadge {
 }
 
 model PointType {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  label       String
-  description String?
-  icon        String?
-  color       String?
-  isActive    Boolean  @default(true) @map("is_active")
+  id           String   @id @default(cuid())
+  name         String   @unique
+  label        String
+  description  String?
+  icon         String?
+  color        String?
+  isActive     Boolean  @default(true) @map("is_active")
   /// Poin jenis ini boleh ditukar menjadi Kredit AI. Poin Ibadah SELALU false.
   exchangeable Boolean  @default(false)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("point_types")
 }
@@ -1892,11 +1893,11 @@ model InvestSection {
 }
 
 model InvestVariable {
-  id    String @id @default(cuid())
+  id     String @id @default(cuid())
   pageId String @map("page_id")
-  key   String
-  kind  String // money | percent | number | text | date
-  value String
+  key    String
+  kind   String // money | percent | number | text | date
+  value  String
 
   page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
@@ -1963,7 +1964,7 @@ model AiModel {
   name          String
   inputKinds    Json      @map("input_kinds") // ["text","image"]
   outputKind    String    @map("output_kind") // text | image | video | audio | embedding
-  pricing       Json?     // mentah dari katalog penyedia
+  pricing       Json? // mentah dari katalog penyedia
   contextLength Int?      @map("context_length")
   supportsZdr   Boolean   @default(false) @map("supports_zdr")
   isEnabled     Boolean   @default(false) @map("is_enabled") // admin yang mengizinkan
@@ -1992,7 +1993,7 @@ model AiTask {
   privacy          String   @default("standard") // standard | zdr — member wajib zdr
   creditCost       Int?     @map("credit_cost")
   creditFormula    String?  @map("credit_formula")
-  limits           Json?    // { perMinute, perDayPerUser, maxOutput }
+  limits           Json? // { perMinute, perDayPerUser, maxOutput }
   budgetMonthlyUsd Float?   @map("budget_monthly_usd")
   minTier          String?  @map("min_tier")
   isEnabled        Boolean  @default(true) @map("is_enabled")
@@ -2027,15 +2028,15 @@ model AiPromptVersion {
 }
 
 model AiBrandKit {
-  id        String   @id @default(cuid())
-  key       String   @unique @default("default")
-  tone      String // nada bahasa merek
-  palette   Json?    // warna merek
-  fonts     Json?
-  avoidWords Json?   @map("avoid_words") // kata/frasa yang dihindari
-  taglines  Json?    // contoh tagline
-  logoAssetId String? @map("logo_asset_id")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id          String   @id @default(cuid())
+  key         String   @unique @default("default")
+  tone        String // nada bahasa merek
+  palette     Json? // warna merek
+  fonts       Json?
+  avoidWords  Json?    @map("avoid_words") // kata/frasa yang dihindari
+  taglines    Json? // contoh tagline
+  logoAssetId String?  @map("logo_asset_id")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("ai_brand_kits")
 }
@@ -2054,7 +2055,7 @@ model AiGeneration {
   durationMs       Int?     @map("duration_ms")
   openrouterId     String?  @map("openrouter_id")
   inputSummary     String?  @map("input_summary") // ringkasan, bukan isi lengkap (privasi)
-  feedback         Int?     // 1 = 👍, -1 = 👎
+  feedback         Int? // 1 = 👍, -1 = 👎
   error            String?
   createdAt        DateTime @default(now()) @map("created_at")
 
@@ -2068,19 +2069,19 @@ model AiGeneration {
 }
 
 model AiJob {
-  id        String    @id @default(cuid())
-  taskId    String?   @map("task_id")
-  taskKey   String    @map("task_key")
-  kind      String // video | batch
-  status    String    @default("pending") // pending | running | done | failed
-  input     Json
-  result    Json?
-  error     String?
-  attempts  Int       @default(0)
-  actorUserId String? @map("actor_user_id")
-  runAfter  DateTime  @default(now()) @map("run_after")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  id          String   @id @default(cuid())
+  taskId      String?  @map("task_id")
+  taskKey     String   @map("task_key")
+  kind        String // video | batch
+  status      String   @default("pending") // pending | running | done | failed
+  input       Json
+  result      Json?
+  error       String?
+  attempts    Int      @default(0)
+  actorUserId String?  @map("actor_user_id")
+  runAfter    DateTime @default(now()) @map("run_after")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   task  AiTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
   actor User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
@@ -2103,7 +2104,7 @@ model AiAsset {
   meta         Json?
   createdAt    DateTime @default(now()) @map("created_at")
 
-  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
   usages    AiAssetUsage[]
 
   @@index([status, createdAt])
@@ -2124,12 +2125,12 @@ model AiAssetUsage {
 }
 
 model AiBudget {
-  id             String  @id @default(cuid())
-  scope          String // global | task | audience
-  scopeKey       String  @default("") @map("scope_key") // taskKey / audience / kosong untuk global
-  monthlyLimitUsd Float  @map("monthly_limit_usd")
-  warnNotifiedAt DateTime? @map("warn_notified_at") // peringatan 80% terakhir
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id              String    @id @default(cuid())
+  scope           String // global | task | audience
+  scopeKey        String    @default("") @map("scope_key") // taskKey / audience / kosong untuk global
+  monthlyLimitUsd Float     @map("monthly_limit_usd")
+  warnNotifiedAt  DateTime? @map("warn_notified_at") // peringatan 80% terakhir
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
   @@unique([scope, scopeKey])
   @@map("ai_budgets")
@@ -2162,6 +2163,52 @@ model AiCreditLedger {
 
   @@index([userId, createdAt])
   @@map("ai_credit_ledger")
+}
+
+/// Potongan panduan Digsan untuk RAG Asisten (AI-23). Vektor disimpan sebagai
+/// float[] dulu; pencarian berjalan di aplikasi (korpus kecil). Tanpa vektor,
+/// pencarian leksikal tetap bekerja.
+model AiKnowledgeChunk {
+  id             String   @id @default(cuid())
+  source         String
+  title          String
+  content        String
+  embedding      Float[]
+  embeddingModel String?  @map("embedding_model")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([source])
+  @@map("ai_knowledge_chunks")
+}
+
+/// Percakapan Asisten Digsan — milik satu anggota, bisa dihapus kapan saja.
+model AiChatThread {
+  id        String          @id @default(cuid())
+  userId    String          @map("user_id")
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  messages  AiChatMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_chat_threads")
+}
+
+model AiChatMessage {
+  id        String       @id @default(cuid())
+  threadId  String       @map("thread_id")
+  thread    AiChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// user | assistant
+  role      String
+  content   String
+  /// Fakta silsilah dari alat (label hubungan persis dari relationsOf).
+  facts     Json?
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@index([threadId, createdAt])
+  @@map("ai_chat_messages")
 }
 
 /// Catatan pada profil Person — kontribusi steward (mis. sejarah lisan AI-21).

@@ -16,6 +16,7 @@ import {
   X,
   Award,
   Coins,
+  Bot,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -26,6 +27,7 @@ const navItems = [
   { href: '/chat', label: 'Chat', icon: MessageSquare },
   { href: '/gamification', label: 'Gamifikasi', icon: Trophy },
   { href: '/kredit-ai', label: 'Kredit AI', icon: Coins },
+  { href: '/asisten', label: 'Asisten', icon: Bot },
   { href: '/notifications', label: 'Notifikasi', icon: Bell },
 ];
 

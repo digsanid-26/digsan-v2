@@ -9,6 +9,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { AiGatewayService, AiRunInput } from './ai-gateway.service';
 import { AiCatalogService } from './ai-catalog.service';
 import { AiJobService } from './ai-job.service';
+import { AiAssistantService } from './ai-assistant.service';
 
 /**
  * Admin AI panel endpoints (rancangan §8): run tasks, manage tasks/prompts/
@@ -24,6 +25,7 @@ export class AiAdminController {
     private readonly gateway: AiGatewayService,
     private readonly catalog: AiCatalogService,
     private readonly jobs: AiJobService,
+    private readonly assistant: AiAssistantService,
   ) {}
 
   // ─── Run ───────────────────────────────────────────────────────
@@ -387,4 +389,15 @@ export class AiAdminController {
     await this.gateway.setMemberAiKilled(!!body.killed);
     return { ok: true, memberAiKilled: !!body.killed };
   }
+
+  // ─── Panduan Asisten (AI-23) ─────────────────────────────────
+  @Get('knowledge')
+  async knowledge() {
+    const rows = await this.prisma.aiKnowledgeChunk.findMany({ select: { id: true, source: true, title: true, embeddingModel: true, updatedAt: true }, orderBy: { title: 'asc' } });
+    return { chunks: rows.length, embedded: rows.filter((r) => r.embeddingModel).length, items: rows };
+  }
+
+  @Post('knowledge/reindex')
+  @ApiOperation({ summary: 'Muat ulang panduan Asisten dari prisma/knowledge/*.md (+ embedding bila kunci admin ada)' })
+  reindexKnowledge() { return this.assistant.reindexKnowledge(); }
 }

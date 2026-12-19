@@ -17,7 +17,23 @@ export interface AiTextRequest {
   prompt: string;
   params?: { temperature?: number; max_tokens?: number; response_format?: unknown } | null;
   zdr: boolean;
+  /** Percakapan sebelum `prompt` (asisten) — termasuk pesan assistant/tool dari putaran alat. */
+  history?: AiChatTurn[];
+  /** Definisi alat OpenAI-compatible (tool calling). */
+  tools?: AiToolDef[];
 }
+
+export type AiChatTurn =
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string | null; tool_calls?: AiToolCallRaw[] }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+export interface AiToolDef {
+  type: 'function';
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+
+export interface AiToolCallRaw { id: string; type: 'function'; function: { name: string; arguments: string } }
 
 export interface AiImageRequest {
   model: string;
@@ -35,6 +51,8 @@ export interface AiTextResult {
   completionTokens: number | null;
   costUsd: number | null;
   openrouterId: string | null;
+  /** Panggilan alat yang diminta model — teks bisa kosong bila ada. */
+  toolCalls?: AiToolCallRaw[];
 }
 
 export interface AiImageResult {
@@ -69,7 +87,8 @@ export interface AiProviderAdapter {
   generateImage(apiKey: string, req: AiImageRequest): Promise<AiImageResult>;
 }
 
-const BASE = 'https://openrouter.ai/api/v1';
+// Bisa diarahkan ke server tiruan untuk uji ujung-ke-ujung (hanya lewat env).
+const BASE = process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1';
 
 function zdrHeaders(zdr: boolean): Record<string, string> {
   // Zero data retention: never let the provider store/train on this request.
@@ -105,7 +124,8 @@ export const openRouterAdapter: AiProviderAdapter = {
   async generateText(apiKey, req) {
     const messages: any[] = [];
     if (req.system) messages.push({ role: 'system', content: req.system });
-    messages.push({ role: 'user', content: req.prompt });
+    messages.push(...(req.history ?? []));
+    if (req.prompt) messages.push({ role: 'user', content: req.prompt });
 
     const body: any = {
       model: modelArray(req.model, req.fallbackModels),
@@ -116,6 +136,7 @@ export const openRouterAdapter: AiProviderAdapter = {
     if (req.params?.temperature != null) body.temperature = req.params.temperature;
     if (req.params?.max_tokens != null) body.max_tokens = req.params.max_tokens;
     if (req.params?.response_format) body.response_format = req.params.response_format;
+    if (req.tools?.length) body.tools = req.tools;
 
     const res = await fetch(`${BASE}/chat/completions`, {
       method: 'POST',
@@ -129,8 +150,10 @@ export const openRouterAdapter: AiProviderAdapter = {
     });
     if (!res.ok) await readError(res);
     const data = await res.json() as any;
-    const text = data?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) {
+    const msg = data?.choices?.[0]?.message;
+    const toolCalls: AiToolCallRaw[] | undefined = Array.isArray(msg?.tool_calls) && msg.tool_calls.length ? msg.tool_calls : undefined;
+    const text = typeof msg?.content === 'string' ? msg.content : toolCalls ? '' : msg?.content;
+    if (typeof text !== 'string' || (!text.trim() && !toolCalls)) {
       throw new AiProviderError('OpenRouter returned no text content', null);
     }
     return {
@@ -140,6 +163,7 @@ export const openRouterAdapter: AiProviderAdapter = {
       completionTokens: data?.usage?.completion_tokens ?? null,
       costUsd: extractCost(data),
       openrouterId: data?.id ?? null,
+      toolCalls,
     };
   },
 
@@ -391,4 +415,25 @@ export async function transcribeAudio(
   const data = await res.json() as { text?: string };
   if (!data.text) throw new AiProviderError('Transcription response had no text', null);
   return { text: data.text, costUsd: extractCost(data) };
+}
+
+// ─── Embeddings (AI-23 RAG): teks → vektor, /embeddings ───────────────
+export const EMBEDDING_MODEL = 'openai/text-embedding-3-small';
+
+export async function embedTexts(
+  apiKey: string,
+  req: { model?: string; input: string[]; zdr: boolean },
+): Promise<{ vectors: number[][]; costUsd: number | null }> {
+  const res = await fetch(`${BASE}/embeddings`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'Digsan AI', ...zdrHeaders(req.zdr) },
+    body: JSON.stringify({ model: req.model ?? EMBEDDING_MODEL, input: req.input, usage: { include: true }, ...providerBody(req.zdr) }),
+  });
+  if (!res.ok) await readError(res);
+  const data = await res.json() as { data?: { embedding?: number[]; index?: number }[] };
+  const rows = [...(data.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  if (rows.length !== req.input.length || rows.some((r) => !Array.isArray(r.embedding))) {
+    throw new AiProviderError('Embeddings response incomplete', null);
+  }
+  return { vectors: rows.map((r) => r.embedding!), costUsd: extractCost(data) };
 }

@@ -2,7 +2,7 @@ import { Injectable, Logger, BadRequestException, ForbiddenException, ServiceUna
 import { ConfigService } from '@nestjs/config';
 import { writeFileSync, mkdirSync } from 'fs';
 import { PrismaService } from '../../common/database/prisma.service';
-import { openRouterAdapter, resolveApiKey, AiBudgetCeilingError, AiProviderAdapter } from './openrouter.adapter';
+import { openRouterAdapter, resolveApiKey, AiBudgetCeilingError, AiProviderAdapter, AiChatTurn, AiToolDef, AiTextResult } from './openrouter.adapter';
 import { mayRunTask, effectivePrivacy, checkRateLimit, PolicyActor } from './ai-policy.util';
 import { validateOutput, assertNoInventedNumbers } from './ai-output.util';
 import { checkBudget, monthStartUtc } from './ai-budget.util';
@@ -42,7 +42,15 @@ export interface AiRunInput {
   params?: Record<string, unknown>;
   /** Biaya nyata langkah lain yang sudah terjadi (mis. transkripsi) — ikut dipotong saat settle. */
   extraCostUsd?: number;
+  /** Percakapan sebelumnya (asisten). Prompt hasil templat menjadi pesan user terakhir. */
+  history?: AiChatTurn[];
+  /** Alat baca-saja; pelaksananya selalu memeriksa hak akses di server. */
+  tools?: AiToolDef[];
+  executeTool?: (name: string, args: Record<string, unknown>) => Promise<unknown>;
 }
+
+/** Putaran alat maksimum per pesan — mencegah loop mahal. */
+const MAX_TOOL_ROUNDS = 3;
 
 export type AiRunResult =
   | { kind: 'text'; text: string; generationId: string; modelUsed: string; costUsd: number | null }
@@ -254,9 +262,7 @@ export class AiGatewayService {
 
     try {
       if (task.modality === 'text') {
-        const r = await this.adapter.generateText(apiKey, {
-          model, fallbackModels, system, prompt, params, zdr,
-        });
+        const r = await this.generateWithTools(apiKey, { model, fallbackModels, system, prompt, params, zdr }, input);
         // ── 5. Validate ──────────────────────────────────────────
         const numbersCheck = assertNoInventedNumbers(task.key, r.text);
         if (!numbersCheck.ok) {
@@ -345,6 +351,42 @@ export class AiGatewayService {
         } catch (creditErr) {
           this.logger.warn(`kredit settle/refund ${creditRef}: ${(creditErr as Error).message}`);
         }
+      }
+    }
+  }
+
+  /**
+   * Satu panggilan teks, atau putaran tool calling: model meminta alat → server
+   * menjalankan pelaksana (yang memeriksa hak akses) → hasil dikirim balik.
+   * Biaya dan token semua putaran dijumlahkan menjadi satu generasi.
+   */
+  private async generateWithTools(
+    apiKey: string,
+    base: { model: string; fallbackModels: string[]; system?: string; prompt: string; params: any; zdr: boolean },
+    input: AiRunInput,
+  ): Promise<AiTextResult> {
+    if (!input.tools?.length || !input.executeTool) {
+      return this.adapter.generateText(apiKey, { ...base, history: input.history });
+    }
+    const turns: AiChatTurn[] = [...(input.history ?? []), { role: 'user', content: base.prompt }];
+    let cost = 0; let promptTokens = 0; let completionTokens = 0; let anyCost = false;
+    for (let round = 0; ; round++) {
+      const last = round >= MAX_TOOL_ROUNDS;
+      const r = await this.adapter.generateText(apiKey, {
+        ...base, prompt: '', history: turns, tools: last ? undefined : input.tools,
+      });
+      if (r.costUsd != null) { cost += r.costUsd; anyCost = true; }
+      promptTokens += r.promptTokens ?? 0; completionTokens += r.completionTokens ?? 0;
+      if (!r.toolCalls?.length || last) {
+        return { ...r, text: r.text || 'Maaf, saya belum bisa menjawab itu.', toolCalls: undefined, costUsd: anyCost ? cost : null, promptTokens, completionTokens };
+      }
+      turns.push({ role: 'assistant', content: r.text || null, tool_calls: r.toolCalls });
+      for (const call of r.toolCalls) {
+        let args: Record<string, unknown> = {};
+        try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* argumen rusak → objek kosong */ }
+        let result: unknown;
+        try { result = await input.executeTool(call.function.name, args); } catch (err) { result = { galat: (err as Error).message?.substring(0, 200) }; }
+        turns.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).substring(0, 6000) });
       }
     }
   }
