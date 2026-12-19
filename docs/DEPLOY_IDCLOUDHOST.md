@@ -403,6 +403,11 @@ ls -la apps/web/.next/
 ls -la apps/landing/.next/
 ```
 
+> **PENTING — dua jebakan umum saat deploy manual:**
+>
+> 1. **Jangan pernah menjalankan `npm install` di server ini.** Repo ini memakai pnpm (`pnpm-lock.yaml`); `npm install` merusak `node_modules` (error "Cannot destructure property 'package'..."). Satu-satunya pemakaian npm yang benar: `npm install -g pnpm` dan `npm install -g pm2`. Bila terlanjur: hapus semua `package-lock.json` dan `node_modules`, lalu `pnpm install --frozen-lockfile`.
+> 2. **`export NODE_OPTIONS` hanya berlaku untuk sesi shell itu.** Supaya permanen di setiap login: `echo 'export NODE_OPTIONS="--max-old-space-size=3072"' >> ~/.bashrc && source ~/.bashrc`. Cek aktif atau tidak: `node -e "console.log(require('v8').getHeapStatistics().heap_size_limit/1024/1024)"` — harus menampilkan ~3120, bukan ~2096.
+>
 > **Bila build tetap mati karena memori:** cek `free -m`. Bila RAM ≤ 2GB, tambah swap sementara untuk build: `sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
 ---
 
@@ -748,7 +753,7 @@ echo "📥 Step 1: Pulling latest code from git..."
 git pull origin master
 
 echo "📦 Step 2: Installing dependencies..."
-pnpm install
+pnpm install --frozen-lockfile
 
 echo "🗄️ Step 3: Database migration (sebelum build & restart)..."
 cd apps/api
@@ -975,7 +980,7 @@ cd ~/digsan-v2
 # Deploy Web saja
 cd ~/digsan-v2
 git pull origin master
-npm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
+pnpm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
 NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/web build
 pm2 restart digsan-web
 
@@ -989,7 +994,7 @@ pm2 restart digsan-api
 # Deploy migrasi dan api (migration dulu, baru build & restart)
 cd ~/digsan-v2
 git pull origin master
-npm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
+pnpm install --frozen-lockfile   # aman dilewati bila dependensi tidak berubah
 cd apps/api && npx prisma migrate deploy --schema prisma/schema.prisma && npx prisma generate --schema prisma/schema.prisma && cd ../..
 NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @digsan/api build
 pm2 restart digsan-api
