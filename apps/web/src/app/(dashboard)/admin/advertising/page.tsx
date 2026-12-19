@@ -5,6 +5,7 @@ import { useAuth } from '@/components/providers/auth-provider';
 import { useRouter } from 'next/navigation';
 import { getTokens } from '@/lib/auth';
 import { mediaUrl } from '@/lib/media';
+import AdPromptBuilder, { EMPTY_BRIEF, type AdBrief, type Compiled } from '@/app/components/AdPromptBuilder';
 import {
   Megaphone,
   Plus,
@@ -98,7 +99,7 @@ export default function AdminAdvertisingPage() {
   const { user } = useAuth();
   const router = useRouter();
   const isAdmin = user?.roles?.includes('admin') || user?.roles?.includes('super_admin');
-  const [tab, setTab] = useState<'dashboard' | 'builder' | 'manager'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'builder' | 'manager' | 'presets'>('dashboard');
 
   useEffect(() => {
     if (user && !isAdmin) router.replace('/dashboard');
@@ -110,6 +111,7 @@ export default function AdminAdvertisingPage() {
     { id: 'dashboard' as const, label: 'Dashboard', icon: LayoutGrid },
     { id: 'builder' as const, label: 'Ads Builder', icon: Wand2 },
     { id: 'manager' as const, label: 'Ads Manager', icon: Megaphone },
+    { id: 'presets' as const, label: 'Preset Prompt', icon: ImageIcon },
   ];
 
   return (
@@ -140,6 +142,7 @@ export default function AdminAdvertisingPage() {
       {tab === 'dashboard' && <DashboardTab />}
       {tab === 'builder' && <BuilderTab />}
       {tab === 'manager' && <ManagerTab />}
+      {tab === 'presets' && <PresetsTab />}
     </div>
   );
 }
@@ -366,7 +369,29 @@ function BuilderTab() {
   const [attachments, setAttachments] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [result, setResult] = useState<{ imageUrl: string; prompt: string } | null>(null);
+  const [result, setResult] = useState<{ imageUrl: string; baseImageUrl?: string; prompt: string; generationId?: string } | null>(null);
+  // AI-27: mode berpanduan (default) atau prompt bebas (lama)
+  const [builderMode, setBuilderMode] = useState<'guided' | 'free'>('guided');
+  const [brief, setBrief] = useState<AdBrief>(EMPTY_BRIEF);
+  const [spotId, setSpotId] = useState('');
+  const [compiled, setCompiled] = useState<Compiled | null>(null);
+  const [reOverlaying, setReOverlaying] = useState(false);
+  // AI-30: ide singkat -> brief, perintah perbaikan, dan variasi sekali klik
+  const [idea, setIdea] = useState('');
+  const [enhancing, setEnhancing] = useState(false);
+  const [refineCmd, setRefineCmd] = useState('');
+  const [refining, setRefining] = useState(false);
+  const [variations, setVariations] = useState<{ imageUrl: string; baseImageUrl: string; knob: string }[] | null>(null);
+  // AI-32: resep, feedback jempol, galeri
+  const [recipes, setRecipes] = useState<{ id: string; label: string; briefPatch: any; exampleUrl?: string | null }[]>([]);
+  const [recipeName, setRecipeName] = useState('');
+  const [savingRecipe, setSavingRecipe] = useState(false);
+  const [feedback, setFeedback] = useState<0 | 1 | -1>(0);
+  const [gallery, setGallery] = useState<{ id: string; url: string; prompt?: string | null; createdAt: string }[]>([]);
+  const [showGallery, setShowGallery] = useState(false);
+  const [generatingVars, setGeneratingVars] = useState(false);
+  const blocked = (compiled?.issues ?? []).some((i) => i.level === 'block');
+  const canGenerate = builderMode === 'guided' ? !!brief.subject.trim() && !blocked : !!prompt.trim();
   const [error, setError] = useState('');
   const [bannerTitle, setBannerTitle] = useState('');
   const [bannerLink, setBannerLink] = useState('');
@@ -410,6 +435,10 @@ function BuilderTab() {
   // list is only a fallback while the catalog has not been synced.
   const [catalogModels, setCatalogModels] = useState<{ value: string; label: string }[]>([]);
   useEffect(() => {
+    apiRequest('/admin/ads/ai-recipes').then((rows: any) => setRecipes(Array.isArray(rows) ? rows : [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     apiRequest('/admin/ai/models?outputKind=image&enabledOnly=true')
       .then((rows: any) => {
         const list = (Array.isArray(rows) ? rows : []).map((m: any) => ({ value: m.slug, label: m.name }));
@@ -447,23 +476,149 @@ function BuilderTab() {
     setUploading(false);
   };
 
+  // AI-30: ide singkat diubah AI menjadi isian form — admin tetap meninjau
+  const handleEnhance = async () => {
+    if (!idea.trim()) return;
+    setEnhancing(true);
+    setError('');
+    try {
+      const data = await apiRequest('/admin/ads/ai-builder/enhance', {
+        method: 'POST',
+        body: JSON.stringify({ idea: idea.trim(), currentBrief: brief.subject.trim() ? brief : undefined }),
+      });
+      setBrief({ ...EMPTY_BRIEF, ...brief, ...data.brief, overlay: { ...(brief.overlay ?? {}), ...(data.brief?.overlay ?? {}) } });
+      setIdea('');
+    } catch (err: any) {
+      setError(err.message || 'Gagal menyempurnakan brief');
+    }
+    setEnhancing(false);
+  };
+
+  // AI-30: perbaikan iteratif dengan perintah singkat ("buat lebih hangat")
+  const handleRefine = async () => {
+    if (!refineCmd.trim()) return;
+    setRefining(true);
+    setError('');
+    try {
+      const data = await apiRequest('/admin/ads/ai-builder/enhance', {
+        method: 'POST',
+        body: JSON.stringify({ idea: refineCmd.trim(), currentBrief: brief }),
+      });
+      setBrief({ ...brief, ...data.brief, overlay: { ...(brief.overlay ?? {}), ...(data.brief?.overlay ?? {}) } });
+      setRefineCmd('');
+    } catch (err: any) {
+      setError(err.message || 'Gagal memperbaiki brief');
+    }
+    setRefining(false);
+  };
+
+  // AI-30: 3 variasi sekali klik — tiap gambar tetap memotong biaya AI
+  const handleVariations = async () => {
+    if (!canGenerate) return;
+    setGeneratingVars(true);
+    setError('');
+    setVariations(null);
+    setResult(null);
+    try {
+      const data = await apiRequest('/admin/ads/ai-generate-variations', {
+        method: 'POST',
+        body: JSON.stringify({ brief, spotId: spotId || undefined, model, attachments: attachments.filter(Boolean), count: 3 }),
+      });
+      setVariations(data.variations);
+      if (data.variations?.length) setResult({ imageUrl: data.variations[0].imageUrl, baseImageUrl: data.variations[0].baseImageUrl, prompt: data.variations[0].prompt });
+      if (data.failures?.length) setError(`${data.failures.length} variasi gagal: ${data.failures[0]}`);
+    } catch (err: any) {
+      setError(err.message || 'Gagal generate variasi');
+    }
+    setGeneratingVars(false);
+  };
+
+  // AI-32: simpan brief + hasil sebagai resep untuk dipakai ulang
+  const handleSaveRecipe = async () => {
+    if (!result || !recipeName.trim()) return;
+    setSavingRecipe(true);
+    setError('');
+    try {
+      await apiRequest('/admin/ads/ai-recipes', {
+        method: 'POST',
+        body: JSON.stringify({ name: recipeName.trim(), brief, imageUrl: result.imageUrl, model }),
+      });
+      setRecipeName('');
+      const rows = await apiRequest('/admin/ads/ai-recipes');
+      setRecipes(Array.isArray(rows) ? rows : []);
+      setSavedMsg('Resep tersimpan!');
+    } catch (err: any) {
+      setError(err.message || 'Gagal menyimpan resep');
+    }
+    setSavingRecipe(false);
+  };
+
+  const applyRecipe = (r: { briefPatch: any }) => {
+    const patch = { ...(r.briefPatch ?? {}) };
+    delete patch.savedModel;
+    setBuilderMode('guided');
+    setBrief({ ...EMPTY_BRIEF, ...patch, overlay: { ...(patch.overlay ?? {}) } });
+    if (r.briefPatch?.savedModel) setModel(r.briefPatch.savedModel);
+  };
+
+  // AI-32: feedback jempol pada generasi terakhir
+  const handleFeedback = async (v: 1 | -1) => {
+    if (!result?.generationId) return;
+    const next = feedback === v ? 0 : v;
+    setFeedback(next as 0 | 1 | -1);
+    try {
+      await apiRequest(`/admin/ads/ai-generations/${result.generationId}/feedback`, { method: 'POST', body: JSON.stringify({ feedback: next }) });
+    } catch { /* feedback bukan alur kritis */ }
+  };
+
+  const loadGallery = async () => {
+    try {
+      const rows = await apiRequest('/admin/ads/ai-gallery');
+      setGallery(Array.isArray(rows) ? rows : []);
+      setShowGallery(true);
+    } catch (err: any) {
+      setError(err.message || 'Gagal memuat galeri');
+    }
+  };
+
   const handleGenerate = async () => {
-    if (!prompt.trim()) return;
+    if (!canGenerate) return;
     setGenerating(true);
     setError('');
     setResult(null);
+    setVariations(null);
     setSavedMsg('');
     try {
       const data = await apiRequest('/admin/ads/ai-generate', {
         method: 'POST',
-        body: JSON.stringify({ prompt, includeText, textContent, fontFamily, colorScheme, aspectRatio, style, model, attachments: attachments.filter(Boolean) }),
+        body: JSON.stringify(builderMode === 'guided'
+          ? { brief, spotId: spotId || undefined, model, attachments: attachments.filter(Boolean) }
+          : { prompt, includeText, textContent, fontFamily, colorScheme, aspectRatio, style, model, attachments: attachments.filter(Boolean) }),
       });
       setResult(data);
+      setFeedback(0);
       // the file is already registered in the media library by the AI gateway
     } catch (err: any) {
       setError(err.message || 'Gagal generate gambar');
     }
     setGenerating(false);
+  };
+
+  // AI-31: sunting teks di atas gambar dasar yang sama — tanpa biaya AI
+  const handleReOverlay = async () => {
+    if (!result?.baseImageUrl) return;
+    setReOverlaying(true);
+    setError('');
+    try {
+      const data = await apiRequest('/admin/ads/ai-overlay', {
+        method: 'POST',
+        body: JSON.stringify({ baseImageUrl: result.baseImageUrl, textSpace: brief.textSpace, overlay: brief.overlay, palette: brief.palette }),
+      });
+      setResult({ ...result, imageUrl: data.imageUrl });
+    } catch (err: any) {
+      setError(err.message || 'Gagal menempel teks');
+    }
+    setReOverlaying(false);
   };
 
   const handleSaveBanner = async () => {
@@ -477,7 +632,7 @@ function BuilderTab() {
           title: bannerTitle || 'AI Generated Banner',
           imageUrl: result.imageUrl,
           linkUrl: bannerLink || undefined,
-          aspectRatio,
+          aspectRatio: builderMode === 'guided' ? (brief.aspectRatio || '1:1') : aspectRatio,
           isAiGenerated: true,
           aiPrompt: result.prompt,
         }),
@@ -501,34 +656,118 @@ function BuilderTab() {
             <h2 className="font-semibold text-slate-900 dark:text-white">AI Image Generator</h2>
           </div>
 
-          <div>
-            <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Prompt Deskripsi</label>
-            <textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="mis. Banner promosi reuni keluarga dengan latar hijau tropis"
-              rows={3}
-              className={inputCls}
-            />
+          <div className="flex gap-1 p-1 rounded-lg bg-slate-100 dark:bg-white/5 w-fit">
+            {([['guided', 'Berpanduan'], ['free', 'Prompt bebas']] as const).map(([m, label]) => (
+              <button
+                key={m}
+                onClick={() => setBuilderMode(m)}
+                className={`px-3 py-1 rounded-md text-xs font-medium ${builderMode === m ? 'bg-white dark:bg-white/10 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-white/50'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {builderMode === 'guided' ? (
+            <>
+              {/* AI-30: ide singkat -> brief terstruktur */}
+              <div className="rounded-lg border border-purple-200 bg-purple-50/50 dark:border-purple-500/20 dark:bg-purple-500/5 p-3 space-y-2">
+                <label className="block text-xs font-medium text-purple-700 dark:text-purple-300">Punya ide singkat? Biarkan AI mengisi form</label>
+                <div className="flex gap-2">
+                  <input
+                    value={idea}
+                    onChange={(e) => setIdea(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleEnhance(); } }}
+                    placeholder={'mis. "banner reuni keluarga di Jogja, santai"'}
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleEnhance}
+                    disabled={enhancing || !idea.trim()}
+                    className="shrink-0 px-3 py-2 rounded-lg text-xs font-medium bg-purple-600 text-white hover:bg-purple-500 disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    {enhancing ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />} Isi otomatis
+                  </button>
+                </div>
+              </div>
+
+              {/* AI-32: resep tersimpan — klik untuk mengisi form */}
+              {recipes.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-white/60 mb-1">Resep tersimpan</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {recipes.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => applyRecipe(r)}
+                        title={r.label}
+                        className="flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] border border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
+                      >
+                        {r.exampleUrl && <img src={mediaUrl(r.exampleUrl)} alt="" className="w-4 h-4 rounded object-cover" />}
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <AdPromptBuilder value={brief} onChange={setBrief} spotId={spotId} onSpotChange={setSpotId} onCompiled={setCompiled} />
+
+              {/* AI-30: perbaikan iteratif perintah singkat */}
+              {brief.subject.trim() && (
+                <div className="flex gap-2">
+                  <input
+                    value={refineCmd}
+                    onChange={(e) => setRefineCmd(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleRefine(); } }}
+                    placeholder={'Perbaiki: mis. "buat lebih hangat" / "suasananya malam"'}
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleRefine}
+                    disabled={refining || !refineCmd.trim()}
+                    className="shrink-0 px-3 py-2 rounded-lg text-xs font-medium border border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-500/30 dark:text-purple-300 dark:hover:bg-purple-500/10 disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    {refining ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />} Terapkan
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
             <div>
-              <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Aspect Ratio</label>
-              <select value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)} className={inputCls}>
-                <option value="1:1">1:1 (Square)</option>
-                <option value="3:1">3:1 (Wide Banner)</option>
-                <option value="1:2">1:2 (Tall)</option>
-                <option value="1:3">1:3 (Very Tall)</option>
-                <option value="16:9">16:9 (Landscape)</option>
-                <option value="9:16">9:16 (Portrait)</option>
-              </select>
+              <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Prompt Deskripsi</label>
+              <textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="mis. Banner promosi reuni keluarga dengan latar hijau tropis"
+                rows={3}
+                className={inputCls}
+              />
             </div>
-            <div>
-              <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Style</label>
-              <input value={style} onChange={(e) => setStyle(e.target.value)} placeholder="mis. minimalis, flat" className={inputCls} />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Aspect Ratio</label>
+                <select value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)} className={inputCls}>
+                  <option value="1:1">1:1 (Square)</option>
+                  <option value="3:1">3:1 (Wide Banner)</option>
+                  <option value="1:2">1:2 (Tall)</option>
+                  <option value="1:3">1:3 (Very Tall)</option>
+                  <option value="16:9">16:9 (Landscape)</option>
+                  <option value="9:16">9:16 (Portrait)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Style</label>
+                <input value={style} onChange={(e) => setStyle(e.target.value)} placeholder="mis. minimalis, flat" className={inputCls} />
+              </div>
             </div>
-          </div>
+            </>
+          )}
 
           <div>
             <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">AI Model</label>
@@ -572,7 +811,7 @@ function BuilderTab() {
             <p className="text-[10px] text-slate-400 dark:text-white/40 mt-1">Maksimal 3 gambar. Lampiran akan disertakan sebagai referensi gambar untuk AI.</p>
           </div>
 
-          <div className="flex items-center gap-2">
+          {builderMode === 'free' && <div className="flex items-center gap-2">
             <button
               onClick={() => setIncludeText(!includeText)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${includeText ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-white/60'}`}
@@ -580,9 +819,9 @@ function BuilderTab() {
               {includeText ? <Check size={14} /> : <Plus size={14} />}
               Sertakan Teks
             </button>
-          </div>
+          </div>}
 
-          {includeText && (
+          {builderMode === 'free' && includeText && (
             <div className="space-y-3 pl-3 border-l-2 border-blue-200 dark:border-blue-500/30">
               <div>
                 <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Teks pada Banner</label>
@@ -607,13 +846,25 @@ function BuilderTab() {
             </div>
           )}
 
-          <button
-            onClick={handleGenerate}
-            disabled={generating || !prompt.trim()}
-            className="w-full py-2.5 rounded-xl text-sm font-semibold bg-purple-600 text-white hover:bg-purple-500 disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {generating ? <><Loader2 size={16} className="animate-spin" /> Generating...</> : <><Wand2 size={16} /> Generate Image</>}
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={handleGenerate}
+              disabled={generating || generatingVars || !canGenerate}
+              className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-purple-600 text-white hover:bg-purple-500 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {generating ? <><Loader2 size={16} className="animate-spin" /> Generating...</> : <><Wand2 size={16} /> Generate Image</>}
+            </button>
+            {builderMode === 'guided' && (
+              <button
+                onClick={handleVariations}
+                disabled={generating || generatingVars || !canGenerate}
+                title="3 variasi sekaligus — tiap variasi memotong biaya AI"
+                className="shrink-0 px-3 py-2.5 rounded-xl text-sm font-medium border border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-500/30 dark:text-purple-300 dark:hover:bg-purple-500/10 disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {generatingVars ? <Loader2 size={14} className="animate-spin" /> : <LayoutGrid size={14} />} 3 Variasi
+              </button>
+            )}
+          </div>
 
           {error && <p className="text-xs text-rose-500">{error}</p>}
         </div>
@@ -645,10 +896,93 @@ function BuilderTab() {
       {/* Right — Preview */}
       <div className="rounded-xl border bg-white border-slate-200 dark:bg-white/[0.03] dark:border-white/10 p-5">
         <h2 className="font-semibold text-slate-900 dark:text-white mb-4">Preview</h2>
+        {generatingVars && (
+          <div className="flex flex-col items-center justify-center py-16 text-slate-400 dark:text-white/40">
+            <Loader2 size={28} className="animate-spin mb-3" />
+            <p className="text-sm">Membuat 3 variasi — bisa memakan waktu beberapa menit...</p>
+          </div>
+        )}
+        {!generatingVars && variations && variations.length > 0 && (
+          <div className="mb-4">
+            <p className="text-xs font-medium text-slate-500 dark:text-white/50 mb-2">Klik variasi untuk memilihnya:</p>
+            <div className="grid grid-cols-3 gap-2">
+              {variations.map((v, n) => (
+                <button
+                  key={n}
+                  onClick={() => setResult({ imageUrl: v.imageUrl, baseImageUrl: v.baseImageUrl, prompt: result?.prompt ?? '' })}
+                  className={`rounded-lg overflow-hidden border-2 transition-colors ${result?.imageUrl === v.imageUrl ? 'border-purple-500' : 'border-transparent hover:border-purple-300'}`}
+                >
+                  <img src={mediaUrl(v.imageUrl)} alt={`Variasi ${n + 1}`} className="w-full" />
+                  <span className="block text-[10px] px-1 py-0.5 text-slate-400 dark:text-white/40 truncate">{v.knob || `variasi ${n + 1}`}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!result && !generatingVars && (
+          <div className="mb-3 flex justify-end">
+            <button onClick={loadGallery} className="text-xs text-purple-600 dark:text-purple-300 underline">
+              {showGallery ? 'Muat ulang galeri' : 'Lihat galeri hasil sebelumnya'}
+            </button>
+          </div>
+        )}
+        {showGallery && gallery.length > 0 && !result && (
+          <div className="mb-4 grid grid-cols-3 gap-2">
+            {gallery.slice(0, 12).map((g) => (
+              <div key={g.id} className="rounded-lg overflow-hidden border border-slate-200 dark:border-white/10">
+                <img src={mediaUrl(g.url)} alt="" className="w-full object-cover aspect-square" />
+              </div>
+            ))}
+          </div>
+        )}
         {result ? (
           <div className="space-y-3">
             <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-white/10">
               <img src={mediaUrl(result.imageUrl)} alt="Generated banner" className="w-full" />
+            </div>
+            {result.baseImageUrl && result.baseImageUrl !== result.imageUrl && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={handleReOverlay}
+                  disabled={reOverlaying}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium border border-purple-300 text-purple-700 dark:border-purple-500/30 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-500/10 disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {reOverlaying ? <Loader2 size={12} className="animate-spin" /> : <Edit size={12} />} Terapkan ulang teks (tanpa biaya AI)
+                </button>
+                <a href={mediaUrl(result.baseImageUrl)} target="_blank" rel="noreferrer" className="text-xs text-slate-500 dark:text-white/50 underline">Gambar dasar tanpa teks</a>
+              </div>
+            )}
+            {/* AI-32: feedback + simpan resep */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-slate-400 dark:text-white/40">Hasilnya bagus?</span>
+              <button
+                onClick={() => handleFeedback(1)}
+                disabled={!result.generationId}
+                className={`px-2 py-1 rounded-lg border text-xs ${feedback === 1 ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600' : 'border-slate-200 dark:border-white/15 text-slate-500 dark:text-white/50'}`}
+              >
+                👍
+              </button>
+              <button
+                onClick={() => handleFeedback(-1)}
+                disabled={!result.generationId}
+                className={`px-2 py-1 rounded-lg border text-xs ${feedback === -1 ? 'border-rose-500 bg-rose-50 dark:bg-rose-500/10 text-rose-600' : 'border-slate-200 dark:border-white/15 text-slate-500 dark:text-white/50'}`}
+              >
+                👎
+              </button>
+              <span className="flex-1" />
+              <input
+                value={recipeName}
+                onChange={(e) => setRecipeName(e.target.value)}
+                placeholder="Nama resep..."
+                className="w-36 px-2 py-1 rounded-lg text-xs border bg-white border-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-white"
+              />
+              <button
+                onClick={handleSaveRecipe}
+                disabled={savingRecipe || !recipeName.trim()}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium border border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300 disabled:opacity-50"
+              >
+                {savingRecipe ? '...' : 'Simpan resep'}
+              </button>
             </div>
             <p className="text-xs text-slate-400 dark:text-white/40">Prompt: {result.prompt}</p>
           </div>
@@ -955,3 +1289,217 @@ function BannerFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
     </div>
   );
 }
+
+// ─── Presets Tab (AI-28) ────────────────────────────────────
+
+interface Preset {
+  id: string;
+  key: string;
+  category: string;
+  label: string;
+  fragment: string;
+  briefPatch?: Record<string, unknown> | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  style: 'Gaya visual', mood: 'Suasana', lighting: 'Pencahayaan', composition: 'Komposisi', occasion: 'Templat kesempatan',
+};
+
+function PresetsTab() {
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<Partial<Preset> | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setPresets(await apiRequest('/admin/ads/ai-presets'));
+    } catch (err: any) {
+      setError(err.message);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const save = async () => {
+    if (!editing?.label?.trim() || !editing.category) return;
+    setSaving(true);
+    setError('');
+    try {
+      const body: any = {
+        id: editing.id,
+        category: editing.category,
+        label: editing.label.trim(),
+        fragment: editing.fragment ?? '',
+        sortOrder: editing.sortOrder ?? 0,
+        isActive: editing.isActive ?? true,
+      };
+      if (editing.category === 'occasion' && editing.briefPatch) body.briefPatch = editing.briefPatch;
+      await apiRequest('/admin/ads/ai-presets', { method: 'POST', body: JSON.stringify(body) });
+      setEditing(null);
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+    setSaving(false);
+  };
+
+  const remove = async (id: string) => {
+    if (!confirm('Hapus preset ini?')) return;
+    try {
+      await apiRequest(`/admin/ads/ai-presets/${id}`, { method: 'DELETE' });
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const toggle = async (preset: Preset) => {
+    try {
+      await apiRequest('/admin/ads/ai-presets', {
+        method: 'POST',
+        body: JSON.stringify({ id: preset.id, category: preset.category, label: preset.label, isActive: !preset.isActive }),
+      });
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const grouped = presets.reduce<Record<string, Preset[]>>((acc, preset) => {
+    (acc[preset.category] = acc[preset.category] ?? []).push(preset);
+    return acc;
+  }, {});
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="font-semibold text-slate-900 dark:text-white">Pustaka Preset Prompt Builder</h2>
+          <p className="text-xs text-slate-500 dark:text-white/40 mt-0.5">
+            Pilihan gaya/suasana/cahaya dan templat kesempatan yang tampil di Ads Builder. Nonaktifkan untuk menyembunyikan tanpa menghapus.
+          </p>
+        </div>
+        <button
+          onClick={() => setEditing({ category: 'style', label: '', fragment: '', sortOrder: 0, isActive: true })}
+          className="px-3 py-2 rounded-lg text-sm font-medium bg-purple-600 text-white hover:bg-purple-500 flex items-center gap-1.5"
+        >
+          <Plus size={14} /> Tambah
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-rose-500">{error}</p>}
+      {loading && <p className="text-sm text-slate-400">Memuat...</p>}
+
+      {Object.entries(grouped).map(([cat, items]) => (
+        <div key={cat} className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
+          <div className="px-4 py-2 bg-slate-50 dark:bg-white/5 text-xs font-semibold text-slate-600 dark:text-white/60 uppercase tracking-wide">
+            {CATEGORY_LABELS[cat] ?? cat} ({items.length})
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-white/5">
+            {items.map((preset) => (
+              <div key={preset.id} className="px-4 py-2.5 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm font-medium ${preset.isActive ? 'text-slate-800 dark:text-white/80' : 'text-slate-400 dark:text-white/30 line-through'}`}>{preset.label}</p>
+                  {preset.category === 'occasion'
+                    ? <p className="text-[11px] text-slate-400 dark:text-white/40 truncate">mengisi brief: {(preset.briefPatch?.subject as string) ?? '—'}</p>
+                    : preset.fragment && <p className="text-[11px] text-slate-400 dark:text-white/40">{preset.fragment}</p>}
+                </div>
+                <button onClick={() => toggle(preset)} className={`text-[11px] px-2 py-1 rounded-full border ${preset.isActive ? 'border-emerald-300 text-emerald-600 dark:border-emerald-500/30 dark:text-emerald-400' : 'border-slate-200 text-slate-400 dark:border-white/15 dark:text-white/40'}`}>
+                  {preset.isActive ? 'aktif' : 'nonaktif'}
+                </button>
+                <button onClick={() => setEditing(preset)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white/70"><Edit size={14} /></button>
+                <button onClick={() => remove(preset.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500"><Trash2 size={14} /></button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setEditing(null)}>
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-white/10 p-5 w-full max-w-lg space-y-3 max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-slate-900 dark:text-white">{editing.id ? 'Ubah preset' : 'Preset baru'}</h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Kategori</label>
+                <select
+                  value={editing.category}
+                  disabled={!!editing.id}
+                  onChange={(e) => setEditing({ ...editing, category: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white border-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-white"
+                >
+                  {Object.entries(CATEGORY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Urutan</label>
+                <input
+                  type="number"
+                  value={editing.sortOrder ?? 0}
+                  onChange={(e) => setEditing({ ...editing, sortOrder: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white border-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Label *</label>
+              <input
+                value={editing.label ?? ''}
+                onChange={(e) => setEditing({ ...editing, label: e.target.value })}
+                placeholder="mis. siluet senja"
+                className="w-full px-3 py-2 rounded-lg text-sm border bg-white border-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-white"
+              />
+            </div>
+            {editing.category !== 'occasion' && (
+              <div>
+                <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Teks yang masuk ke kolom (fragment)</label>
+                <input
+                  value={editing.fragment ?? ''}
+                  onChange={(e) => setEditing({ ...editing, fragment: e.target.value })}
+                  placeholder="kosong = sama dengan label"
+                  className="w-full px-3 py-2 rounded-lg text-sm border bg-white border-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-white"
+                />
+              </div>
+            )}
+            {editing.category === 'occasion' && (
+              <div>
+                <label className="block text-xs text-slate-500 dark:text-white/50 mb-1">Patch brief (JSON)</label>
+                <textarea
+                  rows={8}
+                  defaultValue={JSON.stringify(editing.briefPatch ?? { purpose: 'greeting', subject: '', setting: '', mood: '', style: '', overlay: { headline: '', subline: '' } }, null, 2)}
+                  onBlur={(e) => {
+                    try {
+                      setEditing({ ...editing, briefPatch: JSON.parse(e.target.value) });
+                      setError('');
+                    } catch {
+                      setError('JSON patch tidak valid');
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-mono border bg-white border-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-white"
+                />
+                <p className="text-[10px] text-slate-400">Kunci yang dikenal: purpose, subject, action, setting, mood, style, lighting, textSpace, overlay.headline/subline/cta.</p>
+              </div>
+            )}
+            <div className="flex gap-2 justify-end pt-1">
+              <button onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-200 dark:border-white/15 text-slate-600 dark:text-white/60">Batal</button>
+              <button
+                onClick={save}
+                disabled={saving || !editing.label?.trim()}
+                className="px-4 py-2 rounded-lg text-sm font-medium bg-purple-600 text-white hover:bg-purple-500 disabled:opacity-50"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

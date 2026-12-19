@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useAuthApi } from '@/lib/hooks';
+import AdPromptBuilder, { EMPTY_BRIEF, type AdBrief } from '@/app/components/AdPromptBuilder';
 import { mediaUrl } from '@/lib/media';
 import {
   Bot, Coins, ListChecks, ScrollText, Boxes, Palette, Images, Wallet, Power,
@@ -532,6 +533,11 @@ function AnggaranTab({ request, setError }: { request: RequestFn; setError: (s: 
 // ─── Media sosial: paket satu klik + kalender konten (AI-11) ─────
 function SosialTab({ request, setError }: { request: RequestFn; setError: (s: string) => void }) {
   const [brief, setBrief] = useState('');
+  // AI-32: builder berpanduan opsional — prompt tersusun menggantikan brief gambar
+  const [guided, setGuided] = useState(false);
+  const [adBrief, setAdBrief] = useState<AdBrief>(EMPTY_BRIEF);
+  const [spotId, setSpotId] = useState('');
+  const [compiledPrompt, setCompiledPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [pack, setPack] = useState<{ caption: string; images: { ratio: string; url?: string; error?: string }[] } | null>(null);
   const [bulan, setBulan] = useState(() => {
@@ -545,7 +551,9 @@ function SosialTab({ request, setError }: { request: RequestFn; setError: (s: st
     if (!brief.trim()) return;
     setBusy(true); setPack(null);
     try {
-      const r = await request('/admin/ai/social-pack', { method: 'POST', body: JSON.stringify({ brief }) });
+      const body: Record<string, string> = { brief };
+      if (guided && compiledPrompt) body.imageBrief = compiledPrompt;
+      const r = await request('/admin/ai/social-pack', { method: 'POST', body: JSON.stringify(body) });
       setPack(r);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
@@ -602,6 +610,15 @@ function SosialTab({ request, setError }: { request: RequestFn; setError: (s: st
         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Paket media sosial satu klik</h3>
         <p className="text-xs text-slate-500 dark:text-white/50">Satu brief menghasilkan gambar 1:1, 9:16, dan 16:9 plus caption, versi WhatsApp, dan hook story. Bisa memakan waktu 1-2 menit.</p>
         <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} className={inputCls} placeholder="mis. ajak keluarga mengunduh aplikasi Digsan untuk merawat silsilah sebelum kakek-nenek berpulang" />
+        <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-white/50">
+          <input type="checkbox" checked={guided} onChange={(e) => setGuided(e.target.checked)} />
+          Mode berpanduan — susun prompt gambar dengan Prompt Builder (caption tetap dari brief di atas)
+        </label>
+        {guided && (
+          <div className="rounded-lg border border-purple-200 dark:border-purple-500/20 p-3">
+            <AdPromptBuilder value={adBrief} onChange={setAdBrief} spotId={spotId} onSpotChange={setSpotId} onCompiled={(c) => setCompiledPrompt(c?.prompt ?? '')} />
+          </div>
+        )}
         <button onClick={generate} disabled={busy || !brief.trim()} className={btnPrimary}>
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Buat paket
         </button>

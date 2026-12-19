@@ -105,3 +105,20 @@ Konfigurasi di endpoint `POST /admin/ai/credit-config` (belum ada UI-nya, gunaka
 | Penyedia down | Tidak perlu tindakan — tugas gagal sopan, kredit anggota otomatis kembali penuh |
 | Penyalahgunaan fitur anggota | Batas laju per tugas sudah aktif; cabut persetujuan tidak bisa dipaksa admin — nonaktifkan tugas sebagai gantinya |
 | Prompt berubah jelek setelah edit | Tab Tugas → riwayat versi → rollback satu klik |
+
+## 10. Prompt Builder (Tahap 6)
+
+Form "Berpanduan" di Ads Builder (`/admin/advertising` → tab Ads Builder) menyusun prompt gambar iklan dari brief terstruktur, mengikuti panduan resmi Google/OpenAI: Subjek → Aksi → Latar → Komposisi → Gaya → Batasan.
+
+- **Yang dipratinjau = yang dikirim.** Prompt disusun server (`ai-prompt-builder.util.ts`), panel "Prompt yang akan dikirim" menampilkan persis teks yang pergi ke model.
+- **Pemeriksa (lint).** Peringatan kuning/merah muncul sebelum generate: subjek terlalu umum, teks AI terlalu panjang, kalimat larangan berlebihan, rasio tidak cocok dengan spot. Pelanggaran aturan Spot Iklan Santun (judi, pinjol, rokok, dst.) dan kata terlarang Brand Kit **memblokir** generate.
+- **Teks ditempel terpisah (default).** Gambar dibuat tanpa teks, lalu server menempelkan judul/subjudul/tombol/disclaimer dengan font & warna Brand Kit (sharp + SVG) — ejaan dijamin sesuai ketikan. Label kecil "Dibuat dengan AI" ikut ditempel otomatis. Tombol **"Terapkan ulang teks"** menempel ulang di atas gambar dasar yang sama **tanpa memanggil AI dan tanpa biaya** — manfaatkan untuk memperbaiki ketikan.
+- **Isi otomatis & perbaikan singkat.** Kotak ungu di atas form mengubah ide satu kalimat ("banner reuni di Jogja") menjadi isian form lengkap (tugas `ads.prompt.enhance`, murah). Hasilnya selalu bisa disunting sebelum generate — AI tidak pernah langsung generate. Kolom "Perbaiki" menerima perintah singkat seperti "buat lebih hangat" atau "suasananya malam".
+- **3 Variasi.** Menghasilkan tiga gambar dari brief yang sama dengan suasana cahaya berbeda; tiap variasi memotong biaya AI masing-masing dan tercatat terpisah di `AiGeneration`.
+- **Preset.** Tab "Preset Prompt" di halaman Advertising mengelola pilihan gaya/suasana/cahaya dan templat kesempatan (Lebaran, Natal, 17 Agustus, dst.) tanpa deploy. Menonaktifkan preset menyembunyikannya dari form tanpa menghapus.
+- **Resep.** Setelah hasil bagus, beri nama dan tekan "Simpan resep" — brief + gambar contoh tersimpan dan muncul sebagai chip hijau di atas form. Tahun depan cukup klik resep "Lebaran 2026" lalu sesuaikan tanggalnya.
+- **Feedback 👍/👎** pada tiap hasil tercatat di `AiGeneration.feedback` untuk evaluasi kualitas model/preset.
+- **Builder yang sama** dipakai di paket media sosial (`/admin/ai` → Media Sosial, centang "Mode berpanduan") dan sampul artikel CMS (centang "Mode berpanduan" di bagian gambar sampul). Caption tetap ditulis dari brief bebas; prompt tersusun hanya untuk gambar.
+- Jalur lama tetap ada: tombol "Prompt bebas" di atas form untuk yang sudah terbiasa menulis prompt sendiri.
+
+Verifikasi e2e: `cd apps/api && node scripts/verify-ai-tahap6.js` (memerlukan API dev dengan `OPENROUTER_BASE_URL=http://localhost:4998`, 44 pemeriksaan).

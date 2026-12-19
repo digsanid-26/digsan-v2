@@ -7,6 +7,7 @@ import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '..
 import { MediaPicker } from '@/app/components/MediaPicker';
 import { mediaUrl } from '@/lib/media';
 import AiAssist from '@/app/components/AiAssist';
+import AdPromptBuilder, { EMPTY_BRIEF, type AdBrief } from '@/app/components/AdPromptBuilder';
 import { ImagePlus } from 'lucide-react';
 
 interface Article {
@@ -37,6 +38,12 @@ export default function AdminCmsArticlesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [picking, setPicking] = useState(false);
+  // AI-32: Prompt Builder opsional untuk gambar sampul — prompt tersusun
+  // server dikirim sebagai instruction ke tugas cms.article.cover.
+  const [coverGuided, setCoverGuided] = useState(false);
+  const [coverBrief, setCoverBrief] = useState<AdBrief>(EMPTY_BRIEF);
+  const [coverSpotId, setCoverSpotId] = useState('');
+  const [coverCompiledPrompt, setCoverCompiledPrompt] = useState('');
 
   const save = async () => {
     if (!editing) return;
@@ -177,9 +184,19 @@ ${(editing.body ?? '').slice(0, 4000)}`,
             </div>
             <div>
               <label className={labelCls}>Gambar sampul (opsional)</label>
+              <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-white/50 mb-2">
+                <input type="checkbox" checked={coverGuided} onChange={(e) => setCoverGuided(e.target.checked)} />
+                Mode berpanduan — susun tampilan sampul dengan Prompt Builder
+              </label>
+              {coverGuided && (
+                <div className="rounded-lg border border-purple-200 dark:border-purple-500/20 p-3 mb-2">
+                  <AdPromptBuilder value={coverBrief} onChange={setCoverBrief} spotId={coverSpotId} onSpotChange={setCoverSpotId} onCompiled={(c) => setCoverCompiledPrompt(c?.prompt ?? '')} />
+                </div>
+              )}
               <AiAssist className="mb-2" actions={[{
                 label: 'Buat gambar sampul', taskKey: 'cms.article.cover', kind: 'image',
                 vars: () => ({ judul: editing.title || 'artikel komunitas keluarga' }),
+                instruction: coverGuided && coverCompiledPrompt ? `Arahan visual terperinci: ${coverCompiledPrompt}` : undefined,
                 apply: (url) => setEditing((prev) => prev ? { ...prev, coverUrl: url } : prev),
               }]} />
               {editing.coverUrl && <img src={mediaUrl(editing.coverUrl)} alt="" className="w-full h-28 object-cover rounded-lg mb-2" />}

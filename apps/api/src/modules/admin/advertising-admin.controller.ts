@@ -1,3 +1,4 @@
+import type { AdBrief, AdOverlayText, TextSpace } from '../ai/ai-prompt-builder.util';
 import { Controller, Get, Post, Put, Delete, Param, Body, Query, UseGuards, UseInterceptors, UploadedFiles } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiConsumes, ApiBody } from '@nestjs/swagger';
@@ -106,8 +107,88 @@ export class AdvertisingAdminController {
 
   @Post('ai-generate')
   @ApiOperation({ summary: 'Generate an ad banner image using AI (OpenRouter)' })
-  async generateAiImage(@CurrentUser('id') userId: string, @Body() data: { prompt: string; includeText?: boolean; textContent?: string; fontFamily?: string; colorScheme?: string; aspectRatio?: string; style?: string; model?: string; attachments?: string[] }) {
+  async generateAiImage(@CurrentUser('id') userId: string, @Body() data: { prompt?: string; includeText?: boolean; textContent?: string; fontFamily?: string; colorScheme?: string; aspectRatio?: string; style?: string; model?: string; attachments?: string[]; brief?: AdBrief; spotId?: string; promptOverride?: string }) {
     return this.adsService.generateAiImage(userId, data);
+  }
+
+  // ─── PROMPT BUILDER (AI-27/29/31) ─────────────────────────
+
+  @Get('ai-builder/options')
+  @ApiOperation({ summary: 'Pilihan form brief, tips, spot aktif, dan palet merek' })
+  async builderOptions() {
+    return this.adsService.builderOptions();
+  }
+
+  @Post('ai-builder/compile')
+  @ApiOperation({ summary: 'Pratinjau prompt final + hasil pemeriksa (tanpa memanggil AI)' })
+  async compileBrief(@Body() body: { brief: AdBrief; spotId?: string }) {
+    return this.adsService.compileBrief(body.brief, body.spotId);
+  }
+
+  @Post('ai-overlay')
+  @ApiOperation({ summary: 'Tempel ulang teks di atas gambar dasar — tanpa generate ulang, tanpa biaya AI' })
+  async reOverlay(@CurrentUser('id') userId: string, @Body() body: { baseImageUrl: string; textSpace?: TextSpace; overlay?: AdOverlayText; palette?: string[] }) {
+    return this.adsService.reOverlay(userId, body);
+  }
+
+  // ─── AI-30: sempurnakan brief + variasi ────────────────────
+
+  @Post('ai-builder/enhance')
+  @ApiOperation({ summary: 'Ubah ide singkat/perintah perbaikan menjadi brief terstruktur (AI)' })
+  async enhanceBrief(@CurrentUser('id') userId: string, @Body() body: { idea: string; currentBrief?: AdBrief }) {
+    return this.adsService.enhanceBrief(userId, body);
+  }
+
+  @Post('ai-generate-variations')
+  @ApiOperation({ summary: 'Generate 2-3 variasi gambar dari brief yang sama' })
+  async generateVariations(@CurrentUser('id') userId: string, @Body() data: { brief: AdBrief; spotId?: string; model?: string; attachments?: string[]; count?: number }) {
+    return this.adsService.generateVariations(userId, data);
+  }
+
+  // ─── AI-28: pustaka preset ────────────────────────────────
+
+  @Get('ai-presets')
+  @ApiOperation({ summary: 'Daftar seluruh preset Prompt Builder' })
+  async listPresets() {
+    return this.adsService.listPresets();
+  }
+
+  @Post('ai-presets')
+  @ApiOperation({ summary: 'Buat/perbarui preset Prompt Builder' })
+  async upsertPreset(@Body() body: { id?: string; key?: string; category: string; label: string; fragment?: string; briefPatch?: Record<string, unknown>; exampleUrl?: string | null; sortOrder?: number; isActive?: boolean }) {
+    return this.adsService.upsertPreset(body);
+  }
+
+  // ─── AI-32: resep + feedback ───────────────────────────────
+
+  @Post('ai-recipes')
+  @ApiOperation({ summary: 'Simpan brief + gambar hasil sebagai resep' })
+  async saveRecipe(@CurrentUser('id') userId: string, @Body() body: { name: string; brief: AdBrief; imageUrl: string; model?: string }) {
+    return this.adsService.saveRecipe(userId, body);
+  }
+
+  @Get('ai-recipes')
+  @ApiOperation({ summary: 'Daftar resep tersimpan' })
+  async listRecipes() {
+    return this.adsService.listRecipes();
+  }
+
+  @Post('ai-generations/:id/feedback')
+  @ApiOperation({ summary: 'Feedback jempol pada generasi' })
+  async setGenerationFeedback(@Param('id') id: string, @Body() body: { feedback: number }) {
+    return this.adsService.setGenerationFeedback(id, body.feedback);
+  }
+
+  @Get('ai-gallery')
+  @ApiOperation({ summary: 'Galeri hasil generate iklan' })
+  async gallery() {
+    return this.adsService.gallery();
+  }
+
+  @Delete('ai-presets/:id')
+  @ApiOperation({ summary: 'Hapus preset Prompt Builder' })
+  async deletePreset(@Param('id') id: string) {
+    return this.adsService.deletePreset(id);
   }
 
   @Post('upload-attachments')

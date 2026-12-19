@@ -108,6 +108,27 @@ async function main() {
   });
 
   await upsertTask({
+    key: 'ads.prompt.enhance',
+    label: 'Sempurnakan brief iklan',
+    modality: 'text',
+    audience: 'admin',
+    primaryModelSlug: 'google/gemini-2.5-flash',
+    fallbackModels: ['openai/gpt-4o-mini'],
+    params: { temperature: 0.5, response_format: 'json' },
+    prompt: {
+      system:
+        'Kamu asisten penulis brief iklan untuk Digsan, platform silsilah keluarga Indonesia. ' +
+        'Tugasmu mengubah ide singkat atau perintah perbaikan menjadi brief iklan terstruktur. ' +
+        'Jawab HANYA dengan JSON valid, tanpa markdown, dengan kunci: ' +
+        'purpose (event|invite|announcement|greeting|product|community), subject, action, setting, mood, style, lighting, ' +
+        'textSpace (left|right|top|bottom|center|none), overlay (objek: headline, subline, cta). ' +
+        'subject/action/setting/mood/style/lighting berbahasa Indonesia, konkret dan visual. ' +
+        'headline maksimal 6 kata, cta maksimal 3 kata. Santun, ramah keluarga, sesuai budaya Indonesia.',
+      user: 'Ide atau perintah perbaikan: {{ide}}\n\nBrief saat ini (boleh kosong): {{brief}}\n\nKeluaran: JSON brief lengkap.',
+    },
+  });
+
+  await upsertTask({
     key: 'cms.article.draft',
     label: 'Draf artikel CMS',
     modality: 'text',
@@ -558,6 +579,104 @@ async function main() {
     primaryModelSlug: 'openai/gpt-audio',
     prompt: { system: '', user: '{{teks}}' },
   });
+
+  // AI-28: preset Prompt Builder. Idempotent per key; admin boleh mengedit
+  // lewat panel tanpa tertimpa (upsert hanya memperbarui label/urutan).
+  async function upsertPreset(def: {
+    key: string; category: string; label: string; fragment?: string;
+    briefPatch?: Record<string, unknown>; sortOrder?: number;
+  }) {
+    await prisma.aiPromptPreset.upsert({
+      where: { key: def.key },
+      update: { label: def.label, sortOrder: def.sortOrder ?? 0 },
+      create: {
+        key: def.key,
+        category: def.category,
+        label: def.label,
+        fragment: def.fragment ?? '',
+        briefPatch: (def.briefPatch ?? undefined) as never,
+        sortOrder: def.sortOrder ?? 0,
+      },
+    });
+  }
+
+  const stylePresets: [string, string][] = [
+    ['foto-hangat', 'fotografi realistis hangat'],
+    ['flat-modern', 'ilustrasi flat modern'],
+    ['cat-air', 'cat air lembut'],
+    ['render-3d', 'render 3D lembut'],
+    ['poster-minimalis', 'poster minimalis'],
+    ['ornamen-nusantara', 'ornamen batik Nusantara'],
+    ['vektor-bersih', 'ilustrasi vektor bersih'],
+    ['foto-editorial', 'foto editorial'],
+  ];
+  for (let i = 0; i < stylePresets.length; i++) {
+    await upsertPreset({ key: `style.${stylePresets[i][0]}`, category: 'style', label: stylePresets[i][1], fragment: stylePresets[i][1], sortOrder: i });
+  }
+  const moodPresets = ['hangat kekeluargaan', 'khidmat', 'meriah', 'tenang', 'penuh harapan', 'akrab'];
+  for (let i = 0; i < moodPresets.length; i++) {
+    await upsertPreset({ key: `mood.${moodPresets[i].replace(/\s+/g, '-')}`, category: 'mood', label: moodPresets[i], fragment: moodPresets[i], sortOrder: i });
+  }
+  const lightPresets = ['cahaya pagi dari jendela', 'golden hour sore', 'cahaya studio lembut', 'cahaya alami siang', 'lampu hangat malam'];
+  for (let i = 0; i < lightPresets.length; i++) {
+    await upsertPreset({ key: `lighting.${lightPresets[i].replace(/\s+/g, '-')}`, category: 'lighting', label: lightPresets[i], fragment: lightPresets[i], sortOrder: i });
+  }
+
+  // Templat kesempatan (keputusan AI-00 butir 2): 6 hari besar agama +
+  // 17 Agustus + momen keluarga. briefPatch mengisi beberapa kolom brief.
+  const occasions: { key: string; label: string; patch: Record<string, unknown>; sort: number }[] = [
+    {
+      key: 'occasion.ramadan', label: 'Ramadan', sort: 0,
+      patch: { purpose: 'greeting', subject: 'keluarga Indonesia berkumpul menunggu waktu berbuka di meja makan dengan kurma dan teh manis', setting: 'ruang makan rumah yang hangat menjelang maghrib, cahaya lampu keemasan', mood: 'khidmat', style: 'fotografi realistis hangat', lighting: 'lampu hangat malam', textSpace: 'right', overlay: { headline: 'Ramadan Berkah', subline: 'Selamat menunaikan ibadah puasa', cta: '' } },
+    },
+    {
+      key: 'occasion.idulfitri', label: 'Idulfitri / Lebaran', sort: 1,
+      patch: { purpose: 'greeting', subject: 'keluarga besar tiga generasi bersalam-salaman dan bermaafan setelah shalat Ied, berpakaian muslim rapi warna lembut', setting: 'teras rumah dengan ketupat dan hidangan lebaran di meja', mood: 'hangat kekeluargaan', style: 'fotografi realistis hangat', lighting: 'cahaya pagi dari jendela', textSpace: 'right', overlay: { headline: 'Selamat Idulfitri', subline: 'Mohon maaf lahir dan batin', cta: '' } },
+    },
+    {
+      key: 'occasion.natal', label: 'Natal', sort: 2,
+      patch: { purpose: 'greeting', subject: 'keluarga berkumpul di sekitar pohon Natal dengan lampu-lampu hangat, bertukar hadiah', setting: 'ruang keluarga yang nyaman dengan dekorasi Natal', mood: 'hangat kekeluargaan', style: 'fotografi realistis hangat', lighting: 'lampu hangat malam', textSpace: 'right', overlay: { headline: 'Selamat Natal', subline: 'Damai dan sukacita untuk keluarga', cta: '' } },
+    },
+    {
+      key: 'occasion.imlek', label: 'Imlek', sort: 3,
+      patch: { purpose: 'greeting', subject: 'keluarga Tionghoa Indonesia berkumpul di meja makan dengan hidangan Imlek, lampion merah dan angpao', setting: 'ruang makan dengan dekorasi merah dan emas yang elegan', mood: 'meriah', style: 'fotografi realistis hangat', lighting: 'lampu hangat malam', textSpace: 'right', overlay: { headline: 'Gong Xi Fa Cai', subline: 'Selamat Tahun Baru Imlek', cta: '' } },
+    },
+    {
+      key: 'occasion.nyepi', label: 'Nyepi', sort: 4,
+      patch: { purpose: 'greeting', subject: 'pemandangan pura Bali yang hening saat senja, langit jingga, tanpa keramaian', setting: 'halaman pura dengan canang dan bunga frangipani', mood: 'tenang', style: 'fotografi realistis hangat', lighting: 'golden hour sore', textSpace: 'right', overlay: { headline: 'Selamat Hari Raya Nyepi', subline: 'Tahun Baru Saka yang penuh kedamaian', cta: '' } },
+    },
+    {
+      key: 'occasion.waisak', label: 'Waisak', sort: 5,
+      patch: { purpose: 'greeting', subject: 'lampion-lampion kertas beterbangan di atas stupa candi saat malam Waisak', setting: 'pelataran candi di malam hari dengan cahaya lilin lembut', mood: 'khidmat', style: 'fotografi realistis hangat', lighting: 'lampu hangat malam', textSpace: 'right', overlay: { headline: 'Selamat Hari Raya Waisak', subline: 'Semoga kedamaian menyertai kita semua', cta: '' } },
+    },
+    {
+      key: 'occasion.kemerdekaan', label: '17 Agustus', sort: 6,
+      patch: { purpose: 'greeting', subject: 'keluarga Indonesia mengibarkan bendera merah putih kecil bersama di halaman rumah, anak-anak bersemangat', setting: 'halaman rumah dengan umbul-umbul merah putih di pagi yang cerah', mood: 'meriah', style: 'fotografi realistis hangat', lighting: 'cahaya alami siang', textSpace: 'right', overlay: { headline: 'Dirgahayu Indonesia', subline: '17 Agustus - merdeka bersama keluarga', cta: '' } },
+    },
+    {
+      key: 'occasion.reuni', label: 'Reuni keluarga', sort: 7,
+      patch: { purpose: 'event', subject: 'keluarga besar lintas generasi berkumpul dan berfoto bersama, ada kakek nenek hingga cucu', setting: 'taman rumah atau pendopo dengan kursi-kursi dan hidangan', mood: 'akrab', style: 'fotografi realistis hangat', lighting: 'cahaya alami siang', textSpace: 'right', overlay: { headline: 'Reuni Keluarga Besar', subline: '', cta: 'Catat Tanggalnya' } },
+    },
+    {
+      key: 'occasion.arisan', label: 'Arisan keluarga', sort: 8,
+      patch: { purpose: 'event', subject: 'ibu-ibu dan keluarga berkumpul santai sambil minum teh dan mengobrol akrab', setting: 'ruang tamu rumah yang rapi dengan camilan di meja', mood: 'akrab', style: 'fotografi realistis hangat', lighting: 'cahaya pagi dari jendela', textSpace: 'right', overlay: { headline: 'Arisan Keluarga', subline: '', cta: 'Hadir Ya' } },
+    },
+    {
+      key: 'occasion.pernikahan', label: 'Pernikahan', sort: 9,
+      patch: { purpose: 'announcement', subject: 'pasangan pengantin Indonesia berpakaian adat berdiri di pelaminan yang anggun', setting: 'pelaminan dengan dekorasi bunga melati dan kain tradisional', mood: 'khidmat', style: 'fotografi realistis hangat', lighting: 'cahaya studio lembut', textSpace: 'right', overlay: { headline: 'Selamat Menempuh Hidup Baru', subline: '', cta: '' } },
+    },
+    {
+      key: 'occasion.kelahiran', label: 'Kelahiran', sort: 10,
+      patch: { purpose: 'announcement', subject: 'sepasang orang tua muda menggendong bayi yang tertidur pulas dengan selimut lembut', setting: 'kamar bayi yang terang dan lembut warna pastel', mood: 'penuh harapan', style: 'fotografi realistis hangat', lighting: 'cahaya pagi dari jendela', textSpace: 'right', overlay: { headline: 'Selamat Datang, Buah Hati', subline: '', cta: '' } },
+    },
+    {
+      key: 'occasion.duka', label: 'Duka cita', sort: 11,
+      patch: { purpose: 'announcement', subject: 'rangkaian bunga putih dan lilin yang menyala lembut, suasana hening dan hormat', setting: 'latar gelap lembut dengan cahaya lilin', mood: 'khidmat', style: 'poster minimalis', lighting: 'lampu hangat malam', textSpace: 'right', overlay: { headline: 'Turut Berduka Cita', subline: '', cta: '' } },
+    },
+  ];
+  for (const o of occasions) {
+    await upsertPreset({ key: o.key, category: 'occasion', label: o.label, briefPatch: o.patch, sortOrder: o.sort });
+  }
 
   const counts = {
     providers: await prisma.aiProvider.count(),

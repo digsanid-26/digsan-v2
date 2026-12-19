@@ -2027,6 +2027,26 @@ model AiPromptVersion {
   @@map("ai_prompt_versions")
 }
 
+
+/// AI-28 — pustaka preset Prompt Builder: gaya/suasana/cahaya/komposisi/kesempatan.
+/// Dikelola admin dari panel tanpa deploy. briefPatch berisi potongan AdBrief.
+model AiPromptPreset {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  category    String // style | mood | lighting | composition | occasion
+  label       String
+  fragment    String   @default("") // teks yang masuk ke field terkait
+  briefPatch  Json?    @map("brief_patch") // untuk occasion: mengisi beberapa field sekaligus
+  exampleUrl  String?  @map("example_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category, isActive])
+  @@map("ai_prompt_presets")
+}
+
 model AiBrandKit {
   id          String   @id @default(cuid())
   key         String   @unique @default("default")

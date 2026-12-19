@@ -49,18 +49,21 @@ export class AiAdminController {
   // ─── Social pack (AI-11): one brief -> 3 aspect-ratio images + captions ──
   @Post('social-pack')
   @ApiOperation({ summary: 'One click: images 1:1/9:16/16:9 + caption + WhatsApp version' })
-  async socialPack(@CurrentUser('id') userId: string, @Body() body: { brief: string }) {
+  async socialPack(@CurrentUser('id') userId: string, @Body() body: { brief: string; imageBrief?: string }) {
     if (!body.brief?.trim()) throw new BadRequestException('brief wajib diisi');
     const actor = { userId, isAdmin: true, tier: null };
 
     // Caption first — the image prompt benefits from the same brief only.
     const caption = await this.gateway.run('social.caption', { vars: { brief: body.brief } }, actor);
+    // AI-32: bila Prompt Builder dipakai, prompt hasil susunan menggantikan
+    // brief bebas untuk gambar (caption tetap dari brief asli).
+    const imageVars = { brief: body.imageBrief?.trim() ? body.imageBrief.trim().substring(0, 2000) : body.brief };
     const ratios = ['1:1', '9:16', '16:9'];
     const images: { ratio: string; url?: string; error?: string }[] = [];
     for (const ratio of ratios) {
       try {
         const img = await this.gateway.run('social.image', {
-          vars: { brief: body.brief },
+          vars: imageVars,
           params: { aspect_ratio: ratio },
         }, actor);
         images.push({ ratio, url: img.kind === 'image' ? img.url : undefined });
