@@ -8,7 +8,7 @@
  */
 import type { Graph, GPerson } from './graph-rules.util';
 
-export type MergeReason = 'SHARED_CHILD' | 'SAME_PARENTS' | 'SIMILAR_NAME' | 'SAME_NAME' | 'PLACEHOLDER';
+export type MergeReason = 'SHARED_CHILD' | 'SAME_PARENTS' | 'SIMILAR_NAME' | 'SAME_NAME' | 'PLACEHOLDER' | 'SEMANTIC';
 
 export interface MergePerson extends GPerson {
   userId?: string | null;

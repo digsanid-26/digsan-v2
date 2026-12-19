@@ -37,36 +37,51 @@ const sections: { title: string; body: (string | string[])[] }[] = [
     ],
   },
   {
-    title: '4. Penyimpanan dan keamanan',
+    title: '4. Pemrosesan AI (fitur Kredit AI)',
+    body: [
+      'Sebagian fitur memakai kecerdasan buatan (AI) yang diproses oleh penyedia pihak ketiga, OpenRouter, yang berkedudukan di luar Indonesia. Pengiriman data ke penyedia ini merupakan transfer data pribadi lintas negara yang dilakukan dengan dasar persetujuan Anda.',
+      [
+        'Persetujuan per fitur: setiap fitur AI anggota (penulisan bio, kartu ucapan, pemulihan foto, kisah keluarga, sejarah lisan, terjemahan, asisten) hanya berjalan setelah Anda menyetujuinya satu per satu di halaman Kredit AI. Anda dapat mencabut persetujuan kapan pun dan fitur itu langsung berhenti memproses data Anda.',
+        'Tanpa retensi untuk fitur anggota: seluruh fitur AI anggota diproses dengan mode zero data retention — penyedia AI tidak menyimpan, tidak melatih model, dan tidak memakai data Anda untuk tujuan lain.',
+        'Data dikirim seperlunya: misalnya kisah keluarga hanya mengirim nama, tahun (bukan tanggal lengkap), dan hubungan keluarga yang Anda pilih; ringkasan wawasan operasional hanya memakai angka agregat tanpa data pribadi apa pun.',
+        'Anda yang memilih: foto untuk pemulihan hanya boleh foto diri sendiri, anak yang Anda walikan, atau kerabat yang Anda kelola. Fitur tukar wajah tidak tersedia dan permintaan semacam itu ditolak sistem.',
+        'Riwayat percakapan asisten AI tersimpan di server Digsan agar bisa Anda lanjutkan, dan dapat Anda hapus seluruhnya atau per percakapan kapan pun.',
+      ],
+      'Fitur AI untuk pengelola (draf artikel, moderasi) hanya memproses konten yang dimasukkan pengelola dan tidak memakai data pribadi anggota.',
+    ],
+  },
+  {
+    title: '5. Penyimpanan dan keamanan',
     body: [
       'Data disimpan di server yang dikelola Digsan dengan akses terbatas. Password disimpan dalam bentuk hash, dan koneksi ke aplikasi memakai HTTPS.',
       'Riwayat transaksi Digsan Kerja disimpan selama diperlukan untuk kewajiban hukum dan perpajakan.',
     ],
   },
   {
-    title: '5. Hak Anda',
+    title: '6. Hak Anda',
     body: [
       'Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi, Anda berhak mengakses, memperbaiki, dan menghapus data pribadi Anda, serta menarik persetujuan.',
       [
         'Memperbaiki data: menu Profil di aplikasi atau web.',
         'Menghapus akun: lihat halaman Hapus Akun (tautan di bawah).',
+        'Mengatur atau mencabut persetujuan AI: halaman Kredit AI di aplikasi web.',
       ],
     ],
   },
   {
-    title: '6. Penghapusan akun',
+    title: '7. Penghapusan akun',
     body: [
       'Saat akun dihapus, nama, email, nomor telepon, foto profil, dan seluruh akses masuk dihapus. Profil Anda di silsilah tetap ada sebagai anggota keluarga tanpa akun, karena juga menjadi bagian dari pohon keluarga kerabat Anda. Riwayat order Digsan Kerja disimpan tanpa identitas sebagai catatan transaksi.',
     ],
   },
   {
-    title: '7. Anak-anak',
+    title: '8. Anak-anak',
     body: [
       'Akun untuk anak di bawah umur dibuat dan dikelola oleh orang tua/wali. Data anak di bawah 18 tahun tidak pernah ditampilkan dengan nama kepada orang di luar keluarga.',
     ],
   },
   {
-    title: '8. Perubahan kebijakan',
+    title: '9. Perubahan kebijakan',
     body: ['Bila kebijakan ini berubah, kami memperbarui tanggal di bawah dan memberi tahu melalui aplikasi untuk perubahan penting.'],
   },
 ];
@@ -77,7 +92,7 @@ export default function PrivasiPage() {
       <div className="max-w-screen-md mx-auto px-6 py-14">
         <a href="/" className="text-sm text-white/40 hover:text-white">&larr; Beranda</a>
         <h1 className="font-display text-3xl md:text-4xl font-semibold tracking-tight mt-4">Kebijakan Privasi</h1>
-        <p className="mt-2 text-sm text-white/40">Terakhir diperbarui: 14 Desember 2026</p>
+        <p className="mt-2 text-sm text-white/40">Terakhir diperbarui: 19 Desember 2026</p>
         <p className="mt-6 text-white/70 leading-relaxed">
           Kebijakan ini menjelaskan bagaimana Digsan (situs digsan.id, aplikasi web app.digsan.id, serta aplikasi Android dan iOS) mengumpulkan, memakai, dan melindungi data Anda.
         </p>

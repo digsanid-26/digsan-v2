@@ -10,6 +10,7 @@ import { AiGatewayService, AiRunInput } from './ai-gateway.service';
 import { AiCatalogService } from './ai-catalog.service';
 import { AiJobService } from './ai-job.service';
 import { AiAssistantService } from './ai-assistant.service';
+import { AiDuplicateService } from './ai-duplicate.service';
 
 /**
  * Admin AI panel endpoints (rancangan §8): run tasks, manage tasks/prompts/
@@ -26,6 +27,7 @@ export class AiAdminController {
     private readonly catalog: AiCatalogService,
     private readonly jobs: AiJobService,
     private readonly assistant: AiAssistantService,
+    private readonly duplicates: AiDuplicateService,
   ) {}
 
   // ─── Run ───────────────────────────────────────────────────────
@@ -388,6 +390,13 @@ export class AiAdminController {
   async killSwitch(@Body() body: { killed: boolean }) {
     await this.gateway.setMemberAiKilled(!!body.killed);
     return { ok: true, memberAiKilled: !!body.killed };
+  }
+
+  // ─── Deteksi duplikat semantik (AI-24) ────────────────────────
+  @Post('duplicates/scan')
+  @ApiOperation({ summary: 'AI-24: scan embeddings nama+tahun/tempat lahir, usulkan kandidat merge baru (tidak pernah otomatis menggabung)' })
+  async duplicateScan(@CurrentUser('id') userId: string) {
+    return this.duplicates.scan(userId);
   }
 
   // ─── Panduan Asisten (AI-23) ─────────────────────────────────

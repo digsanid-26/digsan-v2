@@ -3,7 +3,7 @@ import { Prisma, type Certainty, type ParentageKind, type UnionKind, type UnionS
 import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { GraphRepository, type Db } from './graph.repository';
-import { chooseSurvivor, findMergeCandidates, mergeBlocker, type MergePerson } from './merge-rules.util';
+import { chooseSurvivor, findMergeCandidates, mergeBlocker, type CandidatePair, type MergePerson } from './merge-rules.util';
 import { GenealogyService } from './genealogy.service';
 import { PermissionService } from './permission.service';
 import { RelationService } from './relation.service';
@@ -67,31 +67,7 @@ export class MergeService {
     const g = await this.graph.loadAll();
     const persons = await this.loadPersons(this.prisma);
     const pairs = findMergeCandidates(g, persons);
-    let created = 0;
-
-    for (const pair of pairs) {
-      const existing = await this.prisma.mergeCandidate.findUnique({
-        where: { personAId_personBId: { personAId: pair.personAId, personBId: pair.personBId } },
-      });
-      if (existing) {
-        if (existing.status === 'OPEN') {
-          await this.prisma.mergeCandidate.update({ where: { id: existing.id }, data: { score: pair.score, reasons: pair.reasons } });
-        }
-        continue; // never re-propose what people already rejected or merged
-      }
-      let candidate;
-      try {
-        candidate = await this.prisma.mergeCandidate.create({
-          data: { personAId: pair.personAId, personBId: pair.personBId, score: pair.score, reasons: pair.reasons },
-        });
-      } catch (err) {
-        // A concurrent detection created it first — nothing to do.
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue;
-        throw err;
-      }
-      created += 1;
-      await this.notifyApprovers(candidate.id, persons.get(pair.personAId)!, persons.get(pair.personBId)!);
-    }
+    const created = await this.proposePairs(pairs, persons);
 
     // Candidates whose people were merged/removed meanwhile are obsolete.
     const open = await this.prisma.mergeCandidate.findMany({ where: { status: 'OPEN' } });
@@ -110,6 +86,55 @@ export class MergeService {
   /** Fire-and-forget detection (after a dual-write sync). */
   detectInBackground() {
     this.detect().catch((err) => this.logger.error(`Merge detection failed: ${err}`));
+  }
+
+  /**
+   * Create/refresh candidates from externally computed pairs. Shared by the
+   * structural detection and the AI-24 semantic scan: both honour the same
+   * rules — never re-propose what people already rejected or merged, never
+   * merge automatically.
+   */
+  private async proposePairs(pairs: CandidatePair[], persons: Map<string, MergePerson & Record<string, any>>): Promise<number> {
+    let created = 0;
+    for (const pair of pairs) {
+      const existing = await this.prisma.mergeCandidate.findUnique({
+        where: { personAId_personBId: { personAId: pair.personAId, personBId: pair.personBId } },
+      });
+      if (existing) {
+        if (existing.status === 'OPEN') {
+          // Structural rows keep their own reasons; semantic additions merge in.
+          const merged = [...new Set([...(existing.reasons as string[]), ...pair.reasons])];
+          await this.prisma.mergeCandidate.update({ where: { id: existing.id }, data: { score: Math.max(existing.score, pair.score), reasons: merged } });
+        }
+        continue; // never re-propose what people already rejected or merged
+      }
+      let candidate;
+      try {
+        candidate = await this.prisma.mergeCandidate.create({
+          data: { personAId: pair.personAId, personBId: pair.personBId, score: pair.score, reasons: pair.reasons },
+        });
+      } catch (err) {
+        // A concurrent detection created it first — nothing to do.
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue;
+        throw err;
+      }
+      created += 1;
+      await this.notifyApprovers(candidate.id, persons.get(pair.personAId)!, persons.get(pair.personBId)!);
+    }
+    return created;
+  }
+
+  /**
+   * AI-24 — propose pairs found by the semantic (embedding) scan. The scan
+   * already filtered every hard blocker through the same mergeBlocker rules;
+   * this entry point only persists them under the exact same candidate rules
+   * as structural detection.
+   */
+  async proposeSemantic(pairs: CandidatePair[]): Promise<{ created: number }> {
+    const persons = await this.loadPersons(this.prisma);
+    const created = await this.proposePairs(pairs, persons);
+    if (created) this.logger.log(`Semantic merge detection: ${created} new candidate(s)`);
+    return { created };
   }
 
   private async notifyApprovers(candidateId: string, a: MergePerson, b: MergePerson) {

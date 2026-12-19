@@ -7,12 +7,13 @@ import { AiCreditService } from './ai-credit.service';
 import { AiMemberController } from './ai-member.controller';
 import { AiAssistantController } from './ai-assistant.controller';
 import { AiAssistantService } from './ai-assistant.service';
+import { AiDuplicateService } from './ai-duplicate.service';
 import { GenealogyModule } from '../genealogy/genealogy.module';
 
 @Module({
   imports: [GenealogyModule],
   controllers: [AiAdminController, AiMemberController, AiAssistantController],
-  providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService, AiAssistantService],
+  providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService, AiAssistantService, AiDuplicateService],
   exports: [AiGatewayService, AiCatalogService, AiCreditService],
 })
 export class AiModule {}
