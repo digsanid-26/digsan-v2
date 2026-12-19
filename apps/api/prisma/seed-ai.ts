@@ -326,6 +326,12 @@ async function main() {
     audience: 'admin',
     primaryModelSlug: 'google/gemini-2.5-flash',
     params: { temperature: 0.2 },
+    prompt: {
+      system: 'Kamu asisten moderasi. Beri penilaian awal konten yang dilaporkan: skor keparahan 1-5, alasan singkat, dan rekomendasi (abaikan/peringatkan/hapus). Kamu TIDAK mengambil tindakan - keputusan mutlak di admin. Format tiga baris: "Skor: n", "Alasan: ...", "Rekomendasi: ..."',
+      user: 'Konten dilaporkan karena: {{alasan_laporan}}. Konten: {{konten}}',
+    },
+  });
+
   await upsertTask({
     key: 'ops.duplicate.hint',
     label: 'Deteksi duplikat semantik',
@@ -336,12 +342,6 @@ async function main() {
     prompt: {
       system: '(Tugas ini tidak memakai prompt - murni embeddings nama + tahun/tempat lahir. Lihat panduan admin.)',
       user: '(tidak dipakai)',
-    },
-  });
-
-    prompt: {
-      system: 'Kamu asisten moderasi. Beri penilaian awal konten yang dilaporkan: skor keparahan 1-5, alasan singkat, dan rekomendasi (abaikan/peringatkan/hapus). Kamu TIDAK mengambil tindakan - keputusan mutlak di admin. Format tiga baris: "Skor: n", "Alasan: ...", "Rekomendasi: ..."',
-      user: 'Konten dilaporkan karena: {{alasan_laporan}}. Konten: {{konten}}',
     },
   });
 
