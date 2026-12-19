@@ -87,7 +87,7 @@ function startMock() {
       req.on('end', () => {
         const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
         try {
-          if (req.url === '/models' || req.url === '/v1/models') return send(200, { data: [{ id: 'google/gemini-2.5-flash' }, { id: 'openai/text-embedding-3-small' }] });
+          if (req.url === '/models' || req.url === '/v1/models') return send(200, { data: [{ id: 'google/gemini-2.5-flash' }, { id: 'cohere/embed-multilingual-v3.0' }] });
           if (req.url === '/embeddings' || req.url === '/v1/embeddings') {
             mockStats.embeddings++;
             const body = JSON.parse(raw || '{}');

@@ -48,7 +48,11 @@ describe('openrouter adapter: text', () => {
       model: 'a', fallbackModels: ['b', 'c'], prompt: 'x', zdr: true,
     });
     const body = JSON.parse(calls[0].init.body);
-    expect(body.model).toEqual(['a', 'b', 'c']);
+    // OpenRouter menolak array di `model` (400) — fallback memakai kunci
+    // `models` urut prioritas; `model` tidak boleh array. Bug lama di sini
+    // membuat semua generate teks berfallback gagal total (2026-12).
+    expect(body.models).toEqual(['a', 'b', 'c']);
+    expect(typeof body.model).not.toBe('object');
     expect(body.provider).toMatchObject({ zdr: true, data_collection: 'deny' });
     expect(calls[0].init.headers['X-Data-Collection']).toBe('deny');
   });

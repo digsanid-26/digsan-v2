@@ -114,10 +114,15 @@ function extractCost(data: any): number | null {
   return typeof cost === 'number' && Number.isFinite(cost) ? cost : null;
 }
 
-/** Model array for fallback: OpenRouter tries them in order. */
-function modelArray(primary: string, fallback?: string[]): string | string[] {
+/** Bidang model yang benar untuk chat completions (diverifikasi ke dokumentasi
+    OpenRouter 2026-12): `model` HARUS string; fallback memakai kunci `models`
+    (array urut prioritas). Mengirim array ke `model` membuat OpenRouter
+    menolak dengan 400 — inilah akar kegagalan semua generate teks yang
+    memiliki fallbackModels. */
+function modelFields(primary: string, fallback?: string[]): { model?: string; models?: string[] } {
   const all = [primary, ...(fallback ?? [])].filter(Boolean);
-  return all.length > 1 ? all : primary;
+  if (all.length > 1) return { models: all };
+  return { model: primary };
 }
 
 export const openRouterAdapter: AiProviderAdapter = {
@@ -128,7 +133,7 @@ export const openRouterAdapter: AiProviderAdapter = {
     if (req.prompt) messages.push({ role: 'user', content: req.prompt });
 
     const body: any = {
-      model: modelArray(req.model, req.fallbackModels),
+      ...modelFields(req.model, req.fallbackModels),
       messages,
       usage: { include: true },
       ...providerBody(req.zdr),
@@ -418,7 +423,7 @@ export async function transcribeAudio(
 }
 
 // ─── Embeddings (AI-23 RAG): teks → vektor, /embeddings ───────────────
-export const EMBEDDING_MODEL = 'openai/text-embedding-3-small';
+export const EMBEDDING_MODEL = 'cohere/embed-multilingual-v3.0';
 
 export async function embedTexts(
   apiKey: string,

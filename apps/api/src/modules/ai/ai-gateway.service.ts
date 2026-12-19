@@ -2,7 +2,7 @@ import { Injectable, Logger, BadRequestException, ForbiddenException, ServiceUna
 import { ConfigService } from '@nestjs/config';
 import { writeFileSync, mkdirSync } from 'fs';
 import { PrismaService } from '../../common/database/prisma.service';
-import { openRouterAdapter, resolveApiKey, AiBudgetCeilingError, AiProviderAdapter, AiChatTurn, AiToolDef, AiTextResult } from './openrouter.adapter';
+import { openRouterAdapter, resolveApiKey, AiBudgetCeilingError, AiProviderError, AiProviderAdapter, AiChatTurn, AiToolDef, AiTextResult } from './openrouter.adapter';
 import { mayRunTask, effectivePrivacy, checkRateLimit, PolicyActor } from './ai-policy.util';
 import { validateOutput, assertNoInventedNumbers } from './ai-output.util';
 import { checkBudget, monthStartUtc } from './ai-budget.util';
@@ -25,6 +25,22 @@ import { estimateCostUsd, priceForTask } from './ai-credit.util';
  * Member credits (step 2/7 of the full design) arrive in Tahap 3 — the
  * credit service hooks into the marked seams without changing this flow.
  */
+/** Pesan kegagalan yang jujur kepada pemakai. Admin (pemilik konfigurasi)
+ *  mendapat diagnosis mentah agar bisa memperbaiki slug/kunci; anggota
+ *  mendapat kategori umum tanpa detail teknis — detail lengkap selalu ada
+ *  di kolom error AiGeneration. */
+function providerErrorMessage(err: unknown, actor: AiActor): string {
+  if (err instanceof AiProviderError) {
+    const detail = err.message?.substring(0, 200) ?? '';
+    if (actor.isAdmin) {
+      return `Penyedia AI menolak (HTTP ${err.status ?? '?'}): ${detail} — periksa slug model & kunci OpenRouter di Pengaturan AI`;
+    }
+    if (err.status === 402) return 'Kredit penyedia AI habis — admin telah diberitahu lewat log, coba lagi nanti';
+    if (err.status === 429) return 'Penyedia AI sedang sibuk — coba beberapa saat lagi';
+  }
+  return 'AI sedang tidak dapat dijangkau — coba lagi nanti';
+}
+
 export interface AiActor {
   userId: string | null;
   isAdmin: boolean;
@@ -340,7 +356,7 @@ export class AiGatewayService {
         error: (err as Error).message?.substring(0, 500), durationMs: Date.now() - started,
       });
       this.logger.warn(`AI run failed for ${taskKey}: ${(err as Error).message}`);
-      throw new ServiceUnavailableException('AI sedang tidak dapat dijangkau — coba lagi nanti');
+      throw new ServiceUnavailableException(providerErrorMessage(err, actor));
     } finally {
       // Selesaikan sesuai biaya nyata, atau kembalikan penuh bila gagal/ditolak.
       // Kesalahan penyelesaian tidak boleh menenggelamkan hasil — dicatat saja.
