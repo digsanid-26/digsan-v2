@@ -18,6 +18,7 @@ const NAV = [
   { label: 'Chat', href: '/chat' },
   { label: 'Kerja', href: '/kerja' },
   { label: 'Aktivitas', href: '/activity' },
+  { label: 'Ibadah', href: '/ibadah' },
 ];
 
 export default function AppHeader() {

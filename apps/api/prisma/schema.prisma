@@ -69,6 +69,10 @@ model User {
   jobReviews       JobReview[]
   addresses        Address[]
   deviceTokens     DeviceToken[]
+  worshipSettings  UserWorshipSettings?
+  worshipItems     UserWorshipItem[]
+  worshipSchedules WorshipSchedule[]
+  worshipLogs      WorshipLog[]
 
   // Chat relations
   chatMembers  ChatMember[]
@@ -2245,4 +2249,103 @@ model PersonNote {
 
   @@index([personId, createdAt])
   @@map("person_notes")
+}
+
+// ─── Ibadah (Muhasabah Pribadi, IB-01) ─────────────────────────
+// Pagar ruh fitur: privat mutlak, tanpa papan peringkat, tidak dapat
+// ditukar hadiah, tidak memakai tabel Point, zona bebas iklan.
+// Kolom isi (catatan/muhasabah) terenkripsi tingkat kolom (IB-02).
+
+model Religion {
+  key       String @id // ISLAM | PROTESTAN | KATOLIK | HINDU | BUDDHA | KHONGHUCU | PENGHAYAT
+  name      String
+  templates WorshipTemplate[]
+
+  @@map("religions")
+}
+
+model WorshipTemplate {
+  id               String   @id @default(cuid())
+  religionKey      String   @map("religion_key")
+  religion         Religion @relation(fields: [religionKey], references: [key], onDelete: Cascade)
+  key              String // mis. salat_fardu, saat_teduh, tri_sandhya
+  name             String
+  kind             String // PLUS | MINUS | REPENT (taubat/istighfar/pengakuan/prayascitta)
+  defaultWeight    Float    @default(1) @map("default_weight")
+  unit             String?  // waktu | halaman | kali | null
+  scheduleHint     Json?    @map("schedule_hint")
+  approvedByBoardAt DateTime? @map("approved_by_board_at") // null = draf "menunggu peninjau" (IB-10)
+  version          Int      @default(1)
+
+  @@unique([religionKey, key, version])
+  @@index([religionKey])
+  @@map("worship_templates")
+}
+
+model UserWorshipSettings {
+  userId       String  @id @map("user_id")
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  religionKey  String? @map("religion_key") // terpisah dari data agama profil — tidak saling membaca
+  minusEnabled Boolean @default(false) @map("minus_enabled") // pengurang mati secara default (IB-00)
+  timezone     String  @default("Asia/Jakarta")
+  lat          Float?  // dibulatkan untuk privasi
+  lng          Float?
+  quietStart   String? @map("quiet_start") // "22:00"
+  quietEnd     String? @map("quiet_end")   // "04:30"
+  deviceOnly   Boolean @default(false) @map("device_only") // IB-15 (tahap lanjutan)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("user_worship_settings")
+}
+
+model UserWorshipItem {
+  id          String  @id @default(cuid())
+  userId      String  @map("user_id")
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId  String? @map("template_id") // null = ibadah kustom
+  customName  String? @map("custom_name")
+  kind        String  @default("PLUS") // snapshot dari template saat ditambahkan
+  weight      Float   @default(1) // bobot pribadi — boleh diubah pengguna
+  hidden      Boolean @default(false) // sembunyikan butir bawaan tanpa menghapus riwayat
+  target      Float?  // mis. 2 halaman/hari
+  createdAt   DateTime @default(now()) @map("created_at")
+  logs        WorshipLog[]
+  schedules   WorshipSchedule[]
+
+  @@index([userId, hidden])
+  @@map("user_worship_items")
+}
+
+model WorshipSchedule {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String   @map("item_id")
+  item      UserWorshipItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  rule      Json     // RRULE / waktu-salat / lunar — detail di IB-08
+  reminder  Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("worship_schedules")
+}
+
+model WorshipLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId      String   @map("item_id")
+  item        UserWorshipItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  at          DateTime // kapan ibadah dilakukan (bukan kapan dicatat)
+  quantity    Float    @default(1)
+  weight      Float    // snapshot bobot saat mencatat — perubahan template tidak menimpa riwayat
+  note        String?  // TERENKRIPSI per pengguna (IB-02) — ciphertext, bukan plaintext
+  verifiedBy  String?  @map("verified_by") // PARENT | PLACE (IB-12/14, tahap lanjutan)
+  verifierRef String?  @map("verifier_ref")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId, at])
+  @@index([itemId, at])
+  @@map("worship_logs")
 }

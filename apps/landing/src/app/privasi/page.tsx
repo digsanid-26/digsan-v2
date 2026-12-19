@@ -51,6 +51,19 @@ const sections: { title: string; body: (string | string[])[] }[] = [
     ],
   },
   {
+    title: '4a. Data ibadah (privat mutlak)',
+    body: [
+      'Fitur Ibadah adalah catatan muhasabah pribadi. Data ini diperlakukan berbeda dari seluruh data lain di Digsan:',
+      [
+        'Privat mutlak: tidak ada papan peringkat, tidak dibagikan ke keluarga atau profil publik, dan tidak ditampilkan kepada siapa pun selain Anda. Satu-satunya pengecualian adalah verifikasi yang Anda aktifkan sendiri: orang tua untuk ibadah anak di bawah 18 tahun (hanya catatan ibadah, bukan catatan pengurang) atau pengelola tempat ibadah untuk kehadiran acara (hanya jumlah hadir, nama hanya bila Anda izinkan per acara).',
+        'Terenkripsi per pengguna: isi catatan dan muhasabah Anda disimpan dalam bentuk ciphertext dengan kunci yang berbeda untuk setiap pengguna. Kueri langsung ke basis data hanya menampilkan ciphertext, bukan isi catatan.',
+        'Terlarang untuk bisnis: data ibadah tidak pernah dipakai untuk analitik, Peta Peluang permodalan, penargetan iklan, maupun fitur AI. Larangan ini ditegakkan di kode dengan uji otomatis, bukan sekadar janji.',
+        'Zona bebas iklan: halaman ibadah tidak menampilkan iklan apa pun.',
+        'Milik Anda sepenuhnya: Anda dapat mengekspor seluruhnya (JSON) dan menghapus total kapan saja — penghapusan benar-benar menghilangkan baris dari basis data, bukan sekadar menyembunyikan.',
+      ],
+    ],
+  },
+  {
     title: '5. Penyimpanan dan keamanan',
     body: [
       'Data disimpan di server yang dikelola Digsan dengan akses terbatas. Password disimpan dalam bentuk hash, dan koneksi ke aplikasi memakai HTTPS.',

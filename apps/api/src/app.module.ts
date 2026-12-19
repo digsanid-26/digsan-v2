@@ -20,9 +20,11 @@ import { AdvertisingModule } from './modules/advertising/advertising.module';
 import { GenealogyModule } from './modules/genealogy/genealogy.module';
 import { HealthController } from './health.controller';
 import { MobileConfigController } from './modules/mobile-config/mobile-config.controller';
+import { IbadahModule } from './modules/ibadah/ibadah.module';
 
 @Module({
   imports: [
+    IbadahModule,
     // Config
     ConfigModule.forRoot({
       isGlobal: true,

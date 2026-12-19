@@ -8,6 +8,15 @@ import {
   brandFont, compileAdPrompt, effectivePalette, hasBlocker, lintAdBrief, type AdBrief, type AdOverlayText, type BrandKitLite, type TextSpace,
 } from '../ai/ai-prompt-builder.util';
 
+/**
+ * Zona bebas iklan (rancangan ibadah §6): halaman/fitur ibadah tidak pernah
+ * menampilkan iklan — ditegakkan di server saat pembuatan spot MAUPUN
+ * penayangan, supaya tidak bergantung pada disiplin admin.
+ */
+export function isAdFreePage(page?: string | null): boolean {
+  return !!page && page.toLowerCase().includes('ibadah');
+}
+
 @Injectable()
 export class AdvertisingAdminService {
   private readonly logger = new Logger(AdvertisingAdminService.name);
@@ -84,12 +93,18 @@ export class AdvertisingAdminService {
   async createSpot(data: { key: string; label: string; description?: string; page?: string; position?: string; aspectRatio?: string; maxSlots?: number; deviceMode?: string }) {
     const existing = await this.prisma.adSpot.findUnique({ where: { key: data.key } });
     if (existing) throw new BadRequestException('Spot key already exists');
+    if (isAdFreePage(data.page) || isAdFreePage(data.key)) {
+      throw new BadRequestException('Halaman ibadah adalah zona bebas iklan — spot tidak dapat dibuat untuknya');
+    }
     return this.prisma.adSpot.create({ data });
   }
 
-  async updateSpot(id: string, data: { label?: string; description?: string; page?: string; position?: string; aspectRatio?: string; maxSlots?: number; deviceMode?: string; isActive?: boolean }) {
+  async updateSpot(id: string, data: { key?: string; label?: string; description?: string; page?: string; position?: string; aspectRatio?: string; maxSlots?: number; deviceMode?: string; isActive?: boolean }) {
     const spot = await this.prisma.adSpot.findUnique({ where: { id } });
     if (!spot) throw new NotFoundException('Spot not found');
+    if (isAdFreePage(data.page) || (data.key !== undefined && isAdFreePage(data.key))) {
+      throw new BadRequestException('Halaman ibadah adalah zona bebas iklan — spot tidak dapat diarahkan ke sana');
+    }
     return this.prisma.adSpot.update({ where: { id }, data });
   }
 
@@ -199,6 +214,8 @@ export class AdvertisingAdminService {
   // ─── PUBLIC: Get active banners for a spot key ─────────────
 
   async getActiveBannersForSpot(spotKey: string) {
+    // Zona bebas iklan (IB-05): spot apa pun yang dikaitkan ke ibadah tidak tayang.
+    if (isAdFreePage(spotKey)) return { spot: null, banners: [] };
     const now = new Date();
     const spot = await this.prisma.adSpot.findUnique({
       where: { key: spotKey },
@@ -232,6 +249,9 @@ export class AdvertisingAdminService {
   // ─── PUBLIC: Get all active spots for a page ───────────────
 
   async getActiveSpotsForPage(page: string) {
+    // Zona bebas iklan (IB-05): tidak ada iklan yang boleh tayang di halaman
+    // ibadah, apa pun yang tersimpan di basis data.
+    if (isAdFreePage(page)) return [];
     const now = new Date();
     const spots = await this.prisma.adSpot.findMany({
       where: { page, isActive: true },

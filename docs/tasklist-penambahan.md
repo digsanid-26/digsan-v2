@@ -552,12 +552,14 @@ Rancangan lengkap: `docs/build-fitur-ibadah.md`. Alat kejujuran pada diri sendir
 
 #### Tahap 1 — Inti pribadi
 
-- [ ] **IB-01 — Model + migrasi** (modul `ibadah` terpisah dari `gamification`, tidak memakai tabel `Point`). `Religion`, `WorshipTemplate`, `UserWorshipSettings`, `UserWorshipItem`, `WorshipLog` (rancangan §7). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin.
-- [ ] **IB-02 — Enkripsi tingkat kolom.** Isi catatan & muhasabah terenkripsi dengan kunci per pengguna. Kunci tidak pernah ada di log. Panel admin tidak menampilkan isi. **DoD:** kueri SQL langsung hanya menampilkan ciphertext (diverifikasi).
-- [ ] **IB-03 — Skor murni `ibadah-score.util.ts` + uji.** Total = penambah − pengurang per hari/minggu/bulan/tahun, streak, lencana konsistensi, pengurang dapat dimatikan, tindakan taubat dihitung sebagai penambah. **DoD:** uji unit tiap periode + mode pengurang nonaktif.
-- [ ] **IB-04 — Template draf per agama** (Islam, Protestan, Katolik, Hindu, Buddha, Khonghucu, Penghayat) + ibadah kustom + bobot pribadi + sembunyikan butir bawaan. **DoD:** seed draf berlabel "menunggu peninjau", bisa diganti versi tanpa menimpa catatan lama (bobot di-snapshot di log).
-- [ ] **IB-05 — UI web & mobile inti.** Pilih agama (terpisah dari data profil), catat cepat, tiga angka, kalender streak, penegasan "angka hanyalah alat bantu", hapus total + ekspor. **DoD:** tidak ada data ibadah di profil publik, papan peringkat, atau notifikasi tentang dosa. Zona bebas iklan.
-- [ ] **IB-06 — Isolasi data.** Modul `ibadah` masuk daftar terlarang untuk analitik, Peta Peluang (PM-05), dan penargetan iklan (AD-01), dan dinyatakan di kebijakan privasi. **DoD:** uji memastikan generator sinyal/iklan tidak bisa mengimpor modul ibadah.
+- [x] **IB-01 — Model + migrasi** (modul `ibadah` terpisah dari `gamification`, tidak memakai tabel `Point`). `Religion`, `WorshipTemplate`, `UserWorshipSettings`, `UserWorshipItem`, `WorshipLog` (rancangan §7). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin.
+- [x] **IB-02 — Enkripsi tingkat kolom.** Isi catatan & muhasabah terenkripsi dengan kunci per pengguna. Kunci tidak pernah ada di log. Panel admin tidak menampilkan isi. **DoD:** kueri SQL langsung hanya menampilkan ciphertext (diverifikasi).
+- [x] **IB-03 — Skor murni `ibadah-score.util.ts` + uji.** Total = penambah − pengurang per hari/minggu/bulan/tahun, streak, lencana konsistensi, pengurang dapat dimatikan, tindakan taubat dihitung sebagai penambah. **DoD:** uji unit tiap periode + mode pengurang nonaktif.
+- [x] **IB-04 — Template draf per agama** (Islam, Protestan, Katolik, Hindu, Buddha, Khonghucu, Penghayat) + ibadah kustom + bobot pribadi + sembunyikan butir bawaan. **DoD:** seed draf berlabel "menunggu peninjau", bisa diganti versi tanpa menimpa catatan lama (bobot di-snapshot di log).
+- [~] **IB-05 — UI web & mobile inti.** Pilih agama (terpisah dari data profil), catat cepat, tiga angka, kalender streak, penegasan "angka hanyalah alat bantu", hapus total + ekspor. **DoD:** tidak ada data ibadah di profil publik, papan peringkat, atau notifikasi tentang dosa. Zona bebas iklan.
+- [x] **IB-06 — Isolasi data.** Modul `ibadah` masuk daftar terlarang untuk analitik, Peta Peluang (PM-05), dan penargetan iklan (AD-01), dan dinyatakan di kebijakan privasi. **DoD:** uji memastikan generator sinyal/iklan tidak bisa mengimpor modul ibadah.
+
+  > **Tahap 1 selesai 2026-12-19** — verifikasi e2e 33/33 PASS (`apps/api/scripts/verify-ibadah.js`) + uji unit 21/21 + uji isolasi statis. Detail: kunci per pengguna diturunkan HKDF dari `IBADAH_MASTER_KEY` env (AES-256-GCM, IV acak); catatan SQL mentah terbukti ciphertext (D1-D3); template seed 46 butir draf (bobot seragam 1 menunggu dewan peninjau); pengurang default mati dan benar-benar tak terhitung saat nonaktif; snapshot bobot tak menulis ulang masa lalu; hapus total = baris hilang permanen; privasi `/privasi` dapat bagian 4a. UI web `/ibadah` lengkap (pilih agama, catat cepat + muhasabah terenkripsi, tiga angka per periode, kalender streak 10 minggu, lencana privat, ekspor JSON). **Sisa tahap 1: UI mobile. Deploy butuh `IBADAH_MASTER_KEY` (64 hex) di env + migrasi + `npx ts-node prisma/seed-ibadah.ts`.**
 
 #### Tahap 2 — Jadwal & pengingat
 
@@ -586,7 +588,7 @@ Rancangan lengkap: `docs/build-fitur-ibadah.md`. Alat kejujuran pada diri sendir
 - [x] Fitur pengurang (dosa) aktif atau mati secara default? (usulan: mati, diaktifkan sendiri) — **diputuskan 2026-12-14: ikut usulan**
 - [ ] Penasihat/dewan peninjau per agama (lembaga atau tokoh).
 - [ ] Verifikasi pengelola tempat ibadah: surat keterangan pengurus atau verifikasi admin manual dulu?
-- [ ] Mode hanya-perangkat sejak tahap 1 atau menyusul?
+- [x] Mode hanya-perangkat sejak tahap 1 atau menyusul? — **diputuskan 2026-12-19: menyusul (tahap 5); tahap 1 memakai enkripsi server-side kunci per pengguna**
 
 ---
 
