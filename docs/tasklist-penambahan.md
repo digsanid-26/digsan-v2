@@ -737,6 +737,6 @@ Rancangan lengkap: `docs/build-fitur-ai.md`. Pengembangan lanjutan integrasi Ope
 - [ ] Anggaran bulanan awal AI → dijawab saat membangun **AI-04**
 - [ ] Kurs tukar poin → kredit dan margin → dijawab saat membangun **AI-15**
 - [ ] Fitur anggota pertama → dijawab di awal **Tahap 4**
-- [ ] Prompt Builder (Tahap 6): teks pada iklan default **ditempel terpisah** (AI-31, tajam & pasti benar) atau **digambar AI** (lebih artistik, bisa salah eja)? — usulan: ditempel terpisah
-- [ ] Daftar templat kesempatan awal (AI-28) — usulan: hari besar enam agama resmi + 17 Agustus + momen keluarga (reuni, pernikahan, kelahiran, duka cita); apakah ada momen lain yang wajib?
-- [ ] Prompt Builder untuk anggota (kartu ucapan bergambar, AI-32) dibuka bersamaan atau setelah versi admin stabil? — usulan: setelah versi admin stabil
+- [x] Prompt Builder (Tahap 6): teks pada iklan default **ditempel terpisah** (AI-31, tajam & pasti benar) atau **digambar AI** (lebih artistik, bisa salah eja)? — **diputuskan 2026-12-19: ditempel terpisah**
+- [x] Daftar templat kesempatan awal (AI-28) — usulan: hari besar enam agama resmi + 17 Agustus + momen keluarga (reuni, pernikahan, kelahiran, duka cita) — **diputuskan 2026-12-19: ikut usulan untuk awal**
+- [x] Prompt Builder untuk anggota (kartu ucapan bergambar, AI-32) dibuka bersamaan atau setelah versi admin stabil? — **diputuskan 2026-12-19: setelah versi admin stabil**
