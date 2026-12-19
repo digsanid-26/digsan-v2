@@ -374,6 +374,28 @@ async function main() {
     },
   });
 
+  // -- AI-19: avatar bergaya — HANYA dari foto diri sendiri --
+  await upsertTask({
+    key: 'member.avatar.style',
+    label: 'Avatar bergaya dari foto diri',
+    modality: 'image',
+    audience: 'member',
+    primaryModelSlug: 'google/gemini-2.5-flash-image',
+    fallbackModels: [],
+    privacy: 'zdr',
+    limits: { perMinute: 1, perDayPerUser: 10 },
+    creditCost: 3,
+    params: { aspect_ratio: '1:1' },
+    prompt: {
+      system: '',
+      user:
+        'Create a profile avatar of the SAME person in this photo, in {{style}} style. ' +
+        'Keep the person recognisable: same face shape, skin tone, hairstyle and age. ' +
+        'Square composition, head and shoulders, simple soft background, modest and polite attire. ' +
+        'Do NOT swap the face with anyone else, do NOT add other people, no text or logos.',
+    },
+  });
+
   // -- AI-20: kisah keluarga --
   await upsertTask({
     key: 'member.family.story',

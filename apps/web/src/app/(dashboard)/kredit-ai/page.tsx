@@ -36,6 +36,7 @@ const MEMBER_TASKS = [
   { key: 'member.bio.write', label: 'Bantu tulis bio profil', desc: 'AI merapikan bio Anda dengan Bahasa Indonesia yang hangat.' },
   { key: 'member.card', label: 'Kartu ucapan keluarga', desc: 'Teks ucapan untuk momen keluarga — Lebaran, ulang tahun, dan lainnya.' },
   { key: 'member.photo.restore', label: 'Pulihkan foto lama', desc: 'Perbaiki goresan, pertajam, dan warnai foto hitam-putih.' },
+  { key: 'member.avatar.style', label: 'Avatar bergaya', desc: 'Avatar profil dari foto diri sendiri — ilustrasi, cat air, batik, kartun.' },
   { key: 'member.family.story', label: 'Kisah keluarga', desc: 'Kisah naratif dari fakta silsilah Anda — hubungan tidak ditebak.' },
   { key: 'member.oral.history', label: 'Sejarah lisan', desc: 'Rekaman cerita ditranskripsikan dan dirapikan menjadi catatan.' },
   { key: 'member.memorial.draft', label: 'Draf kenangan Persemayaman', desc: 'Teks khidmat untuk mengenang almarhum/ah.' },
@@ -61,6 +62,8 @@ export default function KreditAiPage() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [restored, setRestored] = useState<{ url: string; originalUrl: string } | null>(null);
   const [photoConsentNeeded, setPhotoConsentNeeded] = useState(false);
+  const [photoMode, setPhotoMode] = useState<'restore' | 'avatar'>('restore');
+  const [avatarStyle, setAvatarStyle] = useState('ilustrasi');
   const [story, setStory] = useState('');
   const [storyBusy, setStoryBusy] = useState(false);
   const [storyConsentNeeded, setStoryConsentNeeded] = useState(false);
@@ -171,9 +174,9 @@ export default function KreditAiPage() {
     } finally { setStoryBusy(false); }
   };
 
-  const doRestore = async () => {
+  const doRestore = async (mode: 'restore' | 'avatar') => {
     if (!photoFile || photoBusy) return;
-    setPhotoBusy(true); setError(''); setRestored(null); setPhotoConsentNeeded(false);
+    setPhotoBusy(true); setError(''); setRestored(null); setPhotoConsentNeeded(false); setPhotoMode(mode);
     try {
       // 1. unggah foto asli (tidak pernah diubah)
       // unggah memakai fetch langsung — FormData butuh boundary multipart, bukan JSON
@@ -188,11 +191,10 @@ export default function KreditAiPage() {
       const upJson = await upRes.json().catch(() => ({}));
       if (!upRes.ok) throw new Error((upJson as { message?: string }).message ?? 'Gagal mengunggah foto');
       const asset = ((upJson as { data?: { id: string } }).data ?? upJson) as { id: string };
-      // 2. pulihkan
-      const r = await request('/ai/photo/restore', {
-        method: 'POST',
-        body: JSON.stringify({ mediaAssetId: (asset as { id: string }).id, subject: photoSubject }),
-      });
+      // 2. pulihkan, atau buat avatar (hanya foto diri sendiri)
+      const r = mode === 'restore'
+        ? await request('/ai/photo/restore', { method: 'POST', body: JSON.stringify({ mediaAssetId: asset.id, subject: photoSubject }) })
+        : await request('/ai/photo/avatar', { method: 'POST', body: JSON.stringify({ mediaAssetId: asset.id, style: avatarStyle }) });
       const d = (r as { data?: { url: string; originalUrl: string } }).data ?? (r as { url: string; originalUrl: string });
       setRestored(d);
       load();
@@ -359,13 +361,25 @@ export default function KreditAiPage() {
             <option value="child_in_custody">Anak yang diwalikan</option>
             <option value="managed_person">Profil yang saya kelola</option>
           </select>
-          <button onClick={doRestore} disabled={!photoFile || photoBusy} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">
-            {photoBusy && <Loader2 size={12} className="animate-spin" />} Pulihkan
+          <button onClick={() => doRestore('restore')} disabled={!photoFile || photoBusy} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">
+            {photoBusy && photoMode === 'restore' && <Loader2 size={12} className="animate-spin" />} Pulihkan
+          </button>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-white/5">
+          <span className="text-xs text-slate-500 dark:text-white/50">Atau jadikan avatar (hanya foto diri sendiri):</span>
+          <select value={avatarStyle} onChange={(e) => setAvatarStyle(e.target.value)} className={input}>
+            <option value="ilustrasi">Ilustrasi</option>
+            <option value="cat_air">Cat air</option>
+            <option value="batik">Bingkai batik</option>
+            <option value="kartun">Kartun 3D</option>
+          </select>
+          <button onClick={() => doRestore('avatar')} disabled={!photoFile || photoBusy} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50">
+            {photoBusy && photoMode === 'avatar' && <Loader2 size={12} className="animate-spin" />} Buat avatar
           </button>
         </div>
         {photoConsentNeeded && (
           <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-300">
-            Berikan persetujuan untuk "Pulihkan foto lama" di bagian Fitur AI untuk Anda di atas, lalu ulangi.
+            Berikan persetujuan untuk "{photoMode === 'restore' ? 'Pulihkan foto lama' : 'Avatar bergaya'}" di bagian Fitur AI untuk Anda di atas, lalu ulangi.
           </p>
         )}
         {restored && (
@@ -375,7 +389,7 @@ export default function KreditAiPage() {
               <img src={mediaUrl(restored.originalUrl)} alt="asli" className="w-full rounded-lg border border-slate-200 dark:border-white/10" />
             </div>
             <div>
-              <p className="mb-1 text-[10px] text-violet-500">Dipulihkan dengan AI</p>
+              <p className="mb-1 text-[10px] text-violet-500">{photoMode === 'restore' ? 'Dipulihkan dengan AI' : 'Dibuat dengan AI'}</p>
               <img src={mediaUrl(restored.url)} alt="dipulihkan" className="w-full rounded-lg border border-violet-200 dark:border-violet-500/30" />
             </div>
           </div>

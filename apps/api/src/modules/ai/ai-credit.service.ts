@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/database/prisma.service';
 import {
@@ -6,9 +6,10 @@ import {
   quotaExpiryAmount, refKey, settleAdjustment, validateExchange,
 } from './ai-credit.util';
 
-export class InsufficientCreditsError extends Error {
+/** 402 — saldo kurang adalah keadaan pengguna, bukan kesalahan server. */
+export class InsufficientCreditsError extends HttpException {
   constructor(public readonly balance: number, public readonly needed: number) {
-    super(`Kredit AI tidak cukup — saldo ${balance}, dibutuhkan ${needed}`);
+    super(`Kredit AI tidak cukup — saldo ${balance}, dibutuhkan ${needed}`, HttpStatus.PAYMENT_REQUIRED);
   }
 }
 

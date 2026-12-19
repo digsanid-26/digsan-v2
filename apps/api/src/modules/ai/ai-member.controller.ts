@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Logger, Param, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { existsSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'fs';
 import { join, extname } from 'path';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -19,6 +19,15 @@ import { transcribeAudio, resolveApiKey } from './openrouter.adapter';
 import { writeFileSync } from 'fs';
 import { ServiceUnavailableException } from '@nestjs/common';
 
+const TRANSCRIBE_MODEL = 'openai/whisper-large-v3';
+const TRANSCRIBE_KEY = 'member.oral.history.transcribe';
+const AVATAR_STYLES: Record<string, string> = {
+  ilustrasi: 'clean flat illustration',
+  cat_air: 'soft watercolor painting',
+  batik: 'elegant portrait framed with subtle Indonesian batik motifs',
+  kartun: 'friendly 3D cartoon',
+};
+
 /**
  * Endpoint Kredit AI untuk ANGGOTA (AI-14..17). Terpisah dari /admin/ai:
  * tidak ada isAdmin di sini — aktor selalu anggota biasa, sehingga kredit
@@ -29,6 +38,8 @@ import { ServiceUnavailableException } from '@nestjs/common';
 @UseGuards(AuthGuard('jwt'))
 @Controller('ai')
 export class AiMemberController {
+  private readonly logger = new Logger(AiMemberController.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly credits: AiCreditService,
@@ -199,6 +210,30 @@ export class AiMemberController {
     return { url: r.url, originalUrl: asset.url, label: 'Dipulihkan dengan AI' };
   }
 
+  // ─── Avatar bergaya (AI-19) — hanya foto diri sendiri ─────────
+  @Post('photo/avatar')
+  @ApiOperation({ summary: 'Avatar bergaya dari foto diri sendiri — tidak pernah dari foto orang lain' })
+  async photoAvatar(@CurrentUser('id') userId: string, @Body() body: { mediaAssetId: string; style?: string }) {
+    const style = AVATAR_STYLES[body.style ?? 'ilustrasi'];
+    if (!style) throw new BadRequestException(`Gaya tidak dikenal — pilih: ${Object.keys(AVATAR_STYLES).join(', ')}`);
+    const verdict = mayProcessPhoto({ kind: 'self' }, { managesPerson: () => false });
+    if (!verdict.ok) throw new ForbiddenException(verdict.message);
+    const asset = await this.prisma.mediaAsset.findUnique({ where: { id: body.mediaAssetId } });
+    if (!asset || asset.uploadedById !== userId) throw new ForbiddenException('Berkas tidak dikenal');
+    const abs = join(process.cwd(), 'public', 'uploads', asset.url.replace('/api/uploads/', ''));
+    if (!existsSync(abs)) throw new BadRequestException('Berkas tidak ada di server');
+    const r = await this.gateway.run('member.avatar.style', {
+      vars: { style },
+      inputReferences: [`data:${asset.mimeType};base64,${readFileSync(abs).toString('base64')}`],
+    }, { userId, isAdmin: false, tier: null });
+    if (r.kind !== 'image') throw new BadRequestException('Keluaran bukan gambar');
+    await this.prisma.aiAsset.updateMany({
+      where: { url: r.url },
+      data: { meta: { avatarStyle: body.style ?? 'ilustrasi', sourceMediaAssetId: asset.id, label: 'Dibuat dengan AI' } },
+    });
+    return { url: r.url, originalUrl: asset.url, label: 'Dibuat dengan AI' };
+  }
+
   // ─── Kisah keluarga (AI-20) ──────────────────────────────────
   @Post('story')
   @ApiOperation({ summary: 'Kisah keluarga dari silsilah sendiri — hubungan dari graph, bukan tebakan AI' })
@@ -276,28 +311,28 @@ export class AiMemberController {
     @Body() body: { personId?: string; storyteller?: string },
   ) {
     if (!file) throw new BadRequestException('Berkas audio tidak diterima');
-    if (!body.personId) throw new BadRequestException('personId wajib diisi');
-
-    // ── hanya akun Person itu sendiri atau pengelolanya (steward) ──
-    const person = await this.prisma.person.findUnique({
-      where: { id: body.personId },
-      select: { id: true, displayName: true, userId: true, stewards: { select: { userId: true } } },
-    });
-    if (!person) throw new BadRequestException('Person tidak ditemukan');
-    const isSelf = person.userId === userId;
-    const isSteward = person.stewards.some((st) => st.userId === userId);
-    if (!isSelf && !isSteward) throw new ForbiddenException('Hanya pemilik akun atau pengelola profil yang bisa menambahkan cerita');
-
-    // ── persetujuan PDP dulu — audio dikirim ke penyedia untuk transkripsi ──
-    const memberRow = await this.prisma.user.findUnique({ where: { id: userId }, select: { aiConsents: true } });
-    const consents = (memberRow?.aiConsents as Record<string, string> | null) ?? {};
-    if (!consents['member.oral.history']) {
-      throw new ForbiddenException('Fitur ini memproses audio Anda dengan AI pihak ketiga — berikan persetujuan lebih dulu di halaman dompet Kredit AI');
+    const filePath = join(process.cwd(), 'public', 'uploads', 'media', file.filename);
+    const actor = { userId, isAdmin: false, tier: null };
+    try {
+      if (!body.personId) throw new BadRequestException('personId wajib diisi');
+      // ── hanya akun Person itu sendiri atau pengelolanya (steward) ──
+      const person = await this.prisma.person.findUnique({
+        where: { id: body.personId },
+        select: { id: true, userId: true, stewards: { select: { userId: true } } },
+      });
+      if (!person) throw new BadRequestException('Person tidak ditemukan');
+      if (person.userId !== userId && !person.stewards.some((st) => st.userId === userId)) {
+        throw new ForbiddenException('Hanya pemilik akun atau pengelola profil yang bisa menambahkan cerita');
+      }
+      // ── semua gerbang tanpa biaya (persetujuan, saklar, laju, anggaran, kunci, saldo)
+      //    SEBELUM transkripsi — transkripsi sudah memakan biaya nyata ──
+      await this.gateway.preflight('member.oral.history', actor);
+    } catch (err) {
+      try { unlinkSync(filePath); } catch { /* sudah tidak ada */ }
+      throw err;
     }
-
-    // ── transkripsi (biaya dicatat sebagai generation) ──
-    const apiKey = resolveApiKey(process.env, 'member');
-    if (!apiKey) throw new ServiceUnavailableException('Kunci AI anggota belum diatur (OPENROUTER_API_KEY_MEMBER)');
+    const person = (await this.prisma.person.findUnique({ where: { id: body.personId! }, select: { id: true, displayName: true } }))!;
+    const apiKey = resolveApiKey(process.env, 'member')!;
     const audioAsset = await this.prisma.mediaAsset.create({
       data: {
         fileName: file.filename,
@@ -306,44 +341,55 @@ export class AiMemberController {
         mimeType: file.mimetype, size: file.size, uploadedById: userId,
       },
     });
+    const task = (await this.prisma.aiTask.findUnique({ where: { key: 'member.oral.history' } }))!;
     let transcription;
     try {
-      const buffer = readFileSync(join(process.cwd(), 'public', 'uploads', 'media', file.filename));
       transcription = await transcribeAudio(apiKey, {
-        model: 'openai/whisper-large-v3', file: buffer, fileName: file.filename, mimeType: file.mimetype, zdr: true,
+        model: TRANSCRIBE_MODEL, file: readFileSync(filePath), fileName: file.filename, mimeType: file.mimetype, zdr: true,
       });
     } catch (err) {
-      throw new ServiceUnavailableException(`Transkripsi gagal: ${(err as Error).message?.substring(0, 200)}`);
-    }
-    const task = await this.prisma.aiTask.findUnique({ where: { key: 'member.oral.history' } });
-    if (task) {
       await this.prisma.aiGeneration.create({
         data: {
-          taskId: task.id, taskKey: task.key, audience: 'member', modelSlug: 'openai/whisper-large-v3',
-          actorUserId: userId, status: 'success', costUsd: transcription.costUsd,
-          inputSummary: `transkripsi audio ${file.filename}`,
+          taskId: task.id, taskKey: TRANSCRIBE_KEY, audience: 'member', modelSlug: TRANSCRIBE_MODEL,
+          actorUserId: userId, status: 'failed', error: (err as Error).message?.substring(0, 500),
         },
       });
+      throw new ServiceUnavailableException(`Transkripsi gagal: ${(err as Error).message?.substring(0, 200)}`);
     }
-
-    // ── rapikan lewat gateway (kredit dicadangkan/dipotong di sana) ──
-    const r = await this.gateway.run('member.oral.history', {
-      vars: {
-        pencerita: body.storyteller || 'seorang anggota keluarga',
-        subjek: person.displayName,
-        transkripsi: transcription.text.substring(0, 12000),
+    // taskKey terpisah: biaya masuk anggaran tugas (taskId sama) tetapi tidak
+    // ikut dihitung batas laju perapian di gateway.
+    await this.prisma.aiGeneration.create({
+      data: {
+        taskId: task.id, taskKey: TRANSCRIBE_KEY, audience: 'member', modelSlug: TRANSCRIBE_MODEL,
+        actorUserId: userId, status: 'success', costUsd: transcription.costUsd,
+        inputSummary: `transkripsi audio ${file.filename}`,
       },
-    }, { userId, isAdmin: false, tier: null });
-    const text = r.kind === 'text' ? r.text : transcription.text;
+    });
+
+    // ── rapikan lewat gateway; biaya transkripsi ikut dipotong saat settle ──
+    let text = transcription.text;
+    let tidied = true;
+    try {
+      const r = await this.gateway.run('member.oral.history', {
+        vars: {
+          pencerita: body.storyteller || 'seorang anggota keluarga',
+          subjek: person.displayName,
+          transkripsi: transcription.text.substring(0, 12000),
+        },
+        extraCostUsd: transcription.costUsd ?? 0,
+      }, actor);
+      if (r.kind === 'text') text = r.text;
+    } catch (err) {
+      // Transkrip yang sudah dibayar tidak boleh hilang — simpan mentah.
+      this.logger.warn(`perapian sejarah lisan gagal, transkrip mentah disimpan: ${(err as Error).message}`);
+      tidied = false;
+    }
 
     // ── simpan sebagai catatan tertaut ke Person; audio asli tetap dapat diputar ──
     const note = await this.prisma.personNote.create({
-      data: {
-        personId: person.id, authorUserId: userId, kind: 'oral_history',
-        text, audioUrl: audioAsset.url,
-      },
+      data: { personId: person.id, authorUserId: userId, kind: 'oral_history', text, audioUrl: audioAsset.url },
     });
-    return { note, audioUrl: audioAsset.url, rawTranscript: transcription.text };
+    return { note, audioUrl: audioAsset.url, rawTranscript: transcription.text, tidied };
   }
 
   /** Catatan sejarah lisan milik satu Person — pembaca dibatasi keluarga/pengelola. */
