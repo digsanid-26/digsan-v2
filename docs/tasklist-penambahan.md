@@ -333,6 +333,13 @@ multi-hop yang beragam.
 > 5. **MB komisi/Superagen/Digsan Family** (butuh data AD + MK yang sudah berjalan) → **PM** (butuh data MK, Kerja, MB).
 > 6. **AI tahap 1–2** (fondasi terpusat + produksi admin) bisa dikerjakan kapan saja karena tidak bergantung fitur lain, dan langsung memberi data biaya AI untuk proyeksi investor. **AI tahap 3–4** (Kredit AI + fitur anggota) sebaiknya setelah MB tahap 1 (kuota per tier) dan MA tahap 2 (rekam suara/foto paling alami di ponsel).
 
+> **Catatan tambahan (2026-12-27):** Fitur **Koperasi (KP)** adalah payung hukum
+> jangka panjang seluruh ekosistem (keputusan pemilik 2026-12-26 di
+> `build-fitur-investasi-kekeluarga.md`). KP tidak mengubah urutan di atas, tetapi
+> antarmukanya dijaga sejak dini: PM membibitkan anak usaha koperasi (KP-16),
+> `/invest` bermigrasi ke penyertaan (KP-15), dan paket keanggotaan memfasilitasi
+> jalur anggota (MB-KP-1..4).
+
 > **Keputusan pemilik produk (2026-12-14):** untuk saat ini mengikuti seluruh rekomendasi di dokumen rancangan, termasuk batasan perizinan (uang tidak ditransaksikan di Market, modal Permodalan hanya dari Digsan, dsb.). Batasan ini bisa dilonggarkan kelak bila izin terkait sudah dipenuhi. Butir keputusan yang belum punya usulan (harga, persentase komisi/bagi hasil, ambang skor, dewan peninjau agama, anggaran) tetap terbuka.
 
 ---
@@ -393,6 +400,60 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 ---
 
+---
+
+## Fitur Koperasi (KSU Digsan — Koperasi Serba Usaha Multi Pihak)
+
+Rancangan induk: `docs/build-fitur-investasi-kekeluarga.md` (model "Keluarga Usaha Digsan", keputusan pemilik 2026-12-26: koperasi sebagai satu-satunya rumah, nama **KSU Digsan/Digsan Co-op**, anggota WNI). Fitur ini adalah **rumah digital koperasi**: register anggota, simpanan, tata kelola (RAT/pengurus/pengawas/Majelis Pelindung), anak usaha + akad syirkah, dan SHU. Fitur Permodalan (PM) menjadi pembibitan anak usaha koperasi; fitur `/invest` bermigrasi bahasanya ke bagi-hasil kekeluargaan.
+
+**Batas keras (sejak awal):** aplikasi **mencatat, tidak mengalirkan dana**. Setoran simpanan dan distribusi hasil terjadi di rekening resmi koperasi (di luar aplikasi) dan dicatat dengan bukti + konfirmasi dua pihak. Anggaran Dasar & akad disusun notaris/konsultan hukum koperasi — aplikasi menyesuaikan dokumen itu, bukan sebaliknya.
+
+### Permintaan wajib (dari pengguna)
+
+1. Mengelola KSU multi pihak secara digital: siapa anggotanya, apa perannya, berapa simpanannya.
+2. Sesuai bagan keluarga: anggota sebagai orang tua/kakak-adik, anak usaha sebagai anak, Majelis Pelindung sebagai kakek-nenek — dan segalanya dapat **diwariskan**.
+3. Fleksibel namun **dapat dipertanggungjawabkan secara publik maupun hukum**.
+
+### Butir tugas
+
+#### Tahap 1 — Register anggota & buku simpanan (pencatatan)
+
+- [ ] **KP-01 — Model + migrasi.** `CoopMember` (userId, nomor anggota, kelompok peran: pendiri/pekerja/konsumen/investor/pendamping; status; tanggal masuk/berhenti; ahli waris), `CoopSavingAccount` (jenis: POKOK/WAJIB/SUKARELA per anggota), `CoopSavingEntry` (setor/tarik, bukti, konfirmasi bendahara), `CoopUnit` (anak usaha), `CoopRole` (pengurus/pengawas/pelindung per periode), `CoopMeeting`, `CoopResolution`, `CoopVote`, `CoopParticipation` (akad syirkah per anak usaha), `CoopDistribution` (bagi hasil/SHU), `CoopEvent` (jejak audit). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin.
+- [ ] **KP-02 — Aturan murni `coop-rules.util.ts` + uji.** Satu anggota satu suara (bukan per modal — pagar ruh koperasi); simpanan pokok sekali seumur keanggotaan; penarikan sukarela vs. larangan menarik pokok/wajib selama menjadi anggota; kelayakan anggota (WNI, akun terverifikasi MB-05, usia dewasa); transisi status keanggotaan (CALON → ANGGOTA → BERHENTI/WAFAT — wafat memicu alur waris); ambang kuorum RAT. **DoD:** uji unit tiap aturan.
+- [ ] **KP-03 — Pendaftaran anggota.** Permohonan dari akun Digsan (syarat: terverifikasi, WNI) → persetujuan pengurus → nomor anggota terbit → simpanan pokok tercatat → kartu anggota digital. **DoD:** verifikasi live. Calon yang belum terverifikasi tidak bisa mengajukan.
+- [ ] **KP-04 — Buku simpanan.** Setoran pokok/wajib/sukarela dicatat dengan unggah bukti transfer + **konfirmasi bendahara** (dua mata); penarikan sukarela dengan persetujuan; bukti/riwayat dapat diunduh anggota. **DoD:** e2e setor → konfirmasi → saldo buku = jurnal. Tidak ada aliran dana di aplikasi.
+- [ ] **KP-05 — UI anggota koperasi.** Halaman `/koperasi`: kartu anggota, buku simpanan, status kelompok peran, riwayat. **DoD:** typecheck + eslint bersih.
+
+#### Tahap 2 — Tata kelola
+
+- [ ] **KP-06 — RAT digital.** Agenda rapat anggota tahunan, daftar hadir (kuorum terukur), resolusi, pemungutan suara **satu anggota satu suara** (termasuk opsi daring dengan masa pemungutan). **DoD:** suara ganda mustahil (uji); hasil + berita acara tersimpan sebagai dokumen resmi.
+- [ ] **KP-07 — Pengurus, pengawas & Majelis Pelindung.** Register peran per periode dengan SK/penetapan terunggah. Majelis Pelindung: veto tertulis tercatat (apa yang diveto, kapan, oleh siapa) sesuai rancangan steward-ownership — tanpa hak ekonomi. **DoD:** riwayat peran tidak bisa dihapus, hanya ditambah periode baru.
+- [ ] **KP-08 — Register anak usaha.** Unit usaha koperasi (hasil pembibitan PM atau langsung): profil, pengelola (anggota), dokumen legal, tautan ke pohon keluarga usaha. **DoD:** unit terhubung ke PM-10 bila dari jalur permodalan.
+- [ ] **KP-09 — Akad penyertaan (syirkah).** Pencatatan akad per investor per anak usaha: nilai penyertaan, nisbah bagi hasil, tanggal, dokumen akad terunggah, status (aktif/berakhir/dialihkan/diwariskan). **DoD:** nisbah tidak pernah melebihi 100% per unit (uji util). Perubahan akad hanya lewat adendum baru, bukan sunting riwayat.
+
+#### Tahap 3 — Hasil, SHU & pewarisan
+
+- [ ] **KP-10 — Mesin SHU murni `coop-shu.util.ts` + uji.** Alokasi SHU tahunan sesuai rumus AD (cadangan/jasa modal/jasa anggota/dsb. — parameter dapat diatur pengurus, bukan di-hardcode). Distribusi tercatat per anggota. **DoD:** reproduksi dari snapshot (uji unit); total distribusi = SHU yang dibagikan, tidak lebih.
+- [ ] **KP-11 — Distribusi hasil anak usaha.** Pencatatan bagi hasil syirkah per periode per penyerta, konfirmasi dua pihak, bukti. **DoD:** e2e laporan hasil unit → distribusi → saldo tercatat.
+- [ ] **KP-12 — Pewarisan.** Alur wafat: status anggota WAFAT, hak ekonomi (simpanan + nilai akad) berpindah ke ahli waris tercatat, ahli waris dapat melanjutkan keanggotaan lewat permohonan. **DoD:** e2e wafat → warisan tercatat → keanggotaan ahli waris (uji aturan murni). Tidak ada hak yang hilang diam-diam.
+- [ ] **KP-13 — Pohon Keluarga Usaha.** Halaman transparansi hidup: KSU Digsan sebagai pusat, anak usaha sebagai anak, kelompok peran anggota — memakai mesin visual silsilah Digsan sendiri (ruh bagan §6 rancangan). **DoD:** angka sensitif hanya untuk yang berhak; versi publik tanpa nominal.
+- [ ] **KP-14 — Panel pengurus.** Dasbor: anggota baru menunggu persetujuan, tunggakan wajib, agenda RAT, laporan per anak usaha, ekspor pembukuan (CSV) untuk akuntan/konsultan. **DoD:** angka cocok dengan kueri manual pada data uji.
+
+#### Tahap 4 — Integrasi ekosistem
+
+- [ ] **KP-15 — Migrasi `/invest`.** Bahasa penawaran investasi bermigrasi ke penyertaan bagi-hasil kekeluargaan; minat yang masuk diarahkan ke jalur anggota koperasi. **DoD:** tidak ada lagi bahasa "saham/PT" di halaman investasi.
+- [ ] **KP-16 — PM → anak usaha.** Usaha binaan Permodalan yang lolos checklist badan hukum koperasi/anak usaha otomatis tercatat sebagai `CoopUnit`. **DoD:** satu pintu data, tidak ada duplikasi register.
+- [ ] **KP-17 — Uji & dokumentasi.** E2e: daftar → simpanan → RAT → akad → SHU → waris. Panduan anggota & pengurus. **DoD:** suite lulus.
+
+### Keputusan yang perlu dikonfirmasi (KP-00)
+
+- [ ] Nominal simpanan pokok & wajib (diputuskan saat AD disusun — aplikasi menyimpan sebagai parameter).
+- [ ] Kapan fitur mulai dibangun relatif terhadap proses hukum pendirian koperasi (aplikasi bisa dibangun mendahului, tetapi tidak boleh dipakai resmi sebelum badan hukum berdiri)?
+- [ ] Siapa pengurus/pengawas pertama (dibutuhkan untuk KP-07; bisa menyusul).
+- [ ] Apakah anggota koperasi wajib menjadi anggota Digsan terverifikasi, atau boleh non-pengguna aplikasi (kelompok peran tertentu, mis. pendamping) yang cukup didaftarkan pengurus?
+
+---
+
 ## Fitur Keanggotaan (Membership)
 
 Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: **Anggota** (gratis) → **Agen** (gratis + verifikasi) → **Superagen** (berbayar) → **Digsan Family** (dibayar Digsan). Komisi hanya dari pendapatan nyata, maksimal dua tingkat (bukan skema piramida). KPI dan Skor Monetisasi transparan.
@@ -432,6 +493,36 @@ Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: *
 - [ ] **MB-14 — Program Digsan Family.** Kandidat tersaring otomatis (ambang skor 2 kuartal), kurasi manual, perjanjian kemitraan, bagi hasil iklan halaman keluarga + honor (sesuai keputusan). **DoD:** bagi hasil terhitung dari `AdStatHourly` yang ditandai `familyUnitId`.
 - [ ] **MB-15 — Dasbor bisnis.** Funnel tier per kuartal, ARPU per tier, komisi sebagai % pendapatan, churn, CAC agen vs. organik, ekspor CSV. **DoD:** angka cocok dengan kueri manual pada data uji.
 - [ ] **MB-16 — Mobile.** Status tier, kartu Agen + QR referal, pembelian via IAP atau tautan web (sesuai keputusan). **DoD:** lolos aturan pembayaran App Store/Play.
+
+### Penyesuaian terkait Koperasi (ditambahkan 2026-12-27)
+
+Dengan hadirnya **Fitur Koperasi (KP)**, paket keanggotaan perlu disesuaikan pada
+titik-titik berikut. Satu pagar hukum yang dijaga sejak desain: **keanggotaan
+koperasi adalah hubungan hukum yang sukarela dan tidak dapat "dijual"** — yang
+dibundel dalam paket adalah *fasilitasi dan manfaat*, bukan keanggotaan itu sendiri.
+
+- [ ] **MB-KP-1 — Fasilitasi jalur anggota koperasi dalam paket tier.** Agen ke atas
+  mendapatkan jalur cepat *permohonan* anggota koperasi (formulir terisi otomatis dari
+  data verifikasi, prioritas peninjauan pengurus). Superagen/Digsan Family: pendampingan
+  pendaftaran + pengingat kewajiban simpanan. Keputusan menerima tetap milik pengurus
+  koperasi — tidak pernah otomatis. **DoD:** permohonan dari paket tier tiba di antrean
+  pengurus dengan label asal paket; penolakan pengurus tetap dimungkinkan.
+- [ ] **MB-KP-2 — Manfaat arah-balik: anggota koperasi di fitur Digsan.** Anggota
+  koperasi aktif memperoleh manfaat di platform sesuai kelompok perannya (mis. prioritas
+  lapangan kerja di anak usaha, akses penawaran permodalan/penyertaan, lencana "Anggota
+  KSU Digsan" yang santun). Rincian manfaat per kelompok diputuskan pengurus dan disimpan
+  sebagai konfigurasi. **DoD:** manfaat hanya aktif selama status ANGGOTA; berhenti/wafat
+  mengikuti aturan KP-02.
+- [ ] **MB-KP-3 — Alih penerima pendapatan.** Begitu KSU Digsan berdiri resmi, pendapatan
+  langganan Superagen, komisi, dan fee platform ditata ulang mengalir ke koperasi sebagai
+  rumah (sesuai keputusan opsi (a)). Skema komisi MB-10/11 tetap berlaku — komisi adalah
+  beban koperasi kepada anggotanya. **DoD:** dokumen penataan + uji ledger tidak berubah
+  perilaku, hanya entitas penerima.
+- [ ] **MB-KP-4 — Larangan tumpang tindih yang dijaga uji.** Tidak ada paket tier yang
+  menyertakan simpanan pokok/wajib koperasi dalam harga paket (simpanan adalah hak milik
+  anggota koperasi, bukan pembelian kepada platform); tidak ada janji imbal hasil dalam
+  pemasaran paket mana pun. **DoD:** uji statis memastikan tidak ada field harga paket
+  yang terhubung ke `CoopSavingEntry`.
 
 ### Keputusan yang perlu dikonfirmasi (MB-00)
 
