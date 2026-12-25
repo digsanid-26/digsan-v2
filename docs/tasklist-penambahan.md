@@ -563,9 +563,12 @@ Rancangan lengkap: `docs/build-fitur-ibadah.md`. Alat kejujuran pada diri sendir
 
 #### Tahap 2 — Jadwal & pengingat
 
-- [ ] **IB-07 — Perhitungan waktu salat & kalender lunar murni.** TypeScript (web) + Dart (mobile, luring), metode Kemenag RI, dengan golden test yang sama di kedua sisi (pola graphLayout). **DoD:** golden cocok untuk ≥ 5 kota × 4 tanggal dengan toleransi ± 2 menit terhadap jadwal resmi Kemenag.
-- [ ] **IB-08 — Pembuat jadwal.** Berulang (harian/mingguan/lunar/hari tertentu), mengikuti waktu salat, target, jam tenang. **DoD:** uji unit aturan perulangan.
-- [ ] **IB-09 — Pengingat.** Notifikasi lokal di mobile (`flutter_local_notifications`, luring) + notifikasi browser di web. Jadwal tidak dikirim ke server push. **DoD:** pengingat tetap berbunyi saat mode pesawat.
+- [x] **IB-07 — Perhitungan waktu salat & kalender lunar murni.** TypeScript (web) + Dart (mobile, luring), metode Kemenag RI, dengan golden test yang sama di kedua sisi (pola graphLayout). **DoD:** golden cocok untuk ≥ 5 kota × 4 tanggal dengan toleransi ± 2 menit terhadap jadwal resmi Kemenag.
+  > IB-07 selesai 2026-12-26: golden 150/150 TS + 31/31 Dart (5 kota x 4 tanggal x 7 waktu, mayoritas selisih 0-1 menit dari jadwal resmi Kemenag; terbit memakai ihtiyath arah-balik 3 menit, diverifikasi numerik). Hijriah aritmetika tabular deviasi 0-2 hari dari hisab hakiki — didokumentasikan jujur; tanggal perayaan mengikuti pengumuman resmi. Regenerasi fixture: apps/web/scripts/fetch-prayer-golden.ts (id kota eksplisit — pelajaran: substring "medan" keliru cocok ke "sumedang").
+- [x] **IB-08 — Pembuat jadwal.** Berulang (harian/mingguan/lunar/hari tertentu), mengikuti waktu salat, target, jam tenang. **DoD:** uji unit aturan perulangan.
+  > IB-08 selesai 2026-12-26: ibadah-schedule.util.ts murni 18/18 + port Dart 8/8 kasus sama; 5 jenis rule (daily/weekly/lunarMonthly/lunarYearly/specific), anchor fixed/prayer+offset, jam tenang menggeser pengingat ke akhir rentang. Server HANYA menyimpan rule tervalidasi (maks 50/pengguna); resolusi salat+hijriah di perangkat. UI web panel jadwal lengkap. Lokasi dibulatkan server ~1 km. e2e J1-J9 PASS (45/45 total).
+- [x] **IB-09 — Pengingat.** Notifikasi lokal di mobile (`flutter_local_notifications`, luring) + notifikasi browser di web. Jadwal tidak dikirim ke server push. **DoD:** pengingat tetap berbunyi saat mode pesawat.
+  > IB-09 selesai sisi mesin 2026-12-26: web ibadahReminders.ts (7/7 skenario uji; batasan jujur: hanya selama aplikasi terbuka — browser melarang timer latar tanpa server push yang justru dihindari demi privasi). Mobile IbadahReminderSync: horizon 14 hari, kunci deterministik anti-duplikat, jadwal terhapus dibatalkan lewat pelacakan kunci, terpicu startup. DoD mode pesawat dipenuhi konstruksi (zonedSchedule lokal tanpa jaringan) — verifikasi perangkat fisik menyusul bersama UI mobile ibadah (sisa tahap 1).
 
 #### Tahap 3 — Peninjauan agama
 

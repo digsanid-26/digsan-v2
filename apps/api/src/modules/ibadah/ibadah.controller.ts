@@ -33,6 +33,8 @@ export class IbadahController {
     timezone?: string;
     quietStart?: string | null;
     quietEnd?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   }) {
     return this.ibadah.putSettings(userId, body);
   }
@@ -91,6 +93,27 @@ export class IbadahController {
   @Delete('logs/:id')
   deleteLog(@CurrentUser('id') userId: string, @Param('id') id: string) {
     return this.ibadah.deleteLog(userId, id);
+  }
+
+  @Get('schedules')
+  @ApiOperation({ summary: 'Daftar jadwal pengingat milik sendiri (IB-08)' })
+  schedules(@CurrentUser('id') userId: string) {
+    return this.ibadah.schedules(userId);
+  }
+
+  @Post('schedules')
+  addSchedule(@CurrentUser('id') userId: string, @Body() body: { itemId: string; rule: unknown; reminder?: boolean }) {
+    return this.ibadah.addSchedule(userId, body);
+  }
+
+  @Put('schedules/:id')
+  updateSchedule(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { rule?: unknown; reminder?: boolean }) {
+    return this.ibadah.updateSchedule(userId, id, body);
+  }
+
+  @Delete('schedules/:id')
+  deleteSchedule(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.ibadah.deleteSchedule(userId, id);
   }
 
   @Get('summary')

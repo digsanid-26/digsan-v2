@@ -14,6 +14,7 @@ import 'core/version/force_update_screen.dart';
 import 'core/deeplink/deep_link_service.dart';
 import 'core/notifications/local_notification_service.dart';
 import 'core/notifications/push_notification_service.dart';
+import 'features/ibadah/ibadah_reminder_sync.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -120,6 +121,9 @@ class _AppWithRouterState extends State<_AppWithRouter> {
     final push = getIt<PushNotificationService>();
     push.onTapped ??= (route) => appRouter.router.go(route);
     push.init();
+    // IB-09: sinkronkan pengingat ibadah (dijadwalkan lokal, tetap berbunyi
+    // luring). Best-effort — belum login pun aman (401 ditelan syncSafe).
+    getIt<IbadahReminderSync>().syncSafe();
 
     return UpdateGate(
       child: _buildMaterialApp(appRouter),

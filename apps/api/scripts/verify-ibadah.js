@@ -148,6 +148,27 @@ async function main() {
     check('F1 streak hari ini = 1', sum3.streak === 1, `got ${sum3.streak}`);
     check('F2 belum ada lencana di bawah 7 hari', sum3.badges.length === 0);
 
+    // ── J. Jadwal (IB-08) — server menyimpan aturan, validasi ketat ──
+    console.log('-- J. Jadwal IB-08 --');
+    const badRule = await call('POST', '/ibadah/schedules', { token, body: { itemId: items0[0].id, rule: { kind: 'harian', time: { anchor: 'fixed', minutes: 300 } } } });
+    check('J1 rule kind tidak dikenal ditolak 400', badRule.status === 400, 'status=' + badRule.status);
+    const badTime = await call('POST', '/ibadah/schedules', { token, body: { itemId: items0[0].id, rule: { kind: 'daily', time: { anchor: 'fixed', minutes: 1440 } } } });
+    check('J2 menit di luar hari ditolak', badTime.status === 400);
+    const goodRule = await call('POST', '/ibadah/schedules', { token, body: { itemId: items0[0].id, rule: { kind: 'weekly', weekdays: [5, 1], time: { anchor: 'prayer', prayer: 'subuh', offsetMinutes: -15 } }, reminder: true } });
+    check('J3 jadwal valid diterima', goodRule.status === 201 && !!d(goodRule)?.id, 'status=' + goodRule.status);
+    const schedId = d(goodRule)?.id;
+    const schedList = d(await call('GET', '/ibadah/schedules', { token }));
+    check('J4 daftar memuat jadwal + nama butir', Array.isArray(schedList) && schedList.length === 1 && !!schedList[0].itemName);
+    check('J5 weekdays dinormalkan urut-unik', JSON.stringify(schedList?.[0]?.rule?.weekdays) === '[1,5]', JSON.stringify(schedList?.[0]?.rule?.weekdays));
+    const offRem = await call('PUT', '/ibadah/schedules/' + schedId, { token, body: { reminder: false } });
+    check('J6 reminder dapat dimatikan', offRem.status === 200);
+    const otherUserSched = await call('DELETE', '/ibadah/schedules/' + schedId, { token: token2 });
+    check('J7 jadwal orang lain tidak bisa dihapus (404)', otherUserSched.status === 404, 'status=' + otherUserSched.status);
+    const putLoc = await call('PUT', '/ibadah/settings', { token, body: { lat: -6.208888, lng: 106.845678 } });
+    check('J8 koordinat dibulatkan ~1 km', Math.abs((d(putLoc)?.lat ?? 0) - (-6.21)) < 0.001 && Math.abs((d(putLoc)?.lng ?? 0) - 106.85) < 0.001, JSON.stringify({ lat: d(putLoc)?.lat, lng: d(putLoc)?.lng }));
+    const delSched = await call('DELETE', '/ibadah/schedules/' + schedId, { token });
+    check('J9 pemilik dapat menghapus jadwalnya', delSched.status === 200);
+
     // ── G. Ekspor & hapus total ──
     console.log('\n-- G. Ekspor & hapus total --');
     const exp = d(await call('GET', '/ibadah/export', { token }));
@@ -178,6 +199,7 @@ async function main() {
 
     await prisma.user.delete({ where: { id: user2.id } }).catch(() => {});
   } finally {
+    await prisma.worshipSchedule.deleteMany({ where: { userId: user.id } }).catch(() => {});
     await prisma.worshipLog.deleteMany({ where: { userId: user.id } }).catch(() => {});
     await prisma.userWorshipItem.deleteMany({ where: { userId: user.id } }).catch(() => {});
     await prisma.userWorshipSettings.deleteMany({ where: { userId: user.id } }).catch(() => {});

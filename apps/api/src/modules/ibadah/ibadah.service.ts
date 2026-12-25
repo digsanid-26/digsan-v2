@@ -12,6 +12,7 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { deriveUserKey, encryptNote, decryptNote, loadMasterKey } from './ibadah-crypto.util';
+import { validateRule } from './ibadah-schedule.util';
 import {
   sumPeriod, dayRange, weekRange, monthRange, yearRange,
   currentStreak, unlockedBadges, ScoreLog, WorshipKind,
@@ -65,11 +66,13 @@ export class IbadahService {
 
   async getSettings(userId: string) {
     const s = await this.prisma.userWorshipSettings.findUnique({ where: { userId } });
-    if (!s) return { religionKey: null, minusEnabled: false, timezone: 'Asia/Jakarta', quietStart: null, quietEnd: null, configured: false };
+    if (!s) return { religionKey: null, minusEnabled: false, timezone: 'Asia/Jakarta', lat: null, lng: null, quietStart: null, quietEnd: null, configured: false };
     return {
       religionKey: s.religionKey,
       minusEnabled: s.minusEnabled,
       timezone: s.timezone,
+      lat: s.lat,
+      lng: s.lng,
       quietStart: s.quietStart,
       quietEnd: s.quietEnd,
       configured: true,
@@ -82,6 +85,8 @@ export class IbadahService {
     timezone?: string;
     quietStart?: string | null;
     quietEnd?: string | null;
+    lat?: number | null;
+    lng?: number | null;
   }) {
     if (body.religionKey) {
       const rel = await this.prisma.religion.findUnique({ where: { key: body.religionKey } });
@@ -93,6 +98,10 @@ export class IbadahService {
     if (body.timezone !== undefined) data.timezone = body.timezone;
     if (body.quietStart !== undefined) data.quietStart = body.quietStart;
     if (body.quietEnd !== undefined) data.quietEnd = body.quietEnd;
+    // koordinat dibulatkan 2 desimal (~1 km) — cukup untuk waktu salat,
+    // terlalu kasar untuk mengidentifikasi rumah
+    if (body.lat !== undefined) data.lat = body.lat == null ? null : Math.round(body.lat * 100) / 100;
+    if (body.lng !== undefined) data.lng = body.lng == null ? null : Math.round(body.lng * 100) / 100;
     const s = await this.prisma.userWorshipSettings.upsert({
       where: { userId },
       update: data,
@@ -317,6 +326,76 @@ export class IbadahService {
   }
 
   // ─── Hapus total & ekspor (UU PDP) ───
+
+  // ─── Jadwal (IB-08). Server hanya MENYIMPAN aturan — resolusi waktu salat
+  // dan hijriah terjadi di perangkat (IB-09), sehingga tidak ada jadwal yang
+  // diproses server maupun dikirim ke server push. ───
+
+  async schedules(userId: string) {
+    const rows = await this.prisma.worshipSchedule.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+    });
+    const itemIds = [...new Set(rows.map((r) => r.itemId))];
+    const items = itemIds.length
+      ? await this.prisma.userWorshipItem.findMany({ where: { id: { in: itemIds } } })
+      : [];
+    const templates = items.length
+      ? await this.prisma.worshipTemplate.findMany({ where: { id: { in: items.map((i) => i.templateId).filter(Boolean) as string[] } } })
+      : [];
+    const imap = new Map(items.map((i) => [i.id, i]));
+    const tmap = new Map(templates.map((t) => [t.id, t]));
+    return rows.map((r) => {
+      const item = imap.get(r.itemId);
+      return {
+        id: r.id,
+        itemId: r.itemId,
+        itemName: item ? (item.customName ?? tmap.get(item.templateId ?? '')?.name ?? '(template dihapus)') : '(butir dihapus)',
+        rule: r.rule,
+        reminder: r.reminder,
+      };
+    });
+  }
+
+  async addSchedule(userId: string, body: { itemId: string; rule: unknown; reminder?: boolean }) {
+    const item = await this.prisma.userWorshipItem.findFirst({ where: { id: body.itemId, userId } });
+    if (!item) throw new NotFoundException('Butir tidak ditemukan');
+    let rule;
+    try {
+      rule = validateRule(body.rule);
+    } catch (e) {
+      throw new BadRequestException(`Aturan tidak valid: ${(e as Error).message}`);
+    }
+    const count = await this.prisma.worshipSchedule.count({ where: { userId } });
+    if (count >= 50) throw new BadRequestException('Maksimal 50 jadwal per pengguna');
+    const row = await this.prisma.worshipSchedule.create({
+      data: { userId, itemId: item.id, rule: rule as object, reminder: body.reminder ?? true },
+    });
+    return { id: row.id };
+  }
+
+  async updateSchedule(userId: string, id: string, body: { rule?: unknown; reminder?: boolean }) {
+    const row = await this.prisma.worshipSchedule.findFirst({ where: { id, userId } });
+    if (!row) throw new NotFoundException('Jadwal tidak ditemukan');
+    const data: Record<string, unknown> = {};
+    if (body.reminder !== undefined) data.reminder = body.reminder;
+    if (body.rule !== undefined) {
+      try {
+        data.rule = validateRule(body.rule) as object;
+      } catch (e) {
+        throw new BadRequestException(`Aturan tidak valid: ${(e as Error).message}`);
+      }
+    }
+    await this.prisma.worshipSchedule.update({ where: { id }, data });
+    return { ok: true };
+  }
+
+  async deleteSchedule(userId: string, id: string) {
+    const row = await this.prisma.worshipSchedule.findFirst({ where: { id, userId } });
+    if (!row) throw new NotFoundException('Jadwal tidak ditemukan');
+    await this.prisma.worshipSchedule.delete({ where: { id } });
+    return { ok: true };
+  }
 
   /** Hapus total BUKAN soft delete — baris benar-benar hilang dari basis data. */
   async eraseAll(userId: string) {

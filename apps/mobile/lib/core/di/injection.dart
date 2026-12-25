@@ -14,6 +14,7 @@ import '../../features/tree/bloc/family_graph_bloc.dart';
 import '../../features/chat/bloc/chat_bloc.dart';
 import '../../features/notifications/bloc/notification_bloc.dart';
 import '../../features/gamification/bloc/gamification_bloc.dart';
+import '../../features/ibadah/ibadah_reminder_sync.dart';
 
 final getIt = GetIt.instance;
 
@@ -26,6 +27,9 @@ void setupDependencies() {
 
   getIt.registerLazySingleton<LocalNotificationService>(() => LocalNotificationService());
   getIt.registerLazySingleton<PushNotificationService>(() => PushNotificationService(getIt<ApiClient>()));
+  getIt.registerLazySingleton<IbadahReminderSync>(
+    () => IbadahReminderSync(getIt<ApiClient>(), getIt<LocalNotificationService>()),
+  );
 
   // Repositories
   getIt.registerLazySingleton<AuthRepository>(

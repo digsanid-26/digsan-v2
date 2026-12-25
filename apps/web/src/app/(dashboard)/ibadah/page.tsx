@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthApi } from '@/lib/hooks';
+import IbadahSchedulePanel from '@/components/ibadah-schedule-panel';
 import {
   Loader2, Plus, X, Settings, Trash2, Download, EyeOff, Minus as MinusIcon,
   Flame, Award, ChevronDown, ChevronUp, Check,
@@ -398,6 +399,9 @@ export default function IbadahPage() {
           </div>
         )}
       </div>
+
+      {/* Jadwal & pengingat (IB-08/09) — hanya setelah agama dipilih */}
+      {summary.configured && <IbadahSchedulePanel items={items} />}
 
       {/* Atur butir */}
       {showManage && (
