@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthApi } from '@/lib/hooks';
 import IbadahSchedulePanel from '@/components/ibadah-schedule-panel';
+import IbadahWidget from '@/components/ibadah-widget';
 import {
   Loader2, Plus, X, Settings, Trash2, Download, EyeOff, Minus as MinusIcon,
   Flame, Award, ChevronDown, ChevronUp, Check,
@@ -275,6 +276,8 @@ export default function IbadahPage() {
           </button>
         </div>
       </div>
+
+      <IbadahWidget />
 
       {PenegasanBar}
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}

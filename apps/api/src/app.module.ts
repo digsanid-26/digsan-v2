@@ -22,10 +22,12 @@ import { HealthController } from './health.controller';
 import { MobileConfigController } from './modules/mobile-config/mobile-config.controller';
 import { MarketModule } from './modules/market/market.module';
 import { IbadahModule } from './modules/ibadah/ibadah.module';
+import { ActivityModule } from './modules/activity/activity.module';
 
 @Module({
   imports: [
     IbadahModule,
+    ActivityModule,
     MarketModule,
     // Config
     ConfigModule.forRoot({

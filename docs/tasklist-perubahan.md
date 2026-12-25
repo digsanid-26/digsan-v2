@@ -50,6 +50,22 @@ manusia, dikelompokkan per halaman/fitur.
 - **Alasan:** tahap 2 fitur ibadah (IB-08/09).
 - **Catatan:** notifikasi web berbunyi selama aplikasi terbuka; pengingat luring penuh di aplikasi mobile. Tanggal hijriah dapat bergeser 1-2 hari dari keputusan resmi pemerintah.
 
+## Halaman Aktivitas (`/activity`)
+
+### 2026-12-26 — Lini masa nyata menggantikan data dummy (`abf61fe`)
+- **Sebelum:** seluruh isi halaman Aktivitas adalah data contoh statis (aktivitas keluarga, order fiktif, dsb.) yang tidak berubah apa pun yang terjadi.
+- **Sesudah:** lini masa diisi aktivitas nyata milik pengguna sendiri dalam 30 hari terakhir dari endpoint baru `GET /activity` — catatan ibadah (mis. *"Anda mendapat 1 poin ibadah dari Salat fardu"* beserta cuplikan muhasabah yang terdekripsi khusus untuk pemiliknya), poin & lencana gamifikasi, kesepakatan Market, dan pesanan Kerja; dikelompokkan Hari Ini / Kemarin / Minggu Ini / Lebih Lama. Keadaan kosong ditampilkan jujur bila belum ada aktivitas.
+- **Alasan:** permintaan pengguna — halaman dummy menyesatkan; aktivitas ibadah menjadi contoh pertama yang disisipkan.
+- **Catatan:** hanya aktivitas diri sendiri yang tampil (bukan aktivitas anggota keluarga lain); catatan muhasabah tetap terenkripsi di basis data.
+
+## Halaman Ibadah (`/ibadah`) & Beranda (`/dashboard`)
+
+### 2026-12-26 — Widget ibadah: skor hari ini + perbandingan + jadwal mendatang (`abf61fe`)
+- **Sebelum:** skor ibadah hanya bisa dilihat dengan membuka halaman penuh `/ibadah`; tidak ada perbandingan antarwaktu; jadwal mendatang tidak terlihat sekilas.
+- **Sesudah:** widget baru tampil di bawah judul halaman `/ibadah` dan di beranda setelah login: poin hari ini, perbandingan dengan kemarin / hari yang sama pekan lalu / hari yang sama bulan lalu (selisih dan angka pembandingnya), serta daftar jadwal ibadah mendatang 7 hari ke depan (mis. menghadiri kajian) yang dihitung di perangkat. Widget tidak tampil sama sekali bila fitur ibadah belum dikonfigurasi.
+- **Alasan:** permintaan pengguna — informasi sekilas tanpa membuka halaman penuh.
+- **Catatan:** nada tetap santun sesuai pagar ruh ibadah — penurunan skor disampaikan netral, tanpa menghakimi; penegasan "angka hanyalah alat bantu" selalu menyertai. Perbandingan "bulan lalu" memakai D-30 (dokumentasi jujur: bulan kalender tidak seragam panjangnya).
+
 ## Halaman Market (`/market`)
 
 ### 2026-12-26 — Fitur Market hadir (tahap 1 MVP) (`10765fc`)

@@ -197,6 +197,36 @@ async function main() {
     const serveSpot = await call('GET', `/ads/spot/ibadah-apa-saja`, { token });
     check('I3 spot berkunci ibadah tidak pernah tayang', (d(serveSpot)?.banners ?? []).length === 0);
 
+
+    // ── K. Perbandingan skor & umpan aktivitas nyata ──
+    console.log('-- K. Perbandingan & aktivitas --');
+    const sumRes = d(await call('GET', `/ibadah/summary?tzOffset=420`, { token }));
+    check('K1 summary memuat perbandingan kemarin/pekan/bulan',
+      !!sumRes.perbandingan && typeof sumRes.perbandingan.kemarin?.total === 'number'
+      && typeof sumRes.perbandingan.mingguLalu?.total === 'number'
+      && typeof sumRes.perbandingan.bulanLalu?.total === 'number',
+      JSON.stringify(sumRes.perbandingan ?? {}).slice(0, 80));
+    check('K2 hari-hari pembanding kosong untuk pengguna baru',
+      sumRes.perbandingan.kemarin.total === 0 && sumRes.perbandingan.mingguLalu.total === 0);
+
+    // catat entri baru — blok G sengaja menghapus total seluruh data sebagai uji,
+    // jadi konfigurasi ulang agama lebih dulu (butir bawaan terisi kembali)
+    await call('PUT', '/ibadah/settings', { token, body: { religionKey: 'ISLAM' } });
+    const itemsK = d(await call('GET', '/ibadah/items', { token })) ?? [];
+    const salatK = itemsK.find((i) => i.name === 'Salat fardu');
+    await call('POST', '/ibadah/logs', { token, body: { itemId: salatK.id, note: noteSecret } });
+
+    const feedRes = await call('GET', '/activity', { token });
+    const feed = d(feedRes);
+    check('K3 /activity menjawab daftar', Array.isArray(feed), `status=${feedRes.status}`);
+    const ibItem = (feed ?? []).find((x) => x.kind === 'ibadah' && /Salat fardu/.test(x.title));
+    check('K4 aktivitas ibadah tampil dengan nama ibadah & poin', !!ibItem && /poin ibadah/.test(ibItem.title), (ibItem?.title ?? 'tidak ada').slice(0, 70));
+    check('K5 muhasabah singkat ikut terdekripsi untuk pemilik', !!ibItem?.detail && ibItem.detail.includes(noteSecret.slice(0, 12)), (ibItem?.detail ?? 'kosong').slice(0, 40));
+    const feedNoAuth = await call('GET', '/activity');
+    check('K6 umpan aktivitas tanpa login ditolak', feedNoAuth.status === 401);
+    const feed2 = d(await call('GET', '/activity', { token: token2 })) ?? [];
+    check('K7 pengguna lain tidak melihat aktivitas ibadah kita', !feed2.some((x) => x.kind === 'ibadah'), `got ${feed2.length} items`);
+
     await prisma.user.delete({ where: { id: user2.id } }).catch(() => {});
   } finally {
     await prisma.worshipSchedule.deleteMany({ where: { userId: user.id } }).catch(() => {});

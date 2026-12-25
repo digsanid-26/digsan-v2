@@ -3,6 +3,7 @@
 import { useAuth } from '@/components/providers/auth-provider';
 import { useApi } from '@/lib/hooks';
 import FamilyTreeVisual from '@/app/components/FamilyTreeVisual';
+import IbadahWidget from '@/components/ibadah-widget';
 import {
   TreePine,
   MessageSquare,
@@ -123,6 +124,9 @@ export default function DashboardPage() {
           Berikut ringkasan aktivitas keluarga Anda hari ini.
         </p>
       </div>
+
+      {/* Widget ibadah pribadi — tampil hanya bila fitur ibadah dikonfigurasi */}
+      <IbadahWidget />
 
       {/* 3-column grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

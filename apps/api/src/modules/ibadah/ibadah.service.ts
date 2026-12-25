@@ -18,6 +18,15 @@ import {
   currentStreak, unlockedBadges, ScoreLog, WorshipKind,
 } from './ibadah-score.util';
 
+
+/** Rentang sehari penuh untuk N hari sebelum tanggal acuan. */
+function rangeOf(dayRangeFn: (d: Date) => { start: Date; end: Date }, ref: Date, backDays: number): [Date, Date] {
+  const d = new Date(ref);
+  d.setDate(d.getDate() - backDays);
+  const r = dayRangeFn(d);
+  return [r.start, r.end];
+}
+
 @Injectable()
 export class IbadahService {
   private readonly masterKey: Buffer;
@@ -322,6 +331,14 @@ export class IbadahService {
       },
       streak,
       badges: unlockedBadges(streak),
+      // Perbandingan skor sehari penuh: kemarin, hari yang sama pekan lalu,
+      // dan hari yang sama bulan lalu (D-30 sebagai pendekatan yang jujur —
+      // bulan kalender tidak seragam panjangnya).
+      perbandingan: {
+        kemarin: sumPeriod(logs, ...rangeOf(dayRange, todayLocal, 1), minus),
+        mingguLalu: sumPeriod(logs, ...rangeOf(dayRange, todayLocal, 7), minus),
+        bulanLalu: sumPeriod(logs, ...rangeOf(dayRange, todayLocal, 30), minus),
+      },
     };
   }
 
