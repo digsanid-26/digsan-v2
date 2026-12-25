@@ -251,20 +251,19 @@ berubah adalah *bahasa dan substansi penawarannya*:
    bagi hasil transparan, bagan silsilah organisasi, pasar internal pengalihan
    penyertaan, pusaka waris (integrasi dengan fitur ahli waris akun digsan).
 
-## 8. Keputusan yang menunggu pemilik
+## 8. Keputusan pemilik (diputuskan 2026-12-26)
 
-1. **Arsitektur puncak:** (a) koperasi sebagai satu-satunya rumah; atau
-   (b) hibrida — koperasi sebagai keluarga & PT lama tetap sebagai wajah hukum
-   operasional yang sahamnya dimiliki koperasi. Usulan: **(b) hibrida** pada masa
-   transisi, karena kontrak, karyawan, dan perizinan yang sudah berjalan tidak
-   perlu diputus; koperasi memegang kendali PT, bukan sebaliknya.
-2. **Nama & bentuk koperasi** (serba usaha vs. jasa; primer vs. sekunder nantinya).
-3. **Siapa kakek-nenek pertama** — tokoh Majelis Pelindung harus orang nyata yang
-   dipercaya lintas generasi; ini keputusan paling personal dalam model ini.
-4. **Batas partisipasi asing**: tetap WNI saja sesuai hukum koperasi, atau sediakan
-   jalur akad kontraktual di luar koperasi untuk penyokong non-WNI?
-5. **Apakah investor yang sudah diapproach dengan materi PT lama** perlu dihubungi
-   ulang dengan narasi baru, atau model baru hanya untuk penawaran berikutnya?
+1. **Arsitektur puncak:** **opsi (a) — koperasi sebagai satu-satunya rumah.**
+   Alasan pemilik: jalur investasi belum dimulai sama sekali, jadi tidak ada
+   entitas lama yang perlu dilindungi; hibrida tidak diperlukan.
+2. **Nama:** **KSU Digsan** atau **Digsan Co-op** (Koperasi Serba Usaha; nama final
+   menyusul saat pendaftaran — ketersediaan nama diperiksa notaris).
+3. **Kakek-nenek pertama (Majelis Pelindung):** belum ada — tetap menjadi keputusan
+   paling personal yang terbuka; tidak menghalangi tahap konsep/desain.
+4. **Partisipasi asing:** **tetap WNI saja** sesuai hukum koperasi primer — tidak
+   ada jalur kontraktual khusus non-WNI untuk saat ini.
+5. **Investor lama:** tidak ada — tidak ada yang perlu dihubungi ulang; semua
+   penawaran langsung memakai narasi bagi-hasil/kekeluargaan.
 
 ---
 
