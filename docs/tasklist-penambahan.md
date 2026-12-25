@@ -388,6 +388,7 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 #### Tahap 4 — Rekening bersama (opsional)
 
+- [x] **MK-16b — Pembayaran manual tercatat (dua rel: manual + gateway).** Rekening bank & QRIS statis milik penjual dipajang untuk pembeli setelah kesepakatan disepakati; pembeli menandai sudah membayar + mengunggah bukti; penerima mengonfirmasi/menolak; tunai dapat dicatat langsung penjual. Kesepakatan berharga tidak bisa SELESAI sebelum lunas tercatat. Rel manual otomatis aktif selama payment gateway belum terpasang (`resolveRails`). **DoD:** pembeli tidak bisa mengonfirmasi pembayarannya sendiri; penyelesaian terpagar; e2e alur tolak→tandai ulang→konfirmasi.
 - [ ] **MK-17 — Escrow iPaymu** untuk JUAL/SEWA di luar keluarga: dana ditahan, cair saat serah-terima dikonfirmasi, refund saat batal, fee sesuai keputusan. **DoD:** e2e sandbox iPaymu untuk bayar → serah → cair dan bayar → batal → refund. Rekonsiliasi harian.
 - [ ] **MK-18 — Uji & dokumentasi.** Matriks e2e keenam mode × lingkaran + panduan anggota/admin. **DoD:** suite lulus. Panduan tertaut dari rancangan.
 

@@ -9,6 +9,10 @@ import {
 import { visibleTo, validModeObject, missingRequiredFields, type ViewerRelation } from './market-visibility.util';
 import { NotificationService } from '../notification/notification.service';
 import { gentleReminderText } from './family-ledger.util';
+import {
+  resolveRails, validatePaymentMethod, nextPaymentStatus, paymentRequired,
+  type PaymentMethodInput,
+} from './market-payment.util';
 
 /**
  * Layanan Market — semua transisi status lewat aturan murni market-deal.util,
@@ -270,6 +274,7 @@ export class MarketService {
       include: {
         listing: { include: { photos: { orderBy: { sortOrder: 'asc' }, take: 1 } } },
         handovers: true,
+        payment: true,
         mediations: { orderBy: { createdAt: 'desc' as const }, take: 1 },
       },
     });
@@ -378,9 +383,23 @@ export class MarketService {
     ]);
     // Nomor HP baru terbuka setelah DISEPAKATI (§6 PDP)
     const phoneOpen = !['DIAJUKAN', 'BATAL'].includes(d.status);
+    // Metode pembayaran penerima dibuka setelah DISEPAKATI, hanya bila ada
+    // harga yang harus dibayar — sama seperti nomor HP (§6 PDP)
+    const needsPayment = paymentRequired(d.listing.mode, d.agreedPrice ? Number(d.agreedPrice) : null);
+    const receiverId = d.listing.mode === 'CARI' ? d.requesterId : d.ownerId;
+    const paymentMethods = needsPayment && phoneOpen
+      ? await this.prisma.marketPaymentMethod.findMany({
+          where: { userId: receiverId, active: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : [];
     return {
       ...d,
       myRole: actor,
+      paymentRequired: needsPayment,
+      paymentReceiverId: needsPayment ? receiverId : null,
+      paymentMethods,
+      rails: resolveRails({ ipaymuKey: process.env.IPAYMU_SERVER_KEY, ipaymuVa: process.env.IPAYMU_VA }),
       mediation: (d as { mediations?: unknown[] }).mediations?.[0] ?? null,
       revisions,
       otherParty: other ? { ...other, phone: phoneOpen ? other.phone : null } : null,
@@ -494,6 +513,15 @@ export class MarketService {
       { kind, confirmedByOwnerAt: h.confirmedByOwnerAt, confirmedByRequesterAt: h.confirmedByRequesterAt },
     );
     if (newStatus) {
+      // pagar pembayaran tercatat: JUAL/SEWA/CARI/TUKAR berharga wajib lunas
+      // dikonfirmasi penerima sebelum boleh SELESAI (uang tetap langsung antar
+      // pihak — Digsan hanya mendokumentasikan, P5)
+      if (newStatus === 'SELESAI' && paymentRequired(d.listing.mode, d.agreedPrice ? Number(d.agreedPrice) : null)) {
+        const pay = (d as { payment?: { status: string } | null }).payment;
+        if (pay?.status !== 'DIKONFIRMASI') {
+          throw new BadRequestException('Pembayaran belum dikonfirmasi penerima — catat dan konfirmasi pembayaran lebih dulu, baru serah-terima diselesaikan.');
+        }
+      }
       await this.prisma.marketDeal.update({ where: { id: dealId }, data: { status: newStatus } });
       if (newStatus === 'SELESAI') {
         // tawaran selesai — untuk TUKAR, kedua tawaran tutup bersamaan (atomik, MK-08)
@@ -502,6 +530,173 @@ export class MarketService {
       }
     }
     return { handover: h, dealStatus: newStatus ?? d.status, menungguPihakLain: !newStatus };
+  }
+
+  // ─── Pembayaran tercatat (manual BANK/QRIS; rel gateway menyusul MK-17) ──
+
+  async paymentMethodsMine(userId: string) {
+    return this.prisma.marketPaymentMethod.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async createPaymentMethod(userId: string, body: PaymentMethodInput) {
+    const valid = validatePaymentMethod(body);
+    if (!valid.ok) throw new BadRequestException(valid.error);
+    const count = await this.prisma.marketPaymentMethod.count({ where: { userId, active: true } });
+    if (count >= 5) throw new BadRequestException('Maksimal 5 metode pembayaran aktif — cukupkan yang benar-benar dipakai.');
+    return this.prisma.marketPaymentMethod.create({
+      data: {
+        userId, kind: body.kind,
+        label: body.label?.trim() || null,
+        bankName: body.bankName?.trim() || null,
+        accountNumber: body.accountNumber?.trim() || null,
+        accountHolder: body.accountHolder?.trim() || null,
+        qrisImageUrl: body.qrisImageUrl?.trim() || null,
+      },
+    });
+  }
+
+  async updatePaymentMethod(userId: string, id: string, body: { active?: boolean }) {
+    const m = await this.prisma.marketPaymentMethod.findUnique({ where: { id } });
+    if (!m || m.userId !== userId) throw new NotFoundException('Metode tidak ditemukan.');
+    return this.prisma.marketPaymentMethod.update({ where: { id }, data: { active: body.active ?? m.active } });
+  }
+
+  async deletePaymentMethod(userId: string, id: string) {
+    const m = await this.prisma.marketPaymentMethod.findUnique({ where: { id } });
+    if (!m || m.userId !== userId) throw new NotFoundException('Metode tidak ditemukan.');
+    await this.prisma.marketPaymentMethod.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  private paymentParties(d: { ownerId: string; requesterId: string; listing: { mode: string } }) {
+    const receiverId = d.listing.mode === 'CARI' ? d.requesterId : d.ownerId;
+    const payerId = receiverId === d.ownerId ? d.requesterId : d.ownerId;
+    return { receiverId, payerId };
+  }
+
+  /** Pembeli menandai sudah membayar (atau penjual menandai tunai). */
+  async markPayment(userId: string, dealId: string, body: { amount?: number; methodId?: string; methodKind?: string; proofUrl?: string; note?: string }) {
+    const d = await this.loadDeal(dealId);
+    const actor = actorOf(userId, d.ownerId, d.requesterId);
+    if (!actor) throw new ForbiddenException('Anda bukan pihak dalam kesepakatan ini.');
+    if (['DIAJUKAN', 'BATAL'].includes(d.status)) throw new BadRequestException('Pembayaran dicatat setelah kesepakatan disepakati.');
+    if (!paymentRequired(d.listing.mode, d.agreedPrice ? Number(d.agreedPrice) : null))
+      throw new BadRequestException('Kesepakatan ini tidak memerlukan pembayaran.');
+    const { receiverId, payerId } = this.paymentParties(d);
+    const role = userId === payerId ? 'payer' : userId === receiverId ? 'receiver' : null;
+    if (!role) throw new ForbiddenException('Anda bukan pihak pembayaran.');
+    const existing = (d as { payment?: { status: string } | null }).payment ?? null;
+    const res = nextPaymentStatus(existing ? (existing.status as never) : null, 'mark', role);
+    if (!res.ok) throw new BadRequestException(res.error);
+
+    // penjual hanya boleh menandai TUNAI (pembeli lewat metode yang ia pajang)
+    let methodKind = body.methodKind ?? 'BANK';
+    let methodLabel: string | null = null;
+    if (role === 'payer') {
+      const method = body.methodId
+        ? await this.prisma.marketPaymentMethod.findUnique({ where: { id: body.methodId } })
+        : null;
+      if (method && method.userId === receiverId) {
+        methodKind = method.kind;
+        methodLabel = method.kind === 'BANK'
+          ? `${method.bankName} ${method.accountNumber} a.n. ${method.accountHolder}`
+          : `QRIS${method.label ? ` — ${method.label}` : ''}`;
+      }
+    } else {
+      methodKind = 'TUNAI';
+    }
+
+    const amount = body.amount ?? (d.agreedPrice ? Number(d.agreedPrice) : 0);
+    const data = {
+      amount, methodKind, methodLabel,
+      proofUrl: body.proofUrl ?? null,
+      note: body.note?.trim() || null,
+      status: 'DIAJUKAN',
+      markedById: userId,
+      markedAt: new Date(),
+      rejectReason: null,
+    };
+    const payment = existing
+      ? await this.prisma.marketPayment.update({ where: { dealId }, data })
+      : await this.prisma.marketPayment.create({ data: { ...data, dealId } });
+
+    const otherId = userId === payerId ? receiverId : payerId;
+    await this.notification.create({
+      userId: otherId,
+      type: 'MARKET_DEAL' as never,
+      title: 'Pembayaran ditandai',
+      message: role === 'payer'
+        ? `Pembayaran untuk "${d.listing.title}" ditandai sudah dibayar — mohon periksa dan konfirmasi bila sudah diterima.`
+        : `Pembayaran tunai untuk "${d.listing.title}" dicatat.`,
+      data: { dealId },
+    }).catch(() => undefined);
+    return payment;
+  }
+
+  /** Penerima mengonfirmasi pembayaran diterima — bisa langsung untuk tunai. */
+  async confirmPayment(userId: string, dealId: string, body?: { amount?: number; note?: string }) {
+    const d = await this.loadDeal(dealId);
+    if (!paymentRequired(d.listing.mode, d.agreedPrice ? Number(d.agreedPrice) : null))
+      throw new BadRequestException('Kesepakatan ini tidak memerlukan pembayaran.');
+    const { receiverId, payerId } = this.paymentParties(d);
+    if (userId !== receiverId) throw new ForbiddenException('Hanya penerima pembayaran yang dapat mengonfirmasi.');
+    const existing = (d as { payment?: { status: string } | null }).payment ?? null;
+    const res = nextPaymentStatus(existing ? (existing.status as never) : null, 'confirm', 'receiver');
+    if (!res.ok) throw new BadRequestException(res.error);
+
+    let payment;
+    if (existing) {
+      payment = await this.prisma.marketPayment.update({
+        where: { dealId },
+        data: { status: 'DIKONFIRMASI', confirmedAt: new Date() },
+      });
+    } else {
+      // tunai langsung — penerima mencatat sekaligus mengonfirmasi
+      payment = await this.prisma.marketPayment.create({
+        data: {
+          dealId,
+          amount: body?.amount ?? (d.agreedPrice ? Number(d.agreedPrice) : 0),
+          methodKind: 'TUNAI',
+          note: body?.note?.trim() || null,
+          status: 'DIKONFIRMASI',
+          markedById: userId,
+          confirmedAt: new Date(),
+        },
+      });
+    }
+    await this.notification.create({
+      userId: payerId,
+      type: 'MARKET_DEAL' as never,
+      title: 'Pembayaran diterima',
+      message: `Pembayaran untuk "${d.listing.title}" telah dikonfirmasi diterima. Terima kasih.`,
+      data: { dealId },
+    }).catch(() => undefined);
+    return payment;
+  }
+
+  /** Penerima menolak — dana belum masuk, pembeli diminta memeriksa. */
+  async rejectPayment(userId: string, dealId: string, body: { reason?: string }) {
+    const d = await this.loadDeal(dealId);
+    const { receiverId, payerId } = this.paymentParties(d);
+    if (userId !== receiverId) throw new ForbiddenException('Hanya penerima pembayaran yang dapat menolak.');
+    const existing = (d as { payment?: { status: string } | null }).payment ?? null;
+    const res = nextPaymentStatus(existing ? (existing.status as never) : null, 'reject', 'receiver');
+    if (!res.ok) throw new BadRequestException(res.error);
+    const payment = await this.prisma.marketPayment.update({
+      where: { dealId },
+      data: { status: 'DITOLAK', rejectReason: body.reason?.trim() || null },
+    });
+    await this.notification.create({
+      userId: payerId,
+      type: 'MARKET_DEAL' as never,
+      title: 'Pembayaran belum diterima',
+      message: `Penerima belum menemukan pembayaran untuk "${d.listing.title}". Mohon periksa kembali bukti transfer Anda — musyawarah lebih baik dari prasangka.`,
+      data: { dealId },
+    }).catch(() => undefined);
+    return payment;
   }
 
   // ─── MK-06: bukti kesepakatan ──────────────────────────────────────────

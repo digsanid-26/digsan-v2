@@ -213,6 +213,87 @@ export class MarketController {
     return { urls };
   }
 
+  // ─── Pembayaran manual tercatat (BANK/QRIS statis) ───
+
+  @Get('payment-methods')
+  paymentMethodsMine(@CurrentUser('id') userId: string) {
+    return this.market.paymentMethodsMine(userId);
+  }
+
+  @Post('payment-methods')
+  createPaymentMethod(@CurrentUser('id') userId: string, @Body() body: never) {
+    return this.market.createPaymentMethod(userId, body);
+  }
+
+  @Patch('payment-methods/:id')
+  updatePaymentMethod(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { active?: boolean }) {
+    return this.market.updatePaymentMethod(userId, id, body);
+  }
+
+  @Delete('payment-methods/:id')
+  deletePaymentMethod(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.market.deletePaymentMethod(userId, id);
+  }
+
+  @Post('payment-methods/qris-image')
+  @UseInterceptors(FilesInterceptor('files', 1, {
+    storage: memoryStorage(),
+    limits: { fileSize: 3 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      if (!file.mimetype.startsWith('image/')) return cb(new Error('Hanya berkas gambar.'), false);
+      cb(null, true);
+    },
+  }))
+  async uploadQris(@CurrentUser('id') _userId: string, @UploadedFiles() files: Express.Multer.File[]) {
+    if (!files?.length) throw new BadRequestException('Tidak ada berkas.');
+    const dir = join(process.cwd(), 'public', 'uploads', 'market-pay');
+    mkdirSync(dir, { recursive: true });
+    const buf = await sharp(files[0].buffer).rotate().jpeg({ quality: 88 }).toBuffer();
+    const name = `${Date.now()}-${randomBytes(6).toString('hex')}.jpg`;
+    writeFileSync(join(dir, name), buf);
+    return { url: `/api/uploads/market-pay/${name}` };
+  }
+
+  @Post('deals/:id/payment')
+  markPayment(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: never) {
+    return this.market.markPayment(userId, id, body);
+  }
+
+  @Post('deals/:id/payment/confirm')
+  confirmPayment(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body?: { amount?: number; note?: string }) {
+    return this.market.confirmPayment(userId, id, body);
+  }
+
+  @Post('deals/:id/payment/reject')
+  rejectPayment(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { reason?: string }) {
+    return this.market.rejectPayment(userId, id, body);
+  }
+
+  @Post('deals/:id/payment-proof')
+  @UseInterceptors(FilesInterceptor('files', 1, {
+    storage: memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      if (!file.mimetype.startsWith('image/')) return cb(new Error('Hanya berkas gambar.'), false);
+      cb(null, true);
+    },
+  }))
+  async uploadPaymentProof(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @UploadedFiles() files: Express.Multer.File[],
+  ) {
+    if (!files?.length) throw new BadRequestException('Tidak ada berkas.');
+    // pastikan pihak dalam kesepakatan — gunakan jalur baca yang sama
+    await this.market.getDeal(userId, id);
+    const dir = join(process.cwd(), 'public', 'uploads', 'market-pay');
+    mkdirSync(dir, { recursive: true });
+    const buf = await sharp(files[0].buffer).rotate().jpeg({ quality: 85 }).toBuffer();
+    const name = `${Date.now()}-${randomBytes(6).toString('hex')}.jpg`;
+    writeFileSync(join(dir, name), buf);
+    return { url: `/api/uploads/market-pay/${name}` };
+  }
+
   @Get('deals/:id/certificate')
   @ApiOperation({ summary: 'Bukti kesepakatan — snapshot final bernomor unik (MK-06)' })
   certificate(@CurrentUser('id') userId: string, @Param('id') id: string) {

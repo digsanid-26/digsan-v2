@@ -16,6 +16,7 @@ import {
 import {
   MODE_LABELS, DEAL_STATUS_LABELS, DEAL_STATUS_COLORS, formatRupiah,
 } from '@/lib/market';
+import MarketPaymentSection from '@/components/market-payment-section';
 
 type Revision = { revision: number; terms: any; proposedById: string; acceptedAt: string | null };
 type Handover = {
@@ -33,6 +34,18 @@ type Deal = {
   otherParty: { id: string; name: string; phone: string | null } | null;
   revisions: Revision[];
   handovers: Handover[];
+  payment: {
+    amount: string; methodKind: string; methodLabel: string | null;
+    proofUrl: string | null; note: string | null;
+    status: 'DIAJUKAN' | 'DIKONFIRMASI' | 'DITOLAK'; rejectReason: string | null;
+  } | null;
+  paymentRequired?: boolean;
+  paymentReceiverId?: string | null;
+  paymentMethods?: Array<{
+    id: string; kind: 'BANK' | 'QRIS'; label: string | null;
+    bankName: string | null; accountNumber: string | null; accountHolder: string | null;
+    qrisImageUrl: string | null;
+  }>;
 };
 
 const TIMELINE = ['DIAJUKAN', 'DISEPAKATI', 'SERAH', 'BERLANGSUNG', 'SELESAI'] as const;
@@ -252,6 +265,18 @@ export default function KesepakatanPage() {
     BERLANGSUNG: 'Berlangsung', SELESAI: 'Selesai',
   };
 
+  // Peran pembayaran: penerima = paymentReceiverId; mode CARI membalik arah.
+  // myRole owner/requester dibandingkan lewat paymentReceiverId vs otherParty.
+  function isReceiverOf(dd: Deal): boolean {
+    if (!dd.paymentReceiverId || !dd.otherParty) return false;
+    // bila receiver BUKAN pihak lawan, berarti receiver adalah saya
+    return dd.paymentReceiverId !== dd.otherParty.id;
+  }
+  function isPayerOf(dd: Deal): boolean {
+    if (!dd.paymentReceiverId || !dd.otherParty) return false;
+    return dd.paymentReceiverId === dd.otherParty.id;
+  }
+
   return (
     <div className="max-w-2xl mx-auto p-4 md:p-6 space-y-5">
       <button onClick={() => router.push('/market')} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
@@ -439,6 +464,18 @@ export default function KesepakatanPage() {
         )}
         {d.status === 'DIAJUKAN' && d.myRole === 'requester' && (
           <p className="text-xs text-slate-400 text-center">Menunggu persetujuan pemilik tawaran…</p>
+        )}
+
+        {d.paymentRequired && !['DIAJUKAN', 'BATAL'].includes(d.status) && (
+          <MarketPaymentSection
+            dealId={d.id}
+            payment={d.payment ?? null}
+            paymentMethods={d.paymentMethods ?? []}
+            isPayer={isPayerOf(d)}
+            isReceiver={isReceiverOf(d)}
+            agreedPrice={d.agreedPrice}
+            onChanged={load}
+          />
         )}
 
         {d.status === 'DISEPAKATI' && (

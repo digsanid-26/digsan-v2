@@ -165,6 +165,9 @@ async function main() {
     const midDeal = d(await call('GET', `/market/deals/${deal.id}`, { token: B.token }));
     check('C10 status tetap DISEPAKATI di tengah', midDeal.status === 'DISEPAKATI');
 
+    // JUAL berharga kini wajib lunas tercatat sebelum SELESAI — alur lengkapnya
+    // diuji di blok L; di sini cukup lunas tunai yang dicatat penjual
+    await call('POST', `/market/deals/${deal.id}/payment/confirm`, { token: A.token, body: { note: 'tunai' } });
     const h2 = await call('POST', `/market/deals/${deal.id}/handover/SERAH`, { token: B.token, body: {} });
     check('C11 dua pihak → SELESAI (JUAL langsung)', d(h2).dealStatus === 'SELESAI', JSON.stringify(d(h2)).slice(0, 120));
 
@@ -378,8 +381,83 @@ async function main() {
     const rep = d(await call('GET', `/market/users/${C.user.id}/reputation`, { token: A.token }));
     check('K1 reputasi berupa fakta: kesepakatan selesai dihitung', rep.kesepakatanSelesai >= 2, JSON.stringify(rep));
     check('K2 reputasi memuat ucapan terima kasih, tanpa bintang', typeof rep.ucapanTerimaKasih === 'number' && !('rating' in rep) && !('stars' in rep));
+
+    // ── L. Pembayaran manual tercatat (rekening/QRIS) ──
+    console.log('\n-- L. Pembayaran manual --');
+
+    // L1: metode BANK tidak lengkap ditolak
+    const badBank = await call('POST', '/market/payment-methods', { token: A.token, body: { kind: 'BANK', bankName: 'BSI', accountNumber: '123456' } });
+    check('L1 BANK tanpa pemilik rekening ditolak', badBank.status === 400, `got ${badBank.status}`);
+
+    // L2: metode BANK lengkap diterima
+    const bank = d(await call('POST', '/market/payment-methods', {
+      token: A.token, body: { kind: 'BANK', bankName: 'BSI', accountNumber: '7123456789', accountHolder: 'Ahmad Keluarga', label: 'Utama' },
+    }));
+    check('L2 BANK lengkap diterima', !!bank?.id, JSON.stringify(bank).slice(0, 60));
+
+    // L3: metode orang lain tidak terlihat di daftar saya
+    const mineC = d(await call('GET', '/market/payment-methods', { token: C.token })) ?? [];
+    check('L3 daftar metode privat per pengguna', !mineC.some((m) => m.id === bank.id));
+
+    // kesepakatan JUAL berharga untuk alur pembayaran
+    const payL = d(await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'JUAL', title: 'Sepeda anak', price: 350000, circle: 'PUBLIK' },
+    }));
+    cleanup.listings.push(payL.id);
+    const payDeal = d(await call('POST', `/market/listings/${payL.id}/deals`, { token: C.token, body: { price: 350000 } }));
+
+    // L4: pembayaran ditolak sebelum DISEPAKATI
+    const earlyPay = await call('POST', `/market/deals/${payDeal.id}/payment`, { token: C.token, body: {} });
+    check('L4 pembayaran sebelum disepakati ditolak', earlyPay.status === 400, `got ${earlyPay.status}`);
+
+    await call('POST', `/market/deals/${payDeal.id}/accept`, { token: A.token });
+
+    // L5: metode penerima baru terlihat setelah sepakat
+    const detC = d(await call('GET', `/market/deals/${payDeal.id}`, { token: C.token }));
+    check('L5 metode rekening penerima tampil setelah disepakati', Array.isArray(detC.paymentMethods) && detC.paymentMethods.some((m) => m.id === bank.id), JSON.stringify(detC.paymentMethods ?? []).slice(0, 60));
+    check('L5b rails: manual default selama gateway absen', detC.rails?.defaultRail === 'MANUAL' && detC.rails?.gateway === false, JSON.stringify(detC.rails ?? {}));
+
+    // L6: pembeli menandai sudah membayar
+    const mark = await call('POST', `/market/deals/${payDeal.id}/payment`, { token: C.token, body: { methodId: bank.id, note: 'transfer 14:00' } });
+    check('L6 pembeli menandai sudah membayar', mark.status === 200 || mark.status === 201, `got ${mark.status}`);
+
+    // L7: pembeli TIDAK bisa mengonfirmasi sendiri
+    const selfConfirm = await call('POST', `/market/deals/${payDeal.id}/payment/confirm`, { token: C.token, body: {} });
+    check('L7 pembeli tidak bisa mengonfirmasi pembayarannya sendiri', selfConfirm.status === 403, `got ${selfConfirm.status}`);
+
+    // L8: serah-terima SELESAI terpagar sebelum pembayaran dikonfirmasi
+    await call('POST', `/market/deals/${payDeal.id}/handover/SERAH`, { token: A.token, body: {} });
+    const blockedFinish = await call('POST', `/market/deals/${payDeal.id}/handover/SERAH`, { token: C.token, body: {} });
+    check('L8 penyelesaian terpagar: pembayaran belum dikonfirmasi', blockedFinish.status === 400, `got ${blockedFinish.status}`);
+
+    // L9: penjual menolak (dana belum masuk) → pembeli menandai ulang
+    const rej = await call('POST', `/market/deals/${payDeal.id}/payment/reject`, { token: A.token, body: { reason: 'mutasi belum masuk' } });
+    check('L9 penerima menolak pembayaran', rej.status === 200 || rej.status === 201, `got ${rej.status}`);
+    const remark = await call('POST', `/market/deals/${payDeal.id}/payment`, { token: C.token, body: { methodId: bank.id } });
+    check('L10 pembeli menandai ulang setelah ditolak', remark.status === 200 || remark.status === 201, `got ${remark.status}`);
+
+    // L11: penjual mengonfirmasi → serah-terima bisa selesai
+    const payConf = await call('POST', `/market/deals/${payDeal.id}/payment/confirm`, { token: A.token, body: {} });
+    check('L11 penerima mengonfirmasi pembayaran', (payConf.status === 200 || payConf.status === 201) && d(payConf).status === 'DIKONFIRMASI', `got ${payConf.status}`);
+    const finish = d(await call('POST', `/market/deals/${payDeal.id}/handover/SERAH`, { token: C.token, body: {} }));
+    check('L12 kesepakatan selesai setelah lunas tercatat', finish.dealStatus === 'SELESAI', JSON.stringify(finish).slice(0, 80));
+
+    // L13: pembayaran tidak bocor ke orang luar
+    const outPay = await call('GET', `/market/deals/${payDeal.id}`, { token: B.token });
+    check('L13 pihak ketiga tidak membaca kesepakatan (termasuk pembayaran)', outPay.status === 404, `got ${outPay.status}`);
+
+    // L14: jalur tunai — penjual mencatat lunas langsung
+    const cashL = d(await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'JUAL', title: 'Buku ensiklopedia', price: 50000, circle: 'PUBLIK' },
+    }));
+    cleanup.listings.push(cashL.id);
+    const cashDeal = d(await call('POST', `/market/listings/${cashL.id}/deals`, { token: C.token, body: { price: 50000 } }));
+    await call('POST', `/market/deals/${cashDeal.id}/accept`, { token: A.token });
+    const cashConf = await call('POST', `/market/deals/${cashDeal.id}/payment/confirm`, { token: A.token, body: { note: 'tunai saat serah' } });
+    check('L14 penjual mencatat lunas tunai langsung', (cashConf.status === 200 || cashConf.status === 201) && d(cashConf).methodKind === 'TUNAI', `got ${cashConf.status}`);
   } finally {
     // bersih-bersih
+    await prisma.marketPaymentMethod.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});
     await prisma.marketMediation.deleteMany({ where: { deal: { listingId: { in: cleanup.listings } } } }).catch(() => {});
     await prisma.familyLedger.deleteMany({ where: { OR: [{ creditorId: { in: cleanup.users } }, { debtorId: { in: cleanup.users } }] } }).catch(() => {});
     await prisma.notification.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});

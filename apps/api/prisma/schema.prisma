@@ -113,6 +113,7 @@ model User {
   marketListingsOwned MarketListing[] @relation("MarketListingsOwned")
   marketDealsRequested MarketDeal[]   @relation("MarketDealsRequested")
   marketDealsOwned    MarketDeal[]    @relation("MarketDealsOwned")
+  marketPaymentMethods MarketPaymentMethod[]
   ledgerCreditor      FamilyLedger[]  @relation("LedgerCreditor")
   ledgerDebtor        FamilyLedger[]  @relation("LedgerDebtor")
 
@@ -2445,6 +2446,7 @@ model MarketDeal {
   handovers    MarketHandover[]
   thanks       MarketThanks[]
   mediations   MarketMediation[]
+  payment      MarketPayment?
 
   @@index([listingId, status])
   @@index([requesterId, status])
@@ -2494,6 +2496,50 @@ model MarketThanks {
   @@index([dealId])
   @@index([toId, isPublic])
   @@map("market_thanks")
+}
+
+
+// ─── Pembayaran Market tercatat (manual: transfer bank / QRIS statis) ───
+// P5: Digsan MENCATAT, tidak memegang uang. Rekening/QRIS milik penjual
+// ditujukan langsung ke pembeli; bukti bayar diunggah pembeli; penerimaan
+// dikonfirmasi penjual. Gateway (escrow iPaymu, MK-17) adalah rel kedua yang
+// baru aktif bila kuncinya terpasang — selama absen, rel manual otomatis aktif.
+
+model MarketPaymentMethod {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String   // BANK | QRIS
+  label         String?  // nama bebas, mis. "Rekening utama"
+  bankName      String?  @map("bank_name")
+  accountNumber String?  @map("account_number")
+  accountHolder String?  @map("account_holder")
+  qrisImageUrl  String?  @map("qris_image_url") // hasil re-encode sharp (EXIF hilang)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([userId, active])
+  @@map("market_payment_methods")
+}
+
+model MarketPayment {
+  id           String   @id @default(cuid())
+  dealId       String   @unique @map("deal_id") // satu pembayaran per kesepakatan
+  deal         MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  amount       Decimal  @db.Decimal(14, 2)
+  methodKind   String   @map("method_kind") // BANK | QRIS | TUNAI — snapshot saat ditandai
+  methodLabel  String?  @map("method_label") // snapshot label/rekening — perubahan metode tidak menimpa riwayat
+  proofUrl     String?  @map("proof_url")
+  note         String?
+  status       String   @default("DIAJUKAN") // DIAJUKAN | DIKONFIRMASI | DITOLAK
+  markedById   String   @map("marked_by_id") // yang menandai (pembeli, atau penjual untuk tunai)
+  markedAt     DateTime @default(now()) @map("marked_at")
+  confirmedAt  DateTime? @map("confirmed_at")
+  rejectReason String?  @map("reject_reason")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("market_payments")
 }
 
 model MarketReport {

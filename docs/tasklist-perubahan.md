@@ -68,6 +68,18 @@ manusia, dikelompokkan per halaman/fitur.
 
 ## Halaman Market (`/market`)
 
+### 2026-12-26 — Pembayaran manual tercatat: rekening bank & QRIS statis (`434056d`)
+- **Sebelum:** kesepakatan berharga tidak punya jejak pembayaran sama sekali — selesai begitu barang diserahkan, entah sudah dibayar atau belum.
+- **Sesudah:**
+  - Tab **Rekening** baru di beranda Market: pengguna memasang rekening bank (nama bank, nomor, pemilik) dan/atau QRIS statis (unggah gambar, diproses ulang tanpa data lokasi kamera).
+  - Di halaman kesepakatan berharga muncul seksi **Pembayaran**: pembeli melihat rekening/QRIS penerima (baru terbuka setelah disepakati, seperti nomor HP), menandai sudah membayar dengan bukti foto; penerima mengonfirmasi diterima atau menolak ("belum masuk"); pembayaran tunai bisa dicatat lunas langsung oleh penjual.
+  - **Kesepakatan berharga tidak bisa diselesaikan sebelum pembayaran dikonfirmasi penerima** — pagar baru di serah-terima.
+  - Pembeli tidak bisa mengonfirmasi pembayarannya sendiri; setelah ditolak, pembeli dapat menandai ulang.
+  - Resolusi dua rel: **manual otomatis aktif selama payment gateway belum terpasang**; rel gateway (escrow iPaymu, MK-17) menjadi default begitu kuncinya dipasang — tanpa mengubah kode.
+- **Alasan:** keputusan pengguna — dua model pembayaran, manual lebih dulu karena gateway belum ada; konsisten pagar P5 "Digsan mencatat, belum memegang uang".
+- **Catatan:** uang tetap berpindah langsung antar pihak — tidak ada aliran dana lewat Digsan, sehingga ini dokumentasi, bukan fasilitas pembayaran. Migrasi `20261227120000_market_payment_manual` wajib di-deploy.
+
+
 ### 2026-12-26 — Fitur Market hadir (tahap 1 MVP) (`10765fc`)
 - **Sebelum:** tidak ada fitur Market.
 - **Sesudah:** anggota dapat memasang tawaran (jual/cari/tukar/sewa/pinjam/berikan) dalam 3 langkah, beranda Market dengan label hubungan kekerabatan, kesepakatan dengan serah-terima konfirmasi dua pihak, bukti kesepakatan bernomor unik. Entri baru di navigasi samping.
