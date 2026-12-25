@@ -52,7 +52,7 @@ manusia, dikelompokkan per halaman/fitur.
 
 ## Halaman Market (`/market`)
 
-### 2026-12-26 — Fitur Market hadir (tahap 1 MVP) (`LIHAT-COMMIT`)
+### 2026-12-26 — Fitur Market hadir (tahap 1 MVP) (`10765fc`)
 - **Sebelum:** tidak ada fitur Market.
 - **Sesudah:** anggota dapat memasang tawaran (jual/cari/tukar/sewa/pinjam/berikan) dalam 3 langkah, beranda Market dengan label hubungan kekerabatan, kesepakatan dengan serah-terima konfirmasi dua pihak, bukti kesepakatan bernomor unik. Entri baru di navigasi samping.
 - **Alasan:** fitur baru sesuai rancangan `build-fitur-market.md` tahap 1.
