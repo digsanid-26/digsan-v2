@@ -1,0 +1,57 @@
+# Tasklist Perubahan — Changelog Fitur & Tampilan
+
+Berkas ini mencatat **perubahan pada fitur/tampilan yang sudah ada** (bukan fitur
+baru — itu di `tasklist-penambahan.md`; bukan perbaikan struktur silsilah — itu di
+`tasklist-perbaikan.md`). Tujuannya: jejak **sebelum → sesudah** yang bisa dibaca
+manusia, dikelompokkan per halaman/fitur.
+
+## Cara mengisi
+
+- Satu entri per perubahan yang terasa oleh pengguna/admin, ditambahkan **saat
+  perubahan itu di-commit**, di bawah kelompok halaman/fiturnya.
+- Format entri:
+
+```
+### YYYY-MM-DD — <judul singkat> (`<hash commit>`)
+- **Sebelum:** <perilaku/tampilan lama>
+- **Sesudah:** <perilaku/tampilan baru>
+- **Alasan:** <mengapa diubah — keluhan/bug/penyempurnaan>
+- **Catatan:** <opsional: batasan, migrasi data, hal yang perlu dicek admin>
+```
+
+- Versi aplikasi mengikuti commit; bila kelak ada penomoran rilis (mis. v2.1),
+  tambahkan tag versi di judul entri.
+- Kelompok baru boleh dibuat bila halaman/fitur baru muncul. Urutan kelompok:
+  alfabetis. Entri terbaru di ATAS dalam tiap kelompok.
+
+---
+
+## Halaman Admin — Advertising
+
+### 2026-12-26 — Teks AI kembali berfungsi + pesan error jujur (`9ded851`)
+- **Sebelum:** semua generate teks AI gagal total dengan pesan generik "sedang tidak dapat dijangkau — coba lagi nanti", meskipun modelnya valid.
+- **Sesudah:** generate teks berfungsi; bila penyedia menolak, admin melihat diagnosis mentah (HTTP + pesan penyedia + petunjuk memeriksa slug model), anggota melihat kategori yang sopan.
+- **Alasan:** bug — array fallback dikirim ke kunci `model` (harusnya `models`) sehingga OpenRouter menolak semua permintaan; sebagian slug bawaan (`gemini-2.5-flash`, `text-embedding-3-small`) juga sudah dihapus OpenRouter dan diganti.
+- **Catatan:** perlu menjalankan ulang `seed-ai.ts` di server agar slug tugas ikut diperbarui.
+
+## Halaman Admin — Semua halaman (sesi login)
+
+### 2026-12-26 — Sesi tidak lagi putus di tengah pekerjaan + indikator sesi (`b477e79`)
+- **Sebelum:** admin yang bekerja lama di satu halaman kerap mendapati simpanan gagal karena sesi diam-diam kedaluwarsa; kadang harus mengulang pekerjaan. Gangguan jaringan sesaat saat memuat aplikasi bahkan bisa mengeluarkan pengguna.
+- **Sesudah:** token diperbarui otomatis di tengah sesi (proaktif + coba-ulang sekali pada 401); gangguan jaringan tidak lagi dianggap logout. Titik indikator di samping label Beta: hijau = sesi aktif, merah berdenyut = sesi benar-benar berakhir (klik untuk login lalu kembali ke halaman yang sama).
+- **Alasan:** keluhan pemilik — kehilangan pekerjaan di tengah proses.
+- **Catatan:** berkas `tree.ts` masih memakai logika refresh lamanya sendiri (berfungsi); disatukan saat berikutnya disentuh.
+
+## Halaman Ibadah (`/ibadah`)
+
+### 2026-12-26 — Panel Jadwal & Pengingat (`c14bc14`)
+- **Sebelum:** ibadah hanya bisa dicatat; tidak ada pengingat.
+- **Sesudah:** ada panel Jadwal & Pengingat: preset kota, jam tenang, pengingat mengikuti waktu salat (mis. "15 menit sebelum Subuh") atau jam tetap, perulangan harian/mingguan/hijriah. Waktu salat hari ini tampil sebagai konteks.
+- **Alasan:** tahap 2 fitur ibadah (IB-08/09).
+- **Catatan:** notifikasi web berbunyi selama aplikasi terbuka; pengingat luring penuh di aplikasi mobile. Tanggal hijriah dapat bergeser 1-2 hari dari keputusan resmi pemerintah.
+
+---
+
+*Catatan pengelolaan: entri di atas adalah contoh pengisian pertama yang diambil
+dari perubahan-perubahan terakhir. Perubahan berikutnya wajib dicatat di sini saat
+di-commit.*
