@@ -1,11 +1,15 @@
 import { Module } from '@nestjs/common';
 import { GenealogyModule } from '../genealogy/genealogy.module';
+import { NotificationModule } from '../notification/notification.module';
 import { MarketService } from './market.service';
 import { MarketController } from './market.controller';
+import { FamilyLedgerService } from './family-ledger.service';
+import { FamilyLedgerController } from './family-ledger.controller';
+import { MarketReminderScheduler } from './market-reminder.scheduler';
 
 @Module({
-  imports: [GenealogyModule],
-  providers: [MarketService],
-  controllers: [MarketController],
+  imports: [GenealogyModule, NotificationModule],
+  providers: [MarketService, FamilyLedgerService, MarketReminderScheduler],
+  controllers: [MarketController, FamilyLedgerController],
 })
 export class MarketModule {}

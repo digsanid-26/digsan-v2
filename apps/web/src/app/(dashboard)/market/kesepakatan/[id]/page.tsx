@@ -65,12 +65,28 @@ export default function KesepakatanPage() {
   // thanks
   const [thanksText, setThanksText] = useState('');
   const [showThanks, setShowThanks] = useState(false);
+  // musyawarah
+  const [showEscalate, setShowEscalate] = useState(false);
+  const [mediation, setMediation] = useState<{ id: string; status: string; resolution?: string; notes: Array<{ byId: string; at: string; text: string }> } | null>(null);
+  const [medNote, setMedNote] = useState('');
+  const [hoFiles, setHoFiles] = useState<File[]>([]);
+  const [mediatorId, setMediatorId] = useState('');
+  const [escalateNote, setEscalateNote] = useState('');
 
   const load = useCallback(async () => {
     try {
-      setD(await request<Deal>(`/market/deals/${id}`));
-    } catch (e) {
-      setError((e as Error).message);
+      const res = await request<Deal & { mediation?: { id: string; status: string; resolution?: string; notes: Array<{ byId: string; at: string; text: string }> } | null }>(`/market/deals/${id}`);
+      setD(res);
+      if (res.mediation) setMediation(res.mediation);
+    } catch {
+      // mungkin saya penengah yang ditunjuk — coba jalur mediator
+      try {
+        const m = await request<Deal & { mediation?: { id: string; status: string; notes: Array<{ byId: string; at: string; text: string }>; resolution?: string } }>(`/market/deals/${id}/as-mediator`);
+        setD(m as Deal);
+        setMediation(m.mediation ?? null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
     } finally {
       setLoading(false);
     }
@@ -97,10 +113,19 @@ export default function KesepakatanPage() {
     setBusy(true);
     setError('');
     try {
+      // MK-07 — foto kondisi: unggah dulu (EXIF dihapus server), lalu sertakan di konfirmasi
+      const photoUrls: string[] = [];
+      if (hoFiles.length) {
+        const fd = new FormData();
+        hoFiles.slice(0, 3).forEach((f) => fd.append('files', f));
+        const up = await request<{ urls: string[] }>(`/market/deals/${id}/handover-photos`, { method: 'POST', body: fd });
+        photoUrls.push(...up.urls);
+      }
       const res = await request<{ dealStatus: string; menungguPihakLain: boolean }>(
         `/market/deals/${id}/handover/${kind}`,
-        { method: 'POST', body: JSON.stringify({}) },
+        { method: 'POST', body: JSON.stringify({ photos: photoUrls }) },
       );
+      setHoFiles([]);
       setMsg(res.menungguPihakLain
         ? 'Konfirmasi Anda tercatat — menunggu konfirmasi pihak lawan.'
         : 'Serah-terima lengkap dikonfirmasi kedua pihak.');
@@ -127,6 +152,54 @@ export default function KesepakatanPage() {
       setShowRevise(false);
       setRevPrice('');
       setRevDue('');
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openMediation = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await request(`/market/deals/${id}/mediation`, {
+        method: 'POST',
+        body: JSON.stringify({ mediatorId: mediatorId.trim(), ...(escalateNote.trim() && { note: escalateNote.trim() }) }),
+      });
+      setMsg('Musyawarah dibuka — penengah telah dikabari.');
+      setShowEscalate(false);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addMedNote = async () => {
+    setBusy(true);
+    try {
+      await request(`/market/deals/${id}/mediation/notes`, { method: 'POST', body: JSON.stringify({ text: medNote }) });
+      setMedNote('');
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const closeMediation = async (outcome: 'SELESAI' | 'DIADMIN') => {
+    const resolution = window.prompt(outcome === 'SELESAI'
+      ? 'Tuliskan hasil kesepakatan musyawarah (wajib — ini dokumen pertanggungjawaban):'
+      : 'Tuliskan ringkasan mengapa musyawarah tidak mencapai sepakat:');
+    if (!resolution?.trim()) return;
+    setBusy(true);
+    try {
+      await request(`/market/deals/${id}/mediation/close`, { method: 'POST', body: JSON.stringify({ outcome, resolution: resolution.trim() }) });
+      setMsg(outcome === 'SELESAI' ? 'Musyawarah selesai dengan kesepakatan bersama.' : 'Diteruskan ke admin Digsan.');
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -275,6 +348,48 @@ export default function KesepakatanPage() {
         </div>
       )}
 
+      {(d.status === 'MUSYAWARAH' || mediation) && mediation && (
+        <div className="p-3 rounded-xl border border-orange-200 dark:border-orange-500/20 space-y-2">
+          <p className="text-sm font-medium">Catatan musyawarah <span className="text-xs font-normal text-slate-400">(append-only — tidak dapat disunting)</span></p>
+          {mediation.resolution && (
+            <p className="text-xs p-2 rounded bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200">
+              Hasil: {mediation.resolution}
+            </p>
+          )}
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            {(mediation.notes ?? []).length === 0 && <p className="text-xs text-slate-400">Belum ada catatan.</p>}
+            {(mediation.notes ?? []).map((n, i) => (
+              <p key={i} className="text-xs text-slate-600 dark:text-slate-300 border-l-2 border-orange-300 pl-2">
+                {n.text}
+                <span className="block text-[10px] text-slate-400">{new Date(n.at).toLocaleString('id-ID')}</span>
+              </p>
+            ))}
+          </div>
+          {mediation.status === 'BERJALAN' && (
+            <div className="flex gap-2 pt-1">
+              <input
+                value={medNote} onChange={(e) => setMedNote(e.target.value)}
+                placeholder="Tambah catatan musyawarah…"
+                className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <button onClick={addMedNote} disabled={busy || !medNote.trim()} className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-medium disabled:opacity-40">
+                Catat
+              </button>
+            </div>
+          )}
+          {mediation.status === 'BERJALAN' && d.myRole === ('mediator' as never) && (
+            <div className="flex gap-2 pt-1 border-t border-orange-200 dark:border-orange-500/20">
+              <button onClick={() => closeMediation('SELESAI')} disabled={busy} className="flex-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium disabled:opacity-40">
+                Tutup: tercapai sepakat
+              </button>
+              <button onClick={() => closeMediation('DIADMIN')} disabled={busy} className="flex-1 px-3 py-1.5 rounded-lg border border-rose-300 text-rose-600 text-xs font-medium disabled:opacity-40">
+                Eskalasi ke admin
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* revisi tertunda */}
       {pendingRev && (
         <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 space-y-2">
@@ -339,17 +454,33 @@ export default function KesepakatanPage() {
                 </span>
               </div>
               {!iConfirmedSerah ? (
-                <button
-                  onClick={() => confirmHandover('SERAH')}
-                  disabled={busy}
-                  className="w-full px-4 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-medium disabled:opacity-40"
-                >
-                  Konfirmasi barang sudah diserahkan/diterima
-                </button>
+                <div className="space-y-2">
+                  <label className="block text-[11px] text-slate-400">
+                    Foto kondisi (opsional, maks 3){' '}
+                    <input
+                      type="file" accept="image/*" multiple className="text-[11px]"
+                      onChange={(e) => setHoFiles(Array.from(e.target.files ?? []).slice(0, 3))}
+                    />
+                  </label>
+                  <button
+                    onClick={() => confirmHandover('SERAH')}
+                    disabled={busy}
+                    className="w-full px-4 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-medium disabled:opacity-40"
+                  >
+                    Konfirmasi barang sudah diserahkan/diterima
+                  </button>
+                </div>
               ) : (
                 <p className="text-xs text-slate-400">Konfirmasi Anda tercatat — menunggu pihak lawan.</p>
               )}
             </div>
+            <button
+              onClick={() => setShowEscalate(true)}
+              disabled={busy}
+              className="w-full px-4 py-2 rounded-xl border border-orange-200 text-orange-600 text-sm"
+            >
+              Ada masalah — ajak bermusyawarah
+            </button>
             <div className="flex gap-2">
               <button
                 onClick={() => setShowRevise(true)}
@@ -385,18 +516,27 @@ export default function KesepakatanPage() {
               </span>
             </div>
             {!iConfirmedKembali ? (
-              <button
-                onClick={() => confirmHandover('KEMBALI')}
-                disabled={busy}
-                className="w-full px-4 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-medium disabled:opacity-40"
-              >
-                Konfirmasi barang sudah dikembalikan/diterima kembali
-              </button>
+              <div className="space-y-2">
+                <label className="block text-[11px] text-slate-400">
+                  Foto kondisi pengembalian (maks 3){' '}
+                  <input
+                    type="file" accept="image/*" multiple className="text-[11px]"
+                    onChange={(e) => setHoFiles(Array.from(e.target.files ?? []).slice(0, 3))}
+                  />
+                </label>
+                <button
+                  onClick={() => confirmHandover('KEMBALI')}
+                  disabled={busy}
+                  className="w-full px-4 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-medium disabled:opacity-40"
+                >
+                  Konfirmasi barang sudah dikembalikan/diterima kembali
+                </button>
+              </div>
             ) : (
               <p className="text-xs text-slate-400">Konfirmasi Anda tercatat — menunggu pihak lawan.</p>
             )}
             <button
-              onClick={() => act('escalate', 'Bawa masalah ini ke musyawarah keluarga?')}
+              onClick={() => setShowEscalate(true)}
               disabled={busy}
               className="w-full px-4 py-2 rounded-xl border border-orange-200 text-orange-600 text-sm"
             >
@@ -455,6 +595,48 @@ export default function KesepakatanPage() {
                 className="flex-1 px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium disabled:opacity-40"
               >
                 Usulkan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* dialog buka musyawarah */}
+      {showEscalate && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center p-4" onClick={() => setShowEscalate(false)}>
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-800 p-5 space-y-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-bold">Ajak bermusyawarah</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Jalan keluarga: pilih penengah yang dipercaya kedua pihak — tetua, steward, atau kerabat
+              yang dihormati. Mereka akan membaca kesepakatan ini dan membantu mencari sepakat.
+              Penengah tidak boleh salah satu pihak.
+            </p>
+            <div>
+              <label className="text-sm font-medium">ID anggota penengah</label>
+              <input
+                value={mediatorId} onChange={(e) => setMediatorId(e.target.value)}
+                placeholder="ID pengguna penengah"
+                className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <p className="text-[11px] text-slate-400 mt-0.5">Salin ID dari halaman profil tetua/kerabat yang Anda berdua hormati.</p>
+            </div>
+            <div>
+              <label className="text-sm font-medium">Ceritakan masalahnya (opsional)</label>
+              <textarea
+                value={escalateNote} onChange={(e) => setEscalateNote(e.target.value)}
+                rows={2}
+                placeholder="mis. barang dikembalikan dengan kerusakan…"
+                className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setShowEscalate(false)} className="flex-1 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm">Batal</button>
+              <button
+                onClick={openMediation}
+                disabled={busy || !mediatorId.trim()}
+                className="flex-1 px-4 py-2 rounded-lg bg-orange-600 text-white text-sm font-medium disabled:opacity-40"
+              >
+                Buka musyawarah
               </button>
             </div>
           </div>

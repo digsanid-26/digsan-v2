@@ -49,6 +49,19 @@ export default function RegisterWorkerPage() {
   // Service areas
   const [areas, setAreas] = useState<string[]>(['']);
 
+  // MK-09: prefill bila datang dari tawaran Market ("Jadikan layanan di Kerja")
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('dari') !== 'market') return;
+    const judul = q.get('judul')?.trim();
+    const deskripsi = q.get('deskripsi')?.trim();
+    if (judul) {
+      setIntro((prev) => prev || `Layanan: ${judul}`);
+      setBio((prev) => prev || (deskripsi ? `${judul} — ${deskripsi}` : judul));
+    }
+  }, []);
+
   useEffect(() => {
     jobApi
       .getCategories()

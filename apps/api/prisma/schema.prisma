@@ -1215,6 +1215,12 @@ enum NotificationType {
   PAYMENT_SUCCESS
   PAYMENT_FAILED
   REVIEW_RECEIVED
+  // Market
+  MARKET_DEAL
+  MARKET_REMINDER
+  LEDGER_REMINDER
+  LEDGER_NOTICE
+  MUSAWARAH
 }
 
 // Per-user notification preferences (opt-in/out per type per channel)
@@ -2438,6 +2444,7 @@ model MarketDeal {
   revisions    MarketDealRevision[]
   handovers    MarketHandover[]
   thanks       MarketThanks[]
+  mediations   MarketMediation[]
 
   @@index([listingId, status])
   @@index([requesterId, status])
@@ -2500,6 +2507,25 @@ model MarketReport {
 
   @@index([status])
   @@map("market_reports")
+}
+
+
+// MK-12 — musyawarah keluarga. Satu mediasi aktif per kesepakatan; riwayat
+// append-only, tidak bisa disunting — musyawarah harus dapat dipertanggungjawabkan.
+model MarketMediation {
+  id          String    @id @default(cuid())
+  dealId      String    @map("deal_id")
+  deal        MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  mediatorId  String    @map("mediator_id") // penengah keluarga (steward/tetua disepakati)
+  openedById  String    @map("opened_by_id")
+  status      String    @default("BERJALAN") // BERJALAN | SELESAI | DIADMIN
+  notes       Json      @default("[]") // append-only: [{byId, at, text}]
+  resolution  String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  closedAt    DateTime? @map("closed_at")
+
+  @@index([dealId])
+  @@map("market_mediations")
 }
 
 // MK-10 (tahap 2) — catatan utang-piutang keluarga; PRIVAT dua pihak,

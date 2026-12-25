@@ -259,8 +259,130 @@ async function main() {
     check('G2 pihak ketiga tidak membaca kesepakatan orang', otherDeal.status === 404, `got ${otherDeal.status}`);
     const strangerHandover = await call('POST', `/market/deals/${rvDeal.id}/handover/SERAH`, { token: B.token, body: {} });
     check('G3 pihak ketiga tidak bisa konfirmasi serah-terima', strangerHandover.status === 403, `got ${strangerHandover.status}`);
+
+    // ── H. TUKAR atomik (MK-08) ──
+    console.log('\n-- H. TUKAR atomik --');
+    const tkA = d(await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'TUKAR', title: 'Gitar akustik', circle: 'PUBLIK' },
+    }));
+    cleanup.listings.push(tkA.id);
+    const tkC = d(await call('POST', '/market/listings', {
+      token: C.token, body: { mode: 'TUKAR', title: 'Keyboard yamaha', circle: 'PUBLIK' },
+    }));
+    cleanup.listings.push(tkC.id);
+
+    const noSwap = await call('POST', `/market/listings/${tkA.id}/deals`, { token: C.token, body: {} });
+    check('H1 TUKAR tanpa tawaran imbalan ditolak', noSwap.status === 400, `got ${noSwap.status}`);
+
+    const wrongOwner = await call('POST', `/market/listings/${tkA.id}/deals`, { token: C.token, body: { swapListingId: tkA.id } });
+    check('H2 imbalan bukan milik penawar ditolak', wrongOwner.status === 400, `got ${wrongOwner.status}`);
+
+    const tkDeal = d(await call('POST', `/market/listings/${tkA.id}/deals`, { token: C.token, body: { swapListingId: tkC.id } }));
+    check('H3 TUKAR dengan imbalan sah diterima', !!tkDeal?.id, JSON.stringify(tkDeal).slice(0, 80));
+    await call('POST', `/market/deals/${tkDeal.id}/accept`, { token: A.token });
+    await call('POST', `/market/deals/${tkDeal.id}/handover/SERAH`, { token: A.token, body: {} });
+    const tkDone = d(await call('POST', `/market/deals/${tkDeal.id}/handover/SERAH`, { token: C.token, body: {} }));
+    check('H4 TUKAR selesai dua pihak', tkDone.dealStatus === 'SELESAI');
+    const tkListingA = d(await call('GET', `/market/listings/${tkA.id}`, { token: A.token }));
+    const tkListingC = d(await call('GET', `/market/listings/${tkC.id}`, { token: C.token }));
+    check('H5 KEDUA tawaran tutup bersamaan (atomik)', tkListingA.status === 'SELESAI' && tkListingC.status === 'SELESAI',
+      `A=${tkListingA.status} C=${tkListingC.status}`);
+
+    // ── I. Musyawarah (MK-12) ──
+    console.log('\n-- I. Musyawarah --');
+    const msL = d(await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'PINJAM', title: 'Tangga lipat', circle: 'PUBLIK' },
+    }));
+    cleanup.listings.push(msL.id);
+    const msDeal = d(await call('POST', `/market/listings/${msL.id}/deals`, { token: C.token, body: {} }));
+    await call('POST', `/market/deals/${msDeal.id}/accept`, { token: A.token });
+    await call('POST', `/market/deals/${msDeal.id}/handover/SERAH`, { token: A.token, body: {} });
+    await call('POST', `/market/deals/${msDeal.id}/handover/SERAH`, { token: C.token, body: {} });
+
+    const medSelf = await call('POST', `/market/deals/${msDeal.id}/mediation`, { token: C.token, body: { mediatorId: C.user.id } });
+    check('I1 penengah tidak boleh pihak sendiri', medSelf.status === 400, `got ${medSelf.status}`);
+
+    const med = await call('POST', `/market/deals/${msDeal.id}/mediation`, { token: C.token, body: { mediatorId: B.user.id, note: 'tangga kembali patah' } });
+    check('I2 musyawarah dibuka dengan penengah keluarga', med.status === 201 || med.status === 200, `got ${med.status}`);
+    const msMid = d(await call('GET', `/market/deals/${msDeal.id}`, { token: C.token }));
+    check('I3 status MUSYAWARAH', msMid.status === 'MUSYAWARAH');
+
+    // penengah membaca lewat jalur mediator
+    const medView = await call('GET', `/market/deals/${msDeal.id}/as-mediator`, { token: B.token });
+    check('I4 penengah dapat membaca kesepakatan', medView.status === 200, `got ${medView.status}`);
+    const medViewWrong = await call('GET', `/market/deals/${msDeal.id}/as-mediator`, { token: C.token });
+    check('I5 pihak bersengketa BUKAN penengah', medViewWrong.status === 404, `got ${medViewWrong.status}`);
+
+    await call('POST', `/market/deals/${msDeal.id}/mediation/notes`, { token: B.token, body: { text: 'dengar pendapat kedua pihak' } });
+    await call('POST', `/market/deals/${msDeal.id}/mediation/notes`, { token: C.token, body: { text: 'penjelasan peminjam' } });
+    // orang keempat yang tidak terlibat sama sekali tidak bisa mencatat
+    const D = await mkUser('Penonton');
+    cleanup.users.push(D.user.id);
+    const noteOutsider = await call('POST', `/market/deals/${msDeal.id}/mediation/notes`, { token: D.token, body: { text: 'ikut campur' } });
+    check('I6 orang luar tidak bisa mencatat musyawarah', noteOutsider.status === 403, `got ${noteOutsider.status}`);
+
+    const closeByParty = await call('POST', `/market/deals/${msDeal.id}/mediation/close`, { token: C.token, body: { outcome: 'SELESAI', resolution: 'x' } });
+    check('I7 pihak bersengketa tidak bisa menutup musyawarah', closeByParty.status === 403, `got ${closeByParty.status}`);
+
+    const closeNoRes = await call('POST', `/market/deals/${msDeal.id}/mediation/close`, { token: B.token, body: { outcome: 'SELESAI', resolution: '' } });
+    check('I8 penutupan tanpa hasil tertulis ditolak', closeNoRes.status === 400, `got ${closeNoRes.status}`);
+
+    const closeMed = await call('POST', `/market/deals/${msDeal.id}/mediation/close`, { token: B.token, body: { outcome: 'SELESAI', resolution: 'sepakat: peminjam mengganti kunci tangga, pemilik menerima' } });
+    check('I9 penengah menutup → SELESAI', d(closeMed).status === 'SELESAI', JSON.stringify(d(closeMed)));
+    const msFinal = d(await call('GET', `/market/deals/${msDeal.id}`, { token: A.token }));
+    check('I10 riwayat musyawarah tercatat di kesepakatan', !!msFinal.mediation?.resolution, (msFinal.mediation?.resolution ?? '').slice(0, 30));
+
+    // ── J. FamilyLedger (MK-10) ──
+    console.log('\n-- J. Catatan pinjaman keluarga --');
+    const bunga = await call('POST', '/market/ledger', {
+      token: A.token, body: { otherUserId: B.user.id, iAm: 'creditor', amount: 100000, interestRate: 5 },
+    });
+    check('J1 bunga ditolak secara eksplisit', bunga.status === 400, `got ${bunga.status}`);
+
+    const led = d(await call('POST', '/market/ledger', {
+      token: A.token, body: { otherUserId: B.user.id, iAm: 'creditor', amount: 250000, note: 'buat obat', dueAt: '2026-01-15' },
+    }));
+    check('J2 catatan dibuat', !!led?.id, JSON.stringify(led).slice(0, 60));
+
+    const ledOutsider = await call('GET', `/market/ledger/${led.id}`, { token: C.token });
+    check('J3 pihak ketiga (termasuk siapa pun) tidak membaca catatan orang', ledOutsider.status === 404, `got ${ledOutsider.status}`);
+
+    const earlySettle = await call('POST', `/market/ledger/${led.id}/settle`, { token: A.token });
+    check('J4 lunasi sebelum konfirmasi ditolak', earlySettle.status === 400, `got ${earlySettle.status}`);
+
+    const conf = await call('POST', `/market/ledger/${led.id}/confirm`, { token: B.token });
+    check('J5 debitur mengonfirmasi', d(conf).status === 'DIKONFIRMASI', JSON.stringify(d(conf)).slice(0, 80));
+
+    const debtorSettle = d(await call('POST', `/market/ledger/${led.id}/settle`, { token: B.token }));
+    check('J6 debitur mengklaim bayar → menunggu kreditur', debtorSettle.menungguKreditur === true, JSON.stringify(debtorSettle).slice(0, 80));
+    const stillOpen = d(await call('GET', `/market/ledger/${led.id}`, { token: A.token }));
+    check('J7 status tetap berjalan sampai kreditur yakin', stillOpen.status === 'DIKONFIRMASI');
+
+    const settle = d(await call('POST', `/market/ledger/${led.id}/settle`, { token: A.token }));
+    check('J8 kreditur menandai LUNAS', settle.status === 'LUNAS');
+
+    // catatan kedua untuk pengingat santun
+    const led2 = d(await call('POST', '/market/ledger', {
+      token: A.token, body: { otherUserId: B.user.id, iAm: 'creditor', amount: 75000 },
+    }));
+    await call('POST', `/market/ledger/${led2.id}/confirm`, { token: B.token });
+    const remByDebtor = await call('POST', `/market/ledger/${led2.id}/remind`, { token: B.token });
+    check('J9 debitur tidak bisa mengingatkan dirinya', remByDebtor.status === 403, `got ${remByDebtor.status}`);
+    const rem = await call('POST', `/market/ledger/${led2.id}/remind`, { token: A.token });
+    check('J10 kreditur mengirim pengingat santun', rem.status === 200 || rem.status === 201, `got ${rem.status}`);
+    const remDup = await call('POST', `/market/ledger/${led2.id}/remind`, { token: A.token });
+    check('J11 cooldown pengingat — tidak mendesak', remDup.status === 409, `got ${remDup.status}`);
+
+    // ── K. Reputasi fakta + pengingat deal ──
+    console.log('\n-- K. Reputasi & pengingat --');
+    const rep = d(await call('GET', `/market/users/${C.user.id}/reputation`, { token: A.token }));
+    check('K1 reputasi berupa fakta: kesepakatan selesai dihitung', rep.kesepakatanSelesai >= 2, JSON.stringify(rep));
+    check('K2 reputasi memuat ucapan terima kasih, tanpa bintang', typeof rep.ucapanTerimaKasih === 'number' && !('rating' in rep) && !('stars' in rep));
   } finally {
     // bersih-bersih
+    await prisma.marketMediation.deleteMany({ where: { deal: { listingId: { in: cleanup.listings } } } }).catch(() => {});
+    await prisma.familyLedger.deleteMany({ where: { OR: [{ creditorId: { in: cleanup.users } }, { debtorId: { in: cleanup.users } }] } }).catch(() => {});
+    await prisma.notification.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});
     await prisma.marketThanks.deleteMany({ where: { OR: [{ fromId: { in: cleanup.users } }, { toId: { in: cleanup.users } }] } }).catch(() => {});
     await prisma.marketHandover.deleteMany({ where: { deal: { listingId: { in: cleanup.listings } } } }).catch(() => {});
     await prisma.marketDealRevision.deleteMany({ where: { deal: { listingId: { in: cleanup.listings } } } }).catch(() => {});

@@ -58,6 +58,18 @@ manusia, dikelompokkan per halaman/fitur.
 - **Alasan:** fitur baru sesuai rancangan `build-fitur-market.md` tahap 1.
 - **Catatan:** uang tidak ditransaksikan di Market — pembayaran langsung antar pihak. Nomor HP baru terbuka setelah kesepakatan disetujui.
 
+### 2026-12-26 — Market tahap 2: TUKAR atomik, musyawarah, pinjaman keluarga (`b177473`)
+- **Sebelum:** TUKAR belum memakai imbalan barang; sengketa tidak punya jalur penyelesaian; tidak ada catatan pinjaman keluarga; serah-terima tanpa bukti foto.
+- **Sesudah:**
+  - TUKAR kini mewajibkan penawar memilih tawarannya sendiri sebagai imbalan; saat serah-terima selesai, **kedua tawaran tertutup bersamaan** (atomik).
+  - Kesepakatan yang berselisih dapat masuk **musyawarah** dengan penengah keluarga: penengah membaca kesepakatan lewat jalur khusus, kedua pihak dan penengah mencatat, penutupan wajib berisi hasil tertulis, dan riwayatnya terekam permanen di bukti kesepakatan.
+  - Tab baru **Pinjaman Keluarga** di beranda Market: catatan utang-piutang privat dua pihak — tanpa kolom bunga (ditolak server secara eksplisit), wajib konfirmasi pihak berutang, klaim lunas debitur baru sah setelah kreditur membenarkan. Pihak ketiga mana pun tidak dapat membaca.
+  - **Pengingat santun**: kreditur dapat mengingatkan dengan jeda 3 hari (tidak mendesak), plus pengingat otomatis H-1/terlambat untuk pengembalian barang dan jatuh tempo pinjaman.
+  - **Reputasi berupa fakta** di halaman tawaran: jumlah kesepakatan selesai dan ucapan terima kasih — tanpa bintang/rating antarsaudara.
+  - Foto kondisi barang dapat dilampirkan saat serah maupun kembali (SEWA/PINJAM).
+- **Alasan:** rancangan `build-fitur-market.md` tahap 2 (MK-07 s.d. MK-12).
+- **Catatan:** notifikasi "catatan baru"/"klaim lunas" memakai tipe `LEDGER_NOTICE` terpisah dari `LEDGER_REMINDER` — awalnya sama, dan uji e2e menangkapnya (cooldown pengingat aktif sejak pembuatan). Migrasi enum `20261227110000_ledger_notice` wajib di-deploy.
+
 ---
 
 *Catatan pengelolaan: entri di atas adalah contoh pengisian pertama yang diambil

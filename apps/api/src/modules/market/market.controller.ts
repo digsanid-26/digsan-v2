@@ -183,6 +183,36 @@ export class MarketController {
     return this.market.confirmHandover(userId, id, k, body);
   }
 
+  /** MK-07 — unggah foto kondisi untuk serah-terima (SEWA/PINJAM). EXIF dihapus. */
+  @Post('deals/:id/handover-photos')
+  @UseInterceptors(FilesInterceptor('files', 3, {
+    storage: memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      if (!file.mimetype.startsWith('image/')) return cb(new Error('Hanya berkas gambar.'), false);
+      cb(null, true);
+    },
+  }))
+  async uploadHandoverPhotos(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @UploadedFiles() files: Express.Multer.File[],
+  ) {
+    if (!files?.length) throw new BadRequestException('Tidak ada berkas.');
+    // memastikan pemanggil memang pihak kesepakatan (lempar 403/404 bila bukan)
+    await this.market.getDeal(userId, id);
+    const dir = join(process.cwd(), 'public', 'uploads', 'market');
+    mkdirSync(dir, { recursive: true });
+    const urls: string[] = [];
+    for (const f of files) {
+      const buf = await sharp(f.buffer).rotate().jpeg({ quality: 85 }).toBuffer();
+      const name = `ho-${Date.now()}-${randomBytes(6).toString('hex')}.jpg`;
+      writeFileSync(join(dir, name), buf);
+      urls.push(`/api/uploads/market/${name}`);
+    }
+    return { urls };
+  }
+
   @Get('deals/:id/certificate')
   @ApiOperation({ summary: 'Bukti kesepakatan — snapshot final bernomor unik (MK-06)' })
   certificate(@CurrentUser('id') userId: string, @Param('id') id: string) {
@@ -192,5 +222,36 @@ export class MarketController {
   @Post('deals/:id/thanks')
   sendThanks(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { message: string; isPublic?: boolean }) {
     return this.market.sendThanks(userId, id, body ?? { message: '' });
+  }
+
+  // ─── MK-12: musyawarah ────────────────────────────────────────────────
+
+  @Post('deals/:id/mediation')
+  @ApiOperation({ summary: 'Buka musyawarah dengan penengah keluarga yang dipilih' })
+  openMediation(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { mediatorId: string; note?: string }) {
+    return this.market.openMediation(userId, id, body ?? { mediatorId: '' });
+  }
+
+  @Post('deals/:id/mediation/notes')
+  addMediationNote(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { text: string }) {
+    return this.market.addMediationNote(userId, id, body?.text ?? '');
+  }
+
+  @Post('deals/:id/mediation/close')
+  closeMediation(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { outcome: 'SELESAI' | 'DIADMIN'; resolution: string }) {
+    return this.market.closeMediation(userId, id, body?.outcome, body?.resolution ?? '');
+  }
+
+  @Get('deals/:id/as-mediator')
+  @ApiOperation({ summary: 'Baca kesepakatan sebagai penengah yang ditunjuk' })
+  asMediator(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.market.getDealForMediator(userId, id);
+  }
+
+  // ─── MK-11: reputasi fakta ────────────────────────────────────────────
+
+  @Get('users/:id/reputation')
+  reputation(@Param('id') id: string) {
+    return this.market.reputationOf(id);
   }
 }

@@ -7,6 +7,8 @@ import {
   type DealShape, type DealAction, type DealStatus,
 } from './market-deal.util';
 import { visibleTo, validModeObject, missingRequiredFields, type ViewerRelation } from './market-visibility.util';
+import { NotificationService } from '../notification/notification.service';
+import { gentleReminderText } from './family-ledger.util';
 
 /**
  * Layanan Market — semua transisi status lewat aturan murni market-deal.util,
@@ -17,6 +19,7 @@ export class MarketService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly graph: GraphRepository,
+    private readonly notification: NotificationService,
   ) {}
 
   // ─── relasi kekerabatan antara dua akun ────────────────────────────────
@@ -264,7 +267,11 @@ export class MarketService {
   private async loadDeal(id: string) {
     const d = await this.prisma.marketDeal.findUnique({
       where: { id },
-      include: { listing: { include: { photos: { orderBy: { sortOrder: 'asc' }, take: 1 } } }, handovers: true },
+      include: {
+        listing: { include: { photos: { orderBy: { sortOrder: 'asc' }, take: 1 } } },
+        handovers: true,
+        mediations: { orderBy: { createdAt: 'desc' as const }, take: 1 },
+      },
     });
     if (!d) throw new NotFoundException('Kesepakatan tidak ditemukan.');
     return d;
@@ -374,6 +381,7 @@ export class MarketService {
     return {
       ...d,
       myRole: actor,
+      mediation: (d as { mediations?: unknown[] }).mediations?.[0] ?? null,
       revisions,
       otherParty: other ? { ...other, phone: phoneOpen ? other.phone : null } : null,
       me: me ? { ...me, phone: phoneOpen ? me.phone : null } : null,
@@ -549,5 +557,183 @@ export class MarketService {
     return this.prisma.marketThanks.create({
       data: { dealId, fromId: userId, toId, message: body.message.trim(), isPublic: !!body.isPublic },
     });
+  }
+
+  // ─── MK-12: musyawarah keluarga ────────────────────────────────────────
+
+  /** Eskalasi ke musyawarah dengan penengah keluarga yang dipilih. */
+  async openMediation(userId: string, dealId: string, body: { mediatorId: string; note?: string }) {
+    const { d } = await this.applyTransition(dealId, 'escalate', userId);
+    if (!body.mediatorId) throw new BadRequestException('Pilih penengah keluarga — musyawarah butuh pihak ketiga yang dipercaya.');
+    if (body.mediatorId === d.ownerId || body.mediatorId === d.requesterId) {
+      throw new BadRequestException('Penengah tidak boleh salah satu pihak yang bersengketa.');
+    }
+    const mediator = await this.prisma.user.findUnique({ where: { id: body.mediatorId }, select: { id: true, name: true } });
+    if (!mediator) throw new BadRequestException('Penengah tidak ditemukan.');
+    const open = await this.prisma.marketMediation.findFirst({ where: { dealId, status: 'BERJALAN' } });
+    if (open) throw new ConflictException('Musyawarah sudah berjalan untuk kesepakatan ini.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.marketDeal.update({ where: { id: dealId }, data: { status: 'MUSYAWARAH' } });
+      await tx.marketMediation.create({
+        data: {
+          dealId, mediatorId: body.mediatorId, openedById: userId,
+          notes: body.note?.trim()
+            ? [{ byId: userId, at: new Date().toISOString(), text: body.note.trim() }]
+            : [],
+        },
+      });
+    });
+    await this.notification.create({
+      userId: body.mediatorId,
+      type: 'MUSAWARAH' as never,
+      title: 'Anda diminta menjadi penengah',
+      message: 'Keluarga meminta Anda menengahi musyawarah sebuah kesepakatan Market. Buka kesepakatan untuk membaca dan membantu.',
+      data: { dealId },
+    }).catch(() => undefined);
+    return { ok: true, message: 'Musyawarah dibuka — penengah telah dikabari.' };
+  }
+
+  /** Tambah catatan musyawarah — mediator atau kedua pihak. Append-only. */
+  async addMediationNote(userId: string, dealId: string, text: string) {
+    const m = await this.prisma.marketMediation.findFirst({ where: { dealId, status: 'BERJALAN' } });
+    if (!m) throw new NotFoundException('Tidak ada musyawarah yang berjalan.');
+    const d = await this.loadDeal(dealId);
+    const isParty = userId === d.ownerId || userId === d.requesterId;
+    if (userId !== m.mediatorId && !isParty) throw new ForbiddenException('Hanya penengah dan kedua pihak yang dapat mencatat.');
+    if (!text?.trim()) throw new BadRequestException('Catatan tidak boleh kosong.');
+    const notes = [...(m.notes as object[]), { byId: userId, at: new Date().toISOString(), text: text.trim() }];
+    return this.prisma.marketMediation.update({ where: { id: m.id }, data: { notes } });
+  }
+
+  /** Mediator menutup musyawarah: sepakat (SELESAI) atau eskalasi admin (DIADMIN). */
+  async closeMediation(userId: string, dealId: string, outcome: 'SELESAI' | 'DIADMIN', resolution: string) {
+    const m = await this.prisma.marketMediation.findFirst({ where: { dealId, status: 'BERJALAN' } });
+    if (!m) throw new NotFoundException('Tidak ada musyawarah yang berjalan.');
+    if (userId !== m.mediatorId) throw new ForbiddenException('Hanya penengah yang dapat menutup musyawarah.');
+    if (!resolution?.trim()) throw new BadRequestException('Tuliskan hasil musyawarah — ini dokumen pertanggungjawaban.');
+    const d = await this.loadDeal(dealId);
+    const action: DealAction = outcome === 'SELESAI' ? 'resolve_musyawarah' : 'escalate_admin';
+    const res = nextDealStatus(this.shape(d, d.listing.mode), action, 'owner');
+    if (!res.ok) throw new BadRequestException(res.error);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.marketDeal.update({ where: { id: dealId }, data: { status: res.status } });
+      await tx.marketMediation.update({
+        where: { id: m.id },
+        data: { status: outcome, resolution: resolution.trim(), closedAt: new Date() },
+      });
+      if (res.status === 'SELESAI') {
+        const ids = [d.listingId, ...(d.swapListingId ? [d.swapListingId] : [])];
+        await tx.marketListing.updateMany({ where: { id: { in: ids } }, data: { status: 'SELESAI' } });
+      }
+    });
+    for (const uid of [d.ownerId, d.requesterId]) {
+      await this.notification.create({
+        userId: uid,
+        type: 'MUSAWARAH' as never,
+        title: outcome === 'SELESAI' ? 'Musyawarah selesai' : 'Musyawarah diteruskan ke admin',
+        message: outcome === 'SELESAI'
+          ? 'Musyawarah kesepakatan Anda telah selesai dengan kesepakatan bersama.'
+          : 'Musyawarah tidak mencapai sepakat — admin Digsan akan meninjau.',
+        data: { dealId },
+      }).catch(() => undefined);
+    }
+    return { ok: true, status: res.status };
+  }
+
+  /** Mediator yang ditunjuk dapat membaca kesepakatan yang ditengahinya. */
+  async getDealForMediator(userId: string, dealId: string) {
+    const m = await this.prisma.marketMediation.findFirst({ where: { dealId }, orderBy: { createdAt: 'desc' } });
+    if (!m || m.mediatorId !== userId) throw new NotFoundException('Kesepakatan tidak ditemukan.');
+    const d = await this.loadDeal(dealId);
+    return { ...d, myRole: 'mediator' as const, mediation: m };
+  }
+
+  // ─── MK-11: statistik reputasi berupa fakta (tanpa bintang) ───────────
+
+  async reputationOf(userId: string) {
+    const deals = await this.prisma.marketDeal.findMany({
+      where: { OR: [{ ownerId: userId }, { requesterId: userId }] },
+      select: { status: true, dueAt: true, updatedAt: true, handovers: { select: { kind: true, confirmedByOwnerAt: true, confirmedByRequesterAt: true } } },
+    });
+    const selesai = deals.filter((x) => x.status === 'SELESAI');
+    let tepatWaktu = 0;
+    for (const x of selesai) {
+      if (!x.dueAt) { tepatWaktu++; continue; } // tanpa tempo tidak ada keterlambatan
+      const kembali = x.handovers.find((h) => h.kind === 'KEMBALI');
+      const doneAt = kembali?.confirmedByOwnerAt && kembali?.confirmedByRequesterAt
+        ? new Date(Math.max(new Date(kembali.confirmedByOwnerAt).getTime(), new Date(kembali.confirmedByRequesterAt).getTime()))
+        : x.updatedAt;
+      if (doneAt <= x.dueAt) tepatWaktu++;
+    }
+    const thanks = await this.prisma.marketThanks.count({ where: { toId: userId } });
+    return {
+      kesepakatanSelesai: selesai.length,
+      tepatWaktu,
+      ucapanTerimaKasih: thanks,
+      // sengaja: TIDAK ada rating bintang — reputasi berupa fakta (P7)
+    };
+  }
+
+  // ─── MK-11: pengingat jatuh tempo (dipindai berkala) ──────────────────
+
+  /** Pindai kesepakatan berjalan + ledger: H-1 tempo & terlambat. Idempoten via cek notifikasi. */
+  async scanReminders(now = new Date()) {
+    const window48 = new Date(now.getTime() + 48 * 3600 * 1000);
+    const running = await this.prisma.marketDeal.findMany({
+      where: { status: 'BERLANGSUNG', dueAt: { not: null } },
+      include: { listing: { select: { title: true } } },
+    });
+    let sent = 0;
+    for (const d of running) {
+      const due = d.dueAt!;
+      const isLate = due.getTime() < now.getTime();
+      const isH1 = !isLate && due.getTime() <= window48.getTime();
+      if (!isLate && !isH1) continue;
+      const kind = isLate ? 'late' : 'h1';
+      const dup = await this.prisma.notification.count({
+        where: {
+          userId: d.requesterId, type: 'MARKET_REMINDER',
+          createdAt: { gte: new Date(now.getTime() - 20 * 3600 * 1000) },
+          data: { path: ['reminderKey'], equals: `${d.id}:${kind}` },
+        },
+      }).catch(() => 1);
+      if (dup) continue;
+      const daysLate = isLate ? Math.floor((now.getTime() - due.getTime()) / 86400000) : 0;
+      await this.notification.create({
+        userId: d.requesterId,
+        type: 'MARKET_REMINDER' as never,
+        title: isLate ? 'Pengembalian terlambat' : 'Pengembalian esok hari',
+        message: isLate
+          ? `"${d.listing.title}" telah melewati tempo ${daysLate} hari. Kabari pemiliknya — keluarga memahami bila diberi tahu.`
+          : `"${d.listing.title}" jatuh tempo esok hari. Siapkan pengembaliannya, semoga dimudahkan.`,
+        data: { dealId: d.id, reminderKey: `${d.id}:${kind}` },
+      }).catch(() => undefined);
+      sent++;
+    }
+    // MK-10: pengingat ledger jatuh tempo — sekali per hari per catatan
+    const ledgers = await this.prisma.familyLedger.findMany({
+      where: { status: 'DIKONFIRMASI', dueAt: { not: null, lte: window48 } },
+    });
+    for (const l of ledgers) {
+      const dup = await this.prisma.notification.count({
+        where: {
+          userId: l.debtorId, type: 'LEDGER_REMINDER',
+          createdAt: { gte: new Date(now.getTime() - 20 * 3600 * 1000) },
+          data: { path: ['ledgerId'], equals: l.id },
+        },
+      }).catch(() => 1);
+      if (dup) continue;
+      const daysLate = l.dueAt!.getTime() < now.getTime()
+        ? Math.floor((now.getTime() - l.dueAt!.getTime()) / 86400000) : 0;
+      await this.notification.create({
+        userId: l.debtorId,
+        type: 'LEDGER_REMINDER' as never,
+        title: 'Pengingat santun pinjaman keluarga',
+        message: gentleReminderText({ amount: Number(l.amount), daysLate }),
+        data: { ledgerId: l.id },
+      }).catch(() => undefined);
+      sent++;
+    }
+    return { sent };
   }
 }

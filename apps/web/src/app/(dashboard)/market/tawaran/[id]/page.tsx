@@ -36,6 +36,9 @@ export default function TawaranDetailPage() {
   // ajukan kesepakatan
   const [showPropose, setShowPropose] = useState(false);
   const [offeredPrice, setOfferedPrice] = useState('');
+  const [myActiveListings, setMyActiveListings] = useState<Array<{ id: string; title: string }>>([]);
+  const [swapListingId, setSwapListingId] = useState('');
+  const [rep, setRep] = useState<{ kesepakatanSelesai: number; tepatWaktu: number; ucapanTerimaKasih: number } | null>(null);
   const [startAt, setStartAt] = useState('');
   const [dueAt, setDueAt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,6 +56,17 @@ export default function TawaranDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (!l) return;
+    request<{ kesepakatanSelesai: number; tepatWaktu: number; ucapanTerimaKasih: number }>(`/market/users/${l.owner.id}/reputation`)
+      .then(setRep).catch(() => {});
+    if (l.mode === 'TUKAR' && !l.isOwner) {
+      request<Array<{ id: string; title: string; status: string }>>('/market/listings/mine')
+        .then((rows) => setMyActiveListings(rows.filter((x) => x.status === 'AKTIF').map((x) => ({ id: x.id, title: x.title }))))
+        .catch(() => {});
+    }
+  }, [l, request]);
+
   const propose = async () => {
     setBusy(true);
     setError('');
@@ -63,6 +77,7 @@ export default function TawaranDetailPage() {
           ...(offeredPrice && { offeredPrice: parseFloat(offeredPrice) }),
           ...(startAt && { startAt }),
           ...(dueAt && { dueAt }),
+          ...(swapListingId && { swapListingId }),
         }),
       });
       setMsg('Pengajuan terkirim — menunggu persetujuan pemilik.');
@@ -179,6 +194,12 @@ export default function TawaranDetailPage() {
               {!l.relationLabel && !l.isOwner && (
                 <p className="text-xs text-slate-400">Sesama anggota Digsan</p>
               )}
+              {rep && rep.kesepakatanSelesai > 0 && (
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {rep.kesepakatanSelesai} kesepakatan selesai · {rep.tepatWaktu} tepat waktu
+                  {rep.ucapanTerimaKasih > 0 ? ` · ${rep.ucapanTerimaKasih} ucapan terima kasih` : ''}
+                </p>
+              )}
             </div>
           </div>
 
@@ -189,6 +210,24 @@ export default function TawaranDetailPage() {
             </p>
           )}
           <p className="text-xs text-slate-400">Terlihat oleh: {CIRCLE_LABELS_UI[l.circle]}</p>
+
+          {(l.mode === 'CARI' || l.objectKind === 'TENAGA') && (
+            <div className="text-xs text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/10 rounded-lg px-3 py-2 space-y-1.5">
+              <p>
+                Bantuan tenaga berbayar punya rumah sendiri di{' '}
+                <a href="/kerja" className="font-medium underline">Digsan Kerja</a>{' '}
+                — lengkap dengan jadwal, pembayaran, dan ulasan.
+              </p>
+              {l.isOwner && l.objectKind === 'TENAGA' && (
+                <a
+                  href={`/kerja/register?dari=market&judul=${encodeURIComponent(l.title)}&deskripsi=${encodeURIComponent(l.description ?? '')}`}
+                  className="inline-block font-medium bg-sky-600 text-white rounded-lg px-3 py-1.5 hover:bg-sky-700"
+                >
+                  Jadikan layanan di Kerja →
+                </a>
+              )}
+            </div>
+          )}
 
           {l.description && (
             <div>
@@ -262,9 +301,23 @@ export default function TawaranDetailPage() {
               </div>
             )}
             {l.mode === 'TUKAR' && (
-              <p className="text-xs text-amber-700 bg-amber-50 dark:bg-amber-500/10 rounded-lg px-3 py-2">
-                Setelah pengajuan, Anda memilih tawaran Anda sendiri sebagai imbalan di halaman kesepakatan.
-              </p>
+              <div>
+                <label className="text-sm font-medium">Tawaran Anda sebagai imbalan *</label>
+                {myActiveListings.length === 0 ? (
+                  <p className="text-xs text-amber-700 bg-amber-50 dark:bg-amber-500/10 rounded-lg px-3 py-2 mt-1">
+                    Anda belum punya tawaran aktif. Pasang dulu barang yang Anda tawarkan untuk barter.
+                  </p>
+                ) : (
+                  <select
+                    value={swapListingId}
+                    onChange={(e) => setSwapListingId(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                  >
+                    <option value="">Pilih tawaran Anda…</option>
+                    {myActiveListings.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+                  </select>
+                )}
+              </div>
             )}
             <div className="flex gap-2">
               <button
@@ -275,7 +328,7 @@ export default function TawaranDetailPage() {
               </button>
               <button
                 onClick={propose}
-                disabled={busy}
+                disabled={busy || (l.mode === 'TUKAR' && !swapListingId)}
                 className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium disabled:opacity-40"
               >
                 {busy && <Loader2 className="w-4 h-4 animate-spin" />} Kirim pengajuan

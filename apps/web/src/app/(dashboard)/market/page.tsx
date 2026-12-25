@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuthApi } from '@/lib/hooks';
+import MarketLedgerPanel from '@/components/market-ledger-panel';
 import {
   Loader2, Plus, Search, Store, Handshake, Package, MapPin,
 } from 'lucide-react';
@@ -64,7 +65,7 @@ function ListingCardView({ l, mine }: { l: ListingCard; mine?: boolean }) {
 
 export default function MarketPage() {
   const { request } = useAuthApi();
-  const [tab, setTab] = useState<'jelajah' | 'milikku' | 'kesepakatan'>('jelajah');
+  const [tab, setTab] = useState<'jelajah' | 'milikku' | 'kesepakatan' | 'pinjaman'>('jelajah');
   const [items, setItems] = useState<ListingCard[]>([]);
   const [mine, setMine] = useState<ListingCard[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
@@ -141,6 +142,7 @@ export default function MarketPage() {
           ['jelajah', 'Jelajah'],
           ['milikku', 'Tawaran Saya'],
           ['kesepakatan', 'Kesepakatan'],
+          ['pinjaman', 'Pinjaman'],
         ] as const).map(([k, label]) => (
           <button
             key={k}
@@ -256,6 +258,8 @@ export default function MarketPage() {
           </div>
         )
       )}
+
+      {tab === 'pinjaman' && <MarketLedgerPanel />}
     </div>
   );
 }

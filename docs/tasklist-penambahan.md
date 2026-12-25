@@ -372,12 +372,12 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 #### Tahap 2 — Mode lengkap
 
-- [ ] **MK-07 — SEWA.** Tarif per periode, jaminan opsional, tanggal mulai/selesai, foto kondisi saat serah dan saat kembali, status BERLANGSUNG. **DoD:** e2e sewa sampai kembali. Terlambat memicu pengingat.
-- [ ] **MK-08 — TUKAR.** Penawar memilih tawarannya sendiri sebagai imbalan (± selisih uang), dan kedua tawaran selesai bersamaan. **DoD:** satu kesepakatan menutup dua tawaran secara atomik.
-- [ ] **MK-09 — CARI & tawaran tenaga.** Tawaran terbalik ("Dicari…", "Butuh bantuan…"). Tenaga berbayar diarahkan ke Digsan Kerja. **DoD:** tombol "Jadikan layanan di Kerja" mengisi form pendaftaran layanan di Kerja.
-- [ ] **MK-10 — Catatan utang-piutang keluarga.** `FamilyLedger` privat dua pihak, konfirmasi pihak berutang, pengingat santun, tanpa bunga, tanpa aliran dana. **DoD:** pihak ketiga (termasuk admin via panel) tidak bisa melihat. Tidak ada field bunga.
-- [ ] **MK-11 — Pengingat & ucapan terima kasih.** Pengingat H-1 dan saat terlambat (in-app + push). `MarketThanks` publik/privat. Statistik reputasi berupa fakta (selesai, tepat waktu). **DoD:** tidak ada rating bintang antar-anggota.
-- [ ] **MK-12 — Musyawarah.** Kesepakatan dapat masuk MUSYAWARAH dengan penengah keluarga (steward atau ditunjuk), lalu eskalasi ke admin. **DoD:** riwayat musyawarah tercatat. Admin hanya melihat kesepakatan yang dieskalasi.
+- [x] **MK-07 — SEWA.** Tarif per periode, jaminan opsional, tanggal mulai/selesai, foto kondisi saat serah dan saat kembali, status BERLANGSUNG. **DoD:** e2e sewa sampai kembali. Terlambat memicu pengingat.
+- [x] **MK-08 — TUKAR.** Penawar memilih tawarannya sendiri sebagai imbalan (± selisih uang), dan kedua tawaran selesai bersamaan. **DoD:** satu kesepakatan menutup dua tawaran secara atomik.
+- [x] **MK-09 — CARI & tawaran tenaga.** Tawaran terbalik ("Dicari…", "Butuh bantuan…"). Tenaga berbayar diarahkan ke Digsan Kerja. **DoD:** tombol "Jadikan layanan di Kerja" mengisi form pendaftaran layanan di Kerja.
+- [x] **MK-10 — Catatan utang-piutang keluarga.** `FamilyLedger` privat dua pihak, konfirmasi pihak berutang, pengingat santun, tanpa bunga, tanpa aliran dana. **DoD:** pihak ketiga (termasuk admin via panel) tidak bisa melihat. Tidak ada field bunga.
+- [x] **MK-11 — Pengingat & ucapan terima kasih.** Pengingat H-1 dan saat terlambat (in-app + push). `MarketThanks` publik/privat. Statistik reputasi berupa fakta (selesai, tepat waktu). **DoD:** tidak ada rating bintang antar-anggota.
+- [x] **MK-12 — Musyawarah.** Kesepakatan dapat masuk MUSYAWARAH dengan penengah keluarga (steward atau ditunjuk), lalu eskalasi ke admin. **DoD:** riwayat musyawarah tercatat. Admin hanya melihat kesepakatan yang dieskalasi.
 
 #### Tahap 3 — Terbuka & aman
 
