@@ -50,6 +50,14 @@ manusia, dikelompokkan per halaman/fitur.
 - **Alasan:** tahap 2 fitur ibadah (IB-08/09).
 - **Catatan:** notifikasi web berbunyi selama aplikasi terbuka; pengingat luring penuh di aplikasi mobile. Tanggal hijriah dapat bergeser 1-2 hari dari keputusan resmi pemerintah.
 
+## Halaman Market (`/market`)
+
+### 2026-12-26 — Fitur Market hadir (tahap 1 MVP) (`LIHAT-COMMIT`)
+- **Sebelum:** tidak ada fitur Market.
+- **Sesudah:** anggota dapat memasang tawaran (jual/cari/tukar/sewa/pinjam/berikan) dalam 3 langkah, beranda Market dengan label hubungan kekerabatan, kesepakatan dengan serah-terima konfirmasi dua pihak, bukti kesepakatan bernomor unik. Entri baru di navigasi samping.
+- **Alasan:** fitur baru sesuai rancangan `build-fitur-market.md` tahap 1.
+- **Catatan:** uang tidak ditransaksikan di Market — pembayaran langsung antar pihak. Nomor HP baru terbuka setelah kesepakatan disetujui.
+
 ---
 
 *Catatan pengelolaan: entri di atas adalah contoh pengisian pertama yang diambil

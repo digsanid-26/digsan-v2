@@ -110,6 +110,12 @@ model User {
   aiAssets         AiAsset[]
 
   @@map("users")
+  marketListingsOwned MarketListing[] @relation("MarketListingsOwned")
+  marketDealsRequested MarketDeal[]   @relation("MarketDealsRequested")
+  marketDealsOwned    MarketDeal[]    @relation("MarketDealsOwned")
+  ledgerCreditor      FamilyLedger[]  @relation("LedgerCreditor")
+  ledgerDebtor        FamilyLedger[]  @relation("LedgerDebtor")
+
 }
 
 enum UserStatus {
@@ -2348,4 +2354,172 @@ model WorshipLog {
   @@index([userId, at])
   @@index([itemId, at])
   @@map("worship_logs")
+}
+
+// ─── Digsan Market (Pasar Kekeluargaan) — MK-01 ───────────────────────────
+// Rancangan: docs/build-fitur-market.md. Satu model Tawaran+Kesepakatan untuk
+// enam mode. Uang TIDAK ditransaksikan (keputusan pemilik 2026-12-14).
+
+model MarketCategory {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  name      String
+  parentId  String? @map("parent_id")
+  forbidden Boolean @default(false) // kategori terlarang (senjata, obat keras, dst.)
+  sortOrder Int     @default(0) @map("sort_order")
+  listings  MarketListing[]
+
+  @@map("market_categories")
+}
+
+model MarketListing {
+  id          String   @id @default(cuid())
+  ownerId     String   @map("owner_id")
+  owner       User     @relation("MarketListingsOwned", fields: [ownerId], references: [id], onDelete: Cascade)
+  mode        String   // JUAL | CARI | TUKAR | SEWA | PINJAM | BERI
+  objectKind  String   @default("BARANG") @map("object_kind") // BARANG | TENAGA | UANG
+  title       String
+  description String   @default("")
+  categoryId  String?  @map("category_id")
+  category    MarketCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  price       Decimal? @db.Decimal(14, 2)
+  priceUnit   String?  @map("price_unit") // per hari | per minggu | per bulan (SEWA)
+  deposit     Decimal? @db.Decimal(14, 2) // jaminan opsional (SEWA)
+  condition   String?  // baru | bekas baik | bekas wajar
+  quantity    Int      @default(1)
+  circle      String   @default("BESAR") // INTI | BESAR | KERABAT_N | VERIFIED | PUBLIK
+  circleDepth Int?     @map("circle_depth") // untuk KERABAT_N
+  district    String?  // tingkat kecamatan saja (privasi, §6)
+  status      String   @default("DRAF") // DRAF | AKTIF | DIPESAN | SELESAI | DITUTUP | DIBEKUKAN
+  expiresAt   DateTime? @map("expires_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  photos      MarketPhoto[]
+  deals       MarketDeal[]
+  swapDeals   MarketDeal[]  @relation("SwapTarget")
+
+  @@index([status, mode, circle])
+  @@index([ownerId])
+  @@map("market_listings")
+}
+
+model MarketPhoto {
+  id        String  @id @default(cuid())
+  listingId String  @map("listing_id")
+  listing   MarketListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  url       String
+  sortOrder Int     @default(0) @map("sort_order")
+
+  @@index([listingId])
+  @@map("market_photos")
+}
+
+model MarketDeal {
+  id           String   @id @default(cuid())
+  listingId    String   @map("listing_id")
+  listing      MarketListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requesterId  String   @map("requester_id")
+  requester    User     @relation("MarketDealsRequested", fields: [requesterId], references: [id], onDelete: Cascade)
+  ownerId      String   @map("owner_id") // denormalisasi dari listing — snapshot pihak
+  owner        User     @relation("MarketDealsOwned", fields: [ownerId], references: [id], onDelete: Cascade)
+  status       String   @default("DIAJUKAN") // DIAJUKAN | DISEPAKATI | BERLANGSUNG | SELESAI | BATAL | MUSYAWARAH | DIADMIN
+  agreedPrice  Decimal? @map("agreed_price") @db.Decimal(14, 2)
+  startAt      DateTime? @map("start_at")
+  dueAt        DateTime? @map("due_at")
+  swapListingId String?  @map("swap_listing_id") // TUKAR: tawaran milik penawar sebagai imbalan
+  swapListing  MarketListing? @relation("SwapTarget", fields: [swapListingId], references: [id], onDelete: SetNull)
+  revision     Int      @default(1) // naik tiap revisi syarat disetujui ulang
+  chatRoomId   String?  @map("chat_room_id")
+  serialNo     String?  @map("serial_no") @unique // nomor unik bukti kesepakatan — terbit saat DISEPAKATI
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  revisions    MarketDealRevision[]
+  handovers    MarketHandover[]
+  thanks       MarketThanks[]
+
+  @@index([listingId, status])
+  @@index([requesterId, status])
+  @@index([ownerId, status])
+  @@map("market_deals")
+}
+
+model MarketDealRevision {
+  id         String    @id @default(cuid())
+  dealId     String    @map("deal_id")
+  deal       MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  revision   Int
+  terms      Json      // snapshot syarat: harga/tanggal/jaminan
+  proposedById String  @map("proposed_by_id")
+  acceptedAt DateTime? @map("accepted_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([dealId, revision])
+  @@map("market_deal_revisions")
+}
+
+model MarketHandover {
+  id                     String    @id @default(cuid())
+  dealId                 String    @map("deal_id")
+  deal                   MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  kind                   String    // SERAH | KEMBALI
+  confirmedByOwnerAt     DateTime? @map("confirmed_by_owner_at")
+  confirmedByRequesterAt DateTime? @map("confirmed_by_requester_at")
+  photos                 Json      @default("[]") // foto kondisi (url[])
+  note                   String?
+  createdAt              DateTime  @default(now()) @map("created_at")
+
+  @@index([dealId, kind])
+  @@map("market_handovers")
+}
+
+model MarketThanks {
+  id       String   @id @default(cuid())
+  dealId   String   @map("deal_id")
+  deal     MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromId   String   @map("from_id")
+  toId     String   @map("to_id")
+  message  String
+  isPublic Boolean  @default(false) @map("is_public")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([dealId])
+  @@index([toId, isPublic])
+  @@map("market_thanks")
+}
+
+model MarketReport {
+  id         String   @id @default(cuid())
+  targetKind String   @map("target_kind") // LISTING | DEAL | USER
+  targetId   String   @map("target_id")
+  reporterId String   @map("reporter_id")
+  reason     String
+  status     String   @default("BARU") // BARU | DIPROSES | SELESAI | DITOLAK
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([status])
+  @@map("market_reports")
+}
+
+// MK-10 (tahap 2) — catatan utang-piutang keluarga; PRIVAT dua pihak,
+// tanpa bunga, tanpa aliran dana lewat Digsan.
+model FamilyLedger {
+  id                 String    @id @default(cuid())
+  creditorId         String    @map("creditor_id")
+  creditor           User      @relation("LedgerCreditor", fields: [creditorId], references: [id], onDelete: Cascade)
+  debtorId           String    @map("debtor_id")
+  debtor             User      @relation("LedgerDebtor", fields: [debtorId], references: [id], onDelete: Cascade)
+  amount             Decimal   @db.Decimal(14, 2)
+  note               String?
+  dueAt              DateTime? @map("due_at")
+  status             String    @default("DIAJUKAN") // DIAJUKAN | DIKONFIRMASI | LUNAS | BATAL
+  confirmedByDebtorAt DateTime? @map("confirmed_by_debtor_at")
+  settledAt          DateTime? @map("settled_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([creditorId, status])
+  @@index([debtorId, status])
+  @@map("family_ledgers")
 }

@@ -1,0 +1,284 @@
+/**
+ * Verifikasi e2e Market Tahap 1 (MK-01..06) terhadap API dev di :4000.
+ *
+ *   A. Kategori & validasi — terlarang ditolak, pasangan mode/objek, field wajib.
+ *   B. LINGKARAN — tawaran BESAR terlihat saudara kandung (2 langkah) dengan
+ *      label hubungan; orang luar TIDAK melihat (pencarian maupun akses langsung).
+ *   C. Alur JUAL lengkap — ajukan → setujui → serialNo terbit → HP terbuka →
+ *      serah-terima SATU pihak tidak menyelesaikan → dua pihak → SELESAI →
+ *      bukti kesepakatan berisi snapshot.
+ *   D. Alur BERI — cepat sampai selesai; ucapan terima kasih.
+ *   E. Alur PINJAM — serah → BERLANGSUNG; kembali dua pihak → SELESAI.
+ *   F. Revisi syarat — harus disetujui pihak lawan, bukan pengusul.
+ *   G. Isolasi — orang luar tidak bisa menanggapi; kesepakatan ganda ditolak;
+ *      HP tersembunyi sebelum DISEPAKATI.
+ *
+ * Prasyarat: API dev berjalan. Run: node scripts/verify-market.js
+ */
+const bcrypt = require('bcryptjs');
+const { PrismaClient } = require('@prisma/client');
+
+const prisma = new PrismaClient();
+const API = 'http://localhost:4000/api';
+const stamp = Date.now().toString(36);
+const password = 'VerifyPass1!';
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, extra = '') {
+  if (cond) { pass++; console.log(`  PASS ${name}`); }
+  else { fail++; failures.push(name); console.log(`  FAIL ${name} ${extra}`); }
+}
+
+async function call(method, path, { token, body } = {}) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  return { status: res.status, body: json };
+}
+const d = (r) => r.body?.data ?? r.body;
+
+async function mkUser(name, phoneVerified = true) {
+  const email = `e2e-mk-${name}-${stamp}@test.local`;
+  const user = await prisma.user.create({
+    data: {
+      email, name, passwordHash: await bcrypt.hash(password, 4), status: 'ACTIVE',
+      emailVerified: new Date(), phone: `+628${stamp.slice(-8)}${name.length}${Math.floor(Math.random() * 9)}`,
+      ...(phoneVerified ? { phoneVerified: new Date() } : {}),
+    },
+  });
+  const login = await call('POST', '/auth/login', { body: { email, password } });
+  return { user, email, token: login.body?.accessToken ?? login.body?.data?.accessToken };
+}
+
+async function main() {
+  // tiga aktor: A pemilik, B saudara kandung (2 langkah), C orang luar
+  const A = await mkUser('Pemilik');
+  const B = await mkUser('Saudara');
+  const C = await mkUser('OrangLuar');
+  if (!A.token || !B.token || !C.token) { console.error('login gagal — API dev berjalan?'); process.exit(1); }
+
+  // rajut kekerabatan: A dan B berbagi satu orang tua (placeholder) → saudara kandung, 2 langkah
+  const personA = await prisma.person.create({ data: { userId: A.user.id, displayName: 'Pemilik', sex: 'MALE', createdById: A.user.id } });
+  const personB = await prisma.person.create({ data: { userId: B.user.id, displayName: 'Saudara', sex: 'FEMALE', createdById: B.user.id } });
+  const parent = await prisma.person.create({ data: { displayName: 'Ayah Uji', sex: 'MALE', isPlaceholder: true, createdById: A.user.id } });
+  await prisma.parentage.create({ data: { parentId: parent.id, childId: personA.id, kind: 'BIOLOGICAL', proposedById: A.user.id } });
+  await prisma.parentage.create({ data: { parentId: parent.id, childId: personB.id, kind: 'BIOLOGICAL', proposedById: B.user.id } });
+
+  const cleanup = { users: [A.user.id, B.user.id, C.user.id], persons: [personA.id, personB.id, parent.id], listings: [] };
+
+  try {
+    // ── A. Kategori & validasi ──
+    console.log('\n-- A. Kategori & validasi --');
+    const cats = d(await call('GET', '/market/categories', { token: A.token })) ?? [];
+    check('A1 kategori tersedia', cats.length >= 10, `got ${cats.length}`);
+    const forbidden = cats.find((c) => c.forbidden);
+    check('A2 ada kategori terlarang terdaftar', !!forbidden);
+    const normalCat = cats.find((c) => !c.forbidden);
+
+    const badCat = await call('POST', '/market/listings', {
+      token: A.token,
+      body: { mode: 'JUAL', title: 'Barang terlarang uji', categoryId: forbidden?.id, price: 1000 },
+    });
+    check('A3 kategori terlarang ditolak', badCat.status === 403, `got ${badCat.status}`);
+
+    const noPrice = await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'JUAL', title: 'Tanpa harga' },
+    });
+    check('A4 JUAL tanpa harga ditolak', noPrice.status === 400, `got ${noPrice.status}`);
+
+    const tenagaJual = await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'JUAL', objectKind: 'TENAGA', title: 'Jual tenaga', price: 1000 },
+    });
+    check('A5 TENAGA pada JUAL ditolak (arah ke Kerja)', tenagaJual.status === 400);
+
+    const knNoDepth = await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'BERI', title: 'Baju lungsuran', circle: 'KERABAT_N' },
+    });
+    check('A6 KERABAT_N tanpa kedalaman ditolak', knNoDepth.status === 400);
+
+    // ── B. Lingkaran kepercayaan ──
+    console.log('\n-- B. Lingkaran kepercayaan --');
+    const mk = await call('POST', '/market/listings', {
+      token: A.token,
+      body: { mode: 'JUAL', title: 'Sepeda anak bekas baik', description: 'lungsuran', price: 150000, circle: 'BESAR', categoryId: normalCat?.id },
+    });
+    check('B1 tawaran terpasang', mk.status === 201 || mk.status === 200, `got ${mk.status}`);
+    const listing = d(mk);
+    cleanup.listings.push(listing.id);
+
+    const pub = await call('POST', '/market/listings', {
+      token: A.token,
+      body: { mode: 'BERI', title: 'Buku cerita anak', circle: 'PUBLIK' },
+    });
+    const pubListing = d(pub);
+    cleanup.listings.push(pubListing.id);
+
+    const searchB = d(await call('GET', '/market/listings', { token: B.token }));
+    check('B2 saudara melihat tawaran BESAR di pencarian', searchB.items.some((x) => x.id === listing.id));
+    check('B3 label hubungan tampil (saudara)', !!searchB.items.find((x) => x.id === listing.id)?.relationLabel,
+      JSON.stringify(searchB.items.find((x) => x.id === listing.id)?.relationLabel));
+
+    const searchC = d(await call('GET', '/market/listings', { token: C.token }));
+    check('B4 orang luar TIDAK melihat tawaran BESAR', !searchC.items.some((x) => x.id === listing.id));
+    check('B5 orang luar melihat tawaran PUBLIK', searchC.items.some((x) => x.id === pubListing.id));
+
+    const detailB = await call('GET', `/market/listings/${listing.id}`, { token: B.token });
+    check('B6 saudara membaca detail + label hubungan', detailB.status === 200 && !!d(detailB).relationLabel);
+    const detailC = await call('GET', `/market/listings/${listing.id}`, { token: C.token });
+    check('B7 orang luar 404 akses langsung (keberadaan tidak bocor)', detailC.status === 404, `got ${detailC.status}`);
+
+    // ── C. Alur JUAL lengkap ──
+    console.log('\n-- C. Alur JUAL --');
+    const outsiderPropose = await call('POST', `/market/listings/${listing.id}/deals`, { token: C.token, body: {} });
+    check('C1 orang luar tidak bisa menanggapi (404)', outsiderPropose.status === 404, `got ${outsiderPropose.status}`);
+
+    const prop = await call('POST', `/market/listings/${listing.id}/deals`, { token: B.token, body: { offeredPrice: 120000 } });
+    check('C2 saudara mengajukan', prop.status === 201 || prop.status === 200, `got ${prop.status} ${JSON.stringify(prop.body).slice(0, 100)}`);
+    const deal = d(prop);
+
+    const dup = await call('POST', `/market/listings/${listing.id}/deals`, { token: B.token, body: {} });
+    check('C3 pengajuan ganda ditolak', dup.status === 409, `got ${dup.status}`);
+
+    const dealB = d(await call('GET', `/market/deals/${deal.id}`, { token: B.token }));
+    check('C4 HP tersembunyi saat DIAJUKAN', dealB.otherParty.phone === null);
+
+    const acceptByRequester = await call('POST', `/market/deals/${deal.id}/accept`, { token: B.token });
+    check('C5 penawar tidak bisa menyetujui sendiri', acceptByRequester.status === 400, `got ${acceptByRequester.status}`);
+
+    const accept = await call('POST', `/market/deals/${deal.id}/accept`, { token: A.token });
+    check('C6 pemilik menyetujui → DISEPAKATI', d(accept).status === 'DISEPAKATI', JSON.stringify(d(accept)).slice(0, 100));
+    check('C7 nomor unik bukti terbit', !!d(accept).serialNo, d(accept).serialNo);
+
+    const dealOpen = d(await call('GET', `/market/deals/${deal.id}`, { token: B.token }));
+    check('C8 HP terbuka setelah DISEPAKATI', !!dealOpen.otherParty.phone);
+
+    // serah-terima: satu pihak dulu
+    const h1 = await call('POST', `/market/deals/${deal.id}/handover/SERAH`, { token: A.token, body: { note: 'diserahkan di rumah' } });
+    check('C9 konfirmasi satu pihak TIDAK menyelesaikan', d(h1).menungguPihakLain === true && d(h1).dealStatus === 'DISEPAKATI');
+    const midDeal = d(await call('GET', `/market/deals/${deal.id}`, { token: B.token }));
+    check('C10 status tetap DISEPAKATI di tengah', midDeal.status === 'DISEPAKATI');
+
+    const h2 = await call('POST', `/market/deals/${deal.id}/handover/SERAH`, { token: B.token, body: {} });
+    check('C11 dua pihak → SELESAI (JUAL langsung)', d(h2).dealStatus === 'SELESAI', JSON.stringify(d(h2)).slice(0, 120));
+
+    const listingAfter = d(await call('GET', `/market/listings/${listing.id}`, { token: A.token }));
+    check('C12 tawaran ikut SELESAI', listingAfter.status === 'SELESAI');
+
+    const cert = d(await call('GET', `/market/deals/${deal.id}/certificate`, { token: B.token }));
+    check('C13 bukti berisi nomor + pihak + nilai', !!cert.serialNo && !!cert.pihakPemilik && !!cert.pihakPenawar && Number(cert.nilaiDisepakati) === 120000,
+      JSON.stringify({ s: cert.serialNo, n: cert.nilaiDisepakati }));
+    check('C14 bukti memuat riwayat serah-terima dua pihak',
+      cert.riwayatSerahTerima.some((h) => h.konfirmasiPemilik && h.konfirmasiPenawar));
+    check('C15 bukti menegaskan bukan instrumen pembayaran', (cert.catatan ?? '').includes('bukan instrumen pembayaran'));
+
+    const certOutsider = await call('GET', `/market/deals/${deal.id}/certificate`, { token: C.token });
+    check('C16 bukti tidak bocor ke orang luar', certOutsider.status === 404, `got ${certOutsider.status}`);
+
+    // ── D. Alur BERI + terima kasih ──
+    console.log('\n-- D. Alur BERI & ucapan terima kasih --');
+    const beriDeal = d(await call('POST', `/market/listings/${pubListing.id}/deals`, { token: C.token, body: {} }));
+    check('D1 orang luar boleh menanggapi tawaran PUBLIK', !!beriDeal?.id);
+    await call('POST', `/market/deals/${beriDeal.id}/accept`, { token: A.token });
+    await call('POST', `/market/deals/${beriDeal.id}/handover/SERAH`, { token: A.token, body: {} });
+    const beriDone = d(await call('POST', `/market/deals/${beriDeal.id}/handover/SERAH`, { token: C.token, body: {} }));
+    check('D2 BERI selesai dua pihak', beriDone.dealStatus === 'SELESAI');
+
+    const early = await call('POST', `/market/listings`, { token: A.token, body: { mode: 'BERI', title: 'Panci bekas', circle: 'PUBLIK' } });
+    const earlyListing = d(early);
+    cleanup.listings.push(earlyListing.id);
+    const earlyDeal = d(await call('POST', `/market/listings/${earlyListing.id}/deals`, { token: C.token, body: {} }));
+    const earlyThanks = await call('POST', `/market/deals/${earlyDeal.id}/thanks`, { token: C.token, body: { message: 'terima kasih' } });
+    check('D3 thanks sebelum SELESAI ditolak', earlyThanks.status === 400, `got ${earlyThanks.status}`);
+
+    const thanks = await call('POST', `/market/deals/${beriDeal.id}/thanks`, { token: C.token, body: { message: 'Matur nuwun, bukunya bermanfaat', isPublic: true } });
+    check('D4 thanks setelah SELESAI diterima', thanks.status === 201 || thanks.status === 200, `got ${thanks.status}`);
+    const thanksDup = await call('POST', `/market/deals/${beriDeal.id}/thanks`, { token: C.token, body: { message: 'lagi' } });
+    check('D5 thanks ganda ditolak', thanksDup.status === 409);
+    // bersihkan kesepakatan berjalan agar tidak mengganggu
+    await call('POST', `/market/deals/${earlyDeal.id}/cancel`, { token: C.token });
+
+    // ── E. Alur PINJAM — BERLANGSUNG & pengembalian ──
+    console.log('\n-- E. Alur PINJAM --');
+    const pj = await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'PINJAM', title: 'Bor listrik', circle: 'PUBLIK' },
+    });
+    const pjListing = d(pj);
+    cleanup.listings.push(pjListing.id);
+    const pjDeal = d(await call('POST', `/market/listings/${pjListing.id}/deals`, { token: C.token, body: { dueAt: '2026-01-10' } }));
+    await call('POST', `/market/deals/${pjDeal.id}/accept`, { token: A.token });
+    await call('POST', `/market/deals/${pjDeal.id}/handover/SERAH`, { token: A.token, body: {} });
+    const pjSerah = d(await call('POST', `/market/deals/${pjDeal.id}/handover/SERAH`, { token: C.token, body: {} }));
+    check('E1 PINJAM serah → BERLANGSUNG (bukan selesai)', pjSerah.dealStatus === 'BERLANGSUNG', pjSerah.dealStatus);
+
+    const cancelMid = await call('POST', `/market/deals/${pjDeal.id}/cancel`, { token: A.token });
+    check('E2 selama BERLANGSUNG tidak bisa batal sepihak', cancelMid.status === 400, `got ${cancelMid.status}`);
+
+    await call('POST', `/market/deals/${pjDeal.id}/handover/KEMBALI`, { token: C.token, body: {} });
+    const pjMid = d(await call('GET', `/market/deals/${pjDeal.id}`, { token: A.token }));
+    check('E3 kembali satu pihak belum selesai', pjMid.status === 'BERLANGSUNG');
+    const pjDone = d(await call('POST', `/market/deals/${pjDeal.id}/handover/KEMBALI`, { token: A.token, body: {} }));
+    check('E4 kembali dua pihak → SELESAI', pjDone.dealStatus === 'SELESAI');
+
+    // ── F. Revisi syarat ──
+    console.log('\n-- F. Revisi syarat --');
+    const rv = await call('POST', '/market/listings', {
+      token: A.token, body: { mode: 'JUAL', title: 'Kursi kayu', price: 200000, circle: 'PUBLIK' },
+    });
+    const rvListing = d(rv);
+    cleanup.listings.push(rvListing.id);
+    const rvDeal = d(await call('POST', `/market/listings/${rvListing.id}/deals`, { token: C.token, body: {} }));
+    await call('POST', `/market/deals/${rvDeal.id}/accept`, { token: A.token });
+
+    const rev = await call('POST', `/market/deals/${rvDeal.id}/revisions`, { token: C.token, body: { agreedPrice: 180000 } });
+    check('F1 revisi diusulkan', rev.status === 201 || rev.status === 200, `got ${rev.status}`);
+
+    const selfAccept = await call('POST', `/market/deals/${rvDeal.id}/revisions/accept`, { token: C.token });
+    check('F2 pengusul TIDAK bisa menyetujui revisinya sendiri', selfAccept.status === 400, `got ${selfAccept.status}`);
+
+    const dupRev = await call('POST', `/market/deals/${rvDeal.id}/revisions`, { token: A.token, body: { agreedPrice: 190000 } });
+    check('F3 revisi bertumpuk ditolak', dupRev.status === 409, `got ${dupRev.status}`);
+
+    const accRev = await call('POST', `/market/deals/${rvDeal.id}/revisions/accept`, { token: A.token });
+    check('F4 pihak lawan menyetujui revisi', accRev.status === 200 || accRev.status === 201, `got ${accRev.status}`);
+    const rvAfter = d(await call('GET', `/market/deals/${rvDeal.id}`, { token: A.token }));
+    check('F5 nilai berubah sesuai revisi', Number(rvAfter.agreedPrice) === 180000, String(rvAfter.agreedPrice));
+    check('F6 riwayat revisi tercatat', rvAfter.revisions.length >= 2);
+
+    // ── G. Isolasi tambahan ──
+    console.log('\n-- G. Isolasi --');
+    const noAuth = await call('GET', '/market/listings');
+    check('G1 tanpa login ditolak', noAuth.status === 401, `got ${noAuth.status}`);
+    const otherDeal = await call('GET', `/market/deals/${rvDeal.id}`, { token: B.token });
+    check('G2 pihak ketiga tidak membaca kesepakatan orang', otherDeal.status === 404, `got ${otherDeal.status}`);
+    const strangerHandover = await call('POST', `/market/deals/${rvDeal.id}/handover/SERAH`, { token: B.token, body: {} });
+    check('G3 pihak ketiga tidak bisa konfirmasi serah-terima', strangerHandover.status === 403, `got ${strangerHandover.status}`);
+  } finally {
+    // bersih-bersih
+    await prisma.marketThanks.deleteMany({ where: { OR: [{ fromId: { in: cleanup.users } }, { toId: { in: cleanup.users } }] } }).catch(() => {});
+    await prisma.marketHandover.deleteMany({ where: { deal: { listingId: { in: cleanup.listings } } } }).catch(() => {});
+    await prisma.marketDealRevision.deleteMany({ where: { deal: { listingId: { in: cleanup.listings } } } }).catch(() => {});
+    await prisma.marketDeal.deleteMany({ where: { listingId: { in: cleanup.listings } } }).catch(() => {});
+    await prisma.marketPhoto.deleteMany({ where: { listingId: { in: cleanup.listings } } }).catch(() => {});
+    await prisma.marketListing.deleteMany({ where: { id: { in: cleanup.listings } } }).catch(() => {});
+    await prisma.graphAssertion.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});
+    await prisma.parentage.deleteMany({ where: { OR: [{ parentId: { in: cleanup.persons } }, { childId: { in: cleanup.persons } }] } }).catch(() => {});
+    await prisma.person.deleteMany({ where: { id: { in: cleanup.persons } } }).catch(() => {});
+    await prisma.userRole.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});
+    await prisma.refreshToken.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});
+    await prisma.session.deleteMany({ where: { userId: { in: cleanup.users } } }).catch(() => {});
+    await prisma.user.deleteMany({ where: { id: { in: cleanup.users } } }).catch(() => {});
+  }
+
+  console.log(`\n=== ${pass} PASS, ${fail} FAIL ===`);
+  if (failures.length) console.log('gagal:', failures.join(', '));
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

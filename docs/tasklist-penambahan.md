@@ -352,16 +352,16 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 #### Tahap 1 — Fondasi (MVP keluarga)
 
-- [ ] **MK-01 — Model + migrasi.** `MarketListing`, `MarketPhoto`, `MarketCategory` (+ flag terlarang), `MarketDeal`, `MarketDealRevision`, `MarketHandover`, `MarketThanks`, `MarketReport` (rancangan §7). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin. `prisma generate` + typecheck bersih.
-- [ ] **MK-02 — Aturan murni + uji.**
+- [x] **MK-01 — Model + migrasi.** `MarketListing`, `MarketPhoto`, `MarketCategory` (+ flag terlarang), `MarketDeal`, `MarketDealRevision`, `MarketHandover`, `MarketThanks`, `MarketReport` (rancangan §7). **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin. `prisma generate` + typecheck bersih.
+- [x] **MK-02 — Aturan murni + uji.**
   - `market-deal.util.ts`: `nextDealStatus` untuk keenam mode, termasuk serah-terima dua pihak dan pengembalian.
   - `market-visibility.util.ts`: lingkaran INTI/BESAR/KERABAT_N/VERIFIED/PUBLIK di atas jarak graf.
 
   **DoD:** uji unit mencakup setiap transisi legal/ilegal per mode, dan orang luar lingkaran tidak pernah melihat tawaran.
-- [ ] **MK-03 — Service + endpoint tawaran.** CRUD, unggah foto (EXIF dihapus, pola Evidence), pencarian full-text + filter (mode/kategori/kecamatan), kategori terlarang ditolak. **DoD:** verifikasi live untuk buat/cari/tutup. Tawaran lingkaran keluarga tidak bocor ke akun luar.
-- [ ] **MK-04 — Kesepakatan & serah-terima.** Ajukan/setujui/tolak/batal, revisi syarat harus disetujui ulang, chat terikat kesepakatan, konfirmasi serah-terima kedua pihak, nomor HP baru terbuka setelah DISEPAKATI. **DoD:** e2e untuk alur JUAL, BERI, dan PINJAM sampai SELESAI. Satu pihak saja tidak bisa menyelesaikan.
-- [ ] **MK-05 — UI web MVP.** Pasang tawaran dalam 3 langkah, beranda Market (filter lingkaran), detail tawaran dengan **label hubungan** ("sepupu dari pihak ayah"), halaman kesepakatan dengan linimasa status. **DoD:** typecheck + eslint bersih. Alur 3 langkah selesai tanpa field yang tidak relevan.
-- [ ] **MK-06 — Bukti kesepakatan.** Snapshot final + nomor unik, dapat diunduh (PDF/gambar) dan dibagikan. **DoD:** bukti memuat pihak, objek, nilai, tanggal, foto kondisi, dan riwayat konfirmasi.
+- [x] **MK-03 — Service + endpoint tawaran.** CRUD, unggah foto (EXIF dihapus, pola Evidence), pencarian full-text + filter (mode/kategori/kecamatan), kategori terlarang ditolak. **DoD:** verifikasi live untuk buat/cari/tutup. Tawaran lingkaran keluarga tidak bocor ke akun luar.
+- [x] **MK-04 — Kesepakatan & serah-terima.** Ajukan/setujui/tolak/batal, revisi syarat harus disetujui ulang, chat terikat kesepakatan, konfirmasi serah-terima kedua pihak, nomor HP baru terbuka setelah DISEPAKATI. **DoD:** e2e untuk alur JUAL, BERI, dan PINJAM sampai SELESAI. Satu pihak saja tidak bisa menyelesaikan.
+- [x] **MK-05 — UI web MVP.** Pasang tawaran dalam 3 langkah, beranda Market (filter lingkaran), detail tawaran dengan **label hubungan** ("sepupu dari pihak ayah"), halaman kesepakatan dengan linimasa status. **DoD:** typecheck + eslint bersih. Alur 3 langkah selesai tanpa field yang tidak relevan.
+- [x] **MK-06 — Bukti kesepakatan.** Snapshot final + nomor unik, dapat diunduh (PDF/gambar) dan dibagikan. **DoD:** bukti memuat pihak, objek, nilai, tanggal, foto kondisi, dan riwayat konfirmasi.
 
 #### Tahap 2 — Mode lengkap
 

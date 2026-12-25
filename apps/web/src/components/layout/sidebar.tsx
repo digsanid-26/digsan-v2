@@ -18,6 +18,7 @@ import {
   Coins,
   Bot,
   HeartHandshake,
+  Store,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -30,6 +31,7 @@ const navItems = [
   { href: '/kredit-ai', label: 'Kredit AI', icon: Coins },
   { href: '/asisten', label: 'Asisten', icon: Bot },
   { href: '/ibadah', label: 'Ibadah', icon: HeartHandshake },
+  { href: '/market', label: 'Market', icon: Store },
   { href: '/notifications', label: 'Notifikasi', icon: Bell },
 ];
 
