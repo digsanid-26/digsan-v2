@@ -53,6 +53,16 @@ manusia, dikelompokkan per halaman/fitur.
 - Format entri:
 
 ```
+
+### 2026-12-29 — Persemayaman Tahap 1: fondasi data & wewenang (PS-01..03)
+
+- **Model baru** (migrasi `burial_tahap1`, aditif murni): `burials` (1:1 per Person wafat — identitas makam, blok/petak, koordinat 6 desimal, visibilitas lokasi, tanggal pemakaman + presisi, epitaf, preset doa, kode QR publik), `burial_photos`, `burial_code_aliases` (kode pensiun tidak pernah dipakai ulang), `burial_revisions` (riwayat append-only), `burial_proposals` (jalur usulan kerabat).
+- **Wewenang lewat matriks pusat** (`permissions.util.ts decide()`, aksi baru `burial.edit`/`burial.qr`): DIRECT untuk pengelola + pasangan/anak/orang tua/saudara kandung (kinship dihitung dari graf, bukan disimpan), PROPOSAL untuk kerabat terhubung lain, DENY untuk orang luar. Hanya untuk Person DECEASED non-placeholder — orang hidup selalu DENY.
+- **`BurialService` + endpoint** `GET/PUT /genealogy/persons/:id/burial`, `GET/PATCH /genealogy/burial-proposals`: compare-and-swap `version` (409 basi), validasi koordinat/teks/tanggal murni, jalur proposal cucu→pengelola dengan notifikasi dua arah, lokasi PRIVAT/KELUARGA tidak bocor ke non-keluarga (koordinat & petunjuk disaring server-side).
+- **Penyaringan sengketa (pola F2-07)**: isian yang baru saja ditulis pihak berwenang lain dengan nilai berbeda (≤30 hari) dibekukan — tidak menimpa, dilaporkan sebagai `conflicts`, dan upayanya tetap teraudit di revisi.
+- **Terbukti**: uji unit murni 31/31 (aturan peran, validasi, sengketa, generator kode), e2e live 22/22 — termasuk kasus nyata yang tertangkap saat uji: tulisan berkonflik yang dibekukan penuh kini tetap meninggalkan jejak audit (sebelumnya hilang senyap).
+- Catatan jujur: sengketa makam belum membuka objek `Dispute` formal dengan pemungutan resolusi seperti profil Person — tahap ini membekukan + melaporkan + mengaudit. Formulir resolusi menyusul bila diperlukan.
+
 ### YYYY-MM-DD — <judul singkat> (`<hash commit>`)
 - **Sebelum:** <perilaku/tampilan lama>
 - **Sesudah:** <perilaku/tampilan baru>

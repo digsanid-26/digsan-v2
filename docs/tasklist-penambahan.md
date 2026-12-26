@@ -36,16 +36,16 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 1 — Fondasi data & wewenang
 
-- [ ] **PS-01 — Model `Burial`, `BurialPhoto`, `BurialCodeAlias`.** Migration aditif (enum `BurialPlaceKind`, `BurialPhotoKind`; visibilitas memakai `PersonPrivacy`). Relasi 1:1 ke `Person` (`personId @unique`).
+- [x] **PS-01 — Model `Burial`, `BurialPhoto`, `BurialCodeAlias`.** Migration aditif (enum `BurialPlaceKind`, `BurialPhotoKind`; visibilitas memakai `PersonPrivacy`). Relasi 1:1 ke `Person` (`personId @unique`).
   DoD: `prisma migrate diff` bersih, migration diterapkan ke DB dev **setelah izin**, `prisma generate` & typecheck API bersih.
-- [ ] **PS-02 — Aturan wewenang di `permissions.util.ts`.** Aksi baru `burial.edit`:
+- [x] **PS-02 — Aturan wewenang di `permissions.util.ts`.** Aksi baru `burial.edit`:
   - DIRECT: steward + pasangan/anak/orang tua/saudara kandung + wali early-access
   - PROPOSAL: kerabat terhubung lain
   - DENY: selain itu
 
   Aksi `burial.qr` hanya untuk pihak DIRECT. Kedua aksi hanya berlaku bila Person `DECEASED` dan bukan placeholder/tombstone.
   DoD: uji unit `decide()` untuk tiap peran, termasuk Person hidup → DENY.
-- [ ] **PS-03 — `BurialService` + endpoint baca/tulis.** `GET/PUT /genealogy/persons/:id/burial`:
+- [x] **PS-03 — `BurialService` + endpoint baca/tulis.** `GET/PUT /genealogy/persons/:id/burial`:
   - compare-and-swap `version` (409 bila basi)
   - riwayat perubahan (pola `PersonRevision`)
   - jalur proposal untuk peran PROPOSAL

@@ -15,7 +15,9 @@ export type Action =
   | 'person.edit'            // profile fields (name, dates, photo, …)
   | 'person.manageStewards'  // appoint/remove co-stewards (wali bersama)
   | 'merge.decide'           // approve/reject merging this person with another
-  | 'relation.confirm';      // confirm a relationship touching this person
+  | 'relation.confirm'       // confirm a relationship touching this person
+  | 'burial.edit'            // write burial/resting-place data (PS-02)
+  | 'burial.qr';             // activate/regenerate/download the burial QR code (PS-02)
 
 export type StewardRoleT = 'OWNER' | 'PRIMARY' | 'CO_STEWARD' | 'GUARDIAN';
 
@@ -39,6 +41,10 @@ export interface PersonContext {
   actorHasConsent: boolean;
   /** The person lies within the actor's family neighbourhood. */
   inActorFamily: boolean;
+  /** Placeholder profiles have no burial (PS-02). */
+  isPlaceholder?: boolean;
+  /** Kinship code of the deceased TO the actor (PARENT/CHILD/PARTNER/SIBLING_FULL/…), null when unrelated. */
+  kinshipToActor?: string | null;
 }
 
 export interface PermissionResult {
@@ -95,6 +101,22 @@ export function decide(actor: Actor, action: Action, p: PersonContext): Permissi
       if (isGuardianOfEarlyAccess) return allow('Wali akun early access');
       if (stewardRole) return allow('Pengelola data');
       return deny('Bukan pengelola orang ini');
+    }
+
+    case 'burial.edit':
+    case 'burial.qr': {
+      // PS-02 — resting-place data belongs to the deceased's closest circle.
+      if (p.vitalStatus !== 'DECEASED') return deny('Persemayaman hanya untuk orang yang sudah wafat');
+      if (p.isPlaceholder) return deny('Profil pengganti tidak memiliki persemayaman');
+      const closest = ['PARTNER', 'CHILD', 'PARENT', 'SIBLING_FULL'];
+      const direct =
+        !!stewardRole || isGuardianOfEarlyAccess ||
+        (!!p.kinshipToActor && closest.includes(p.kinshipToActor));
+      if (direct) return allow(stewardRole ? 'Pengelola almarhum/almarhumah' : isGuardianOfEarlyAccess ? 'Wali akun early access' : 'Kerabat terdekat almarhum/almarhumah');
+      if (action === 'burial.qr') return deny('Hanya pengelola dan kerabat terdekat');
+      // burial.edit: other connected relatives may propose.
+      if (p.kinshipToActor || p.inActorFamily) return propose('Kerabat terdekat yang menyetujui perubahan');
+      return deny('Bukan anggota keluarga');
     }
   }
 }

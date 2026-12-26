@@ -15,6 +15,7 @@ import { FamilyUnitService } from './family-unit.service';
 import { GraphWriteService } from './graph-write.service';
 import { InviteService } from './invite.service';
 import { EvidenceService } from './evidence.service';
+import { BurialService } from './burial.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
@@ -39,6 +40,16 @@ class ProposeChangeDto {
 class MergeDecisionDto {
   @IsBoolean()
   approve!: boolean;
+}
+
+class BurialProposalDecisionDto {
+  @IsBoolean()
+  approve!: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  note?: string;
 }
 
 class PrivacyDto {
@@ -206,6 +217,7 @@ export class GenealogyController {
     private readonly writes: GraphWriteService,
     private readonly invites: InviteService,
     private readonly evidence: EvidenceService,
+    private readonly burials: BurialService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -430,6 +442,43 @@ export class GenealogyController {
   @ApiOperation({ summary: 'Withdraw my pending proposal' })
   async withdrawProposal(@CurrentUser('id') userId: string, @Param('id') id: string) {
     return this.proposals.withdraw(userId, id);
+  }
+
+  // ─── PS-03 — persemayaman ────────────────────────────────────
+
+  @Get('persons/:personId/burial')
+  @ApiOperation({ summary: 'Burial data of a deceased person for the editor, with my permissions (PS-03)' })
+  async getBurial(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
+    return this.burials.getForEditor({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Put('persons/:personId/burial')
+  @ApiOperation({ summary: 'Create/update burial data: DIRECT applies with CAS on version, PROPOSAL queues a proposal (PS-03)' })
+  async putBurial(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('personId') personId: string,
+    @Body() dto: Record<string, unknown>,
+  ) {
+    return this.burials.upsert({ userId, roles: roles ?? [] }, personId, dto as never);
+  }
+
+  @Get('burial-proposals')
+  @ApiOperation({ summary: 'Burial change proposals waiting for my decision (incoming) or sent by me (outgoing) (PS-03)' })
+  @ApiQuery({ name: 'box', required: false, enum: ['incoming', 'outgoing'] })
+  async burialProposals(@CurrentUser('id') userId: string, @Query('box') box?: string) {
+    return this.burials.proposals({ userId, roles: [] }, box === 'outgoing' ? 'outgoing' : 'incoming');
+  }
+
+  @Patch('burial-proposals/:id')
+  @ApiOperation({ summary: 'Approve or reject a burial proposal (DIRECT parties of the deceased only) (PS-03)' })
+  async decideBurialProposal(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() dto: BurialProposalDecisionDto,
+  ) {
+    return this.burials.decideProposal({ userId, roles: roles ?? [] }, id, dto.approve, dto.note);
   }
 
   @Get('persons/:personId/permissions')

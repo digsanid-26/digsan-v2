@@ -1,0 +1,255 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../common/database/prisma.service';
+import { NotificationService } from '../notification/notification.service';
+import type { Db } from './graph.repository';
+import { PermissionService } from './permission.service';
+import type { Actor } from './permissions.util';
+import { burialConflicts, diffBurial, pickEditable, validateBurial, type BurialInput, type BurialRevisionRow } from './burial.util';
+
+const PROPOSAL_EXPIRES_DAYS = 30;
+
+/**
+ * PS-03 — burial (persemayaman) data of a deceased Person.
+ *
+ * Authority always goes through PermissionService decide() with the new
+ * actions 'burial.edit'/'burial.qr' — never hand-rolled checks. Writes are
+ * compare-and-swap on `version`, audited in BurialRevision (append-only),
+ * and screened for manager-vs-manager conflicts (pola F2-07): a field that
+ * another entitled person set to a different value within 30 days is frozen
+ * instead of overwritten, and reported back to the caller.
+ */
+@Injectable()
+export class BurialService {
+  private readonly logger = new Logger(BurialService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissions: PermissionService,
+    private readonly notifications: NotificationService,
+  ) {}
+
+  /** Deceased, non-placeholder, non-tombstone person or throw. */
+  private async personOrThrow(personId: string, db: Db = this.prisma) {
+    const p = await db.person.findUnique({
+      where: { id: personId },
+      select: { id: true, displayName: true, vitalStatus: true, isPlaceholder: true, mergedIntoId: true },
+    });
+    if (!p || p.mergedIntoId) throw new NotFoundException('Orang tidak ditemukan');
+    return p;
+  }
+
+  /** Data for the editor. Location is stripped for viewers outside the family when not PUBLIC. */
+  async getForEditor(actor: Actor, personId: string) {
+    const person = await this.personOrThrow(personId);
+    const edit = await this.permissions.can(actor, 'burial.edit', personId);
+    const qr = await this.permissions.can(actor, 'burial.qr', personId);
+    const burial = await this.prisma.burial.findUnique({
+      where: { personId },
+      include: { photos: { orderBy: { sortOrder: 'asc' } } },
+    });
+    if (!burial) return { person, burial: null, permission: { edit, qr } };
+
+    // Viewers who are neither DIRECT nor PROPOSAL only see a PUBLIC location.
+    const familyViewer = edit.decision !== 'DENY';
+    const hideLocation = !familyViewer && burial.locationVisibility !== 'PUBLIC';
+    const shaped = hideLocation
+      ? { ...burial, latitude: null, longitude: null, accuracyM: null, directions: null, locationHidden: true }
+      : { ...burial, locationHidden: false };
+    return { person, burial: shaped, permission: { edit, qr } };
+  }
+
+  /**
+   * Create or update burial data. DIRECT applies immediately; PROPOSAL queues
+   * a BurialProposal (the caller reads `proposed`/`proposalId` in the response).
+   * Updates are compare-and-swap on `version` (409 when stale).
+   */
+  async upsert(actor: Actor, personId: string, input: BurialInput & { version?: number; note?: string }) {
+    const person = await this.personOrThrow(personId);
+    if (person.vitalStatus !== 'DECEASED') throw new BadRequestException('Persemayaman hanya untuk orang yang sudah wafat');
+    if (person.isPlaceholder) throw new BadRequestException('Profil pengganti tidak memiliki persemayaman');
+
+    const errors = validateBurial(input);
+    if (errors.length) throw new BadRequestException(errors.join('; '));
+    const fields = pickEditable(input);
+    if (!Object.keys(fields).length) throw new BadRequestException('Tidak ada perubahan');
+
+    const decision = await this.permissions.can(actor, 'burial.edit', personId);
+    if (decision.decision === 'DENY') throw new ForbiddenException(decision.reason);
+
+    if (decision.decision === 'PROPOSAL') {
+      const id = await this.prisma.$transaction(async (tx) => {
+        await tx.burialProposal.updateMany({
+          where: { personId, proposerId: actor.userId, status: 'PENDING' },
+          data: { status: 'SUPERSEDED', decidedAt: new Date() },
+        });
+        const p = await tx.burialProposal.create({
+          data: {
+            personId, proposerId: actor.userId, payload: fields as never,
+            note: input.note?.slice(0, 500) ?? null,
+            expiresAt: new Date(Date.now() + PROPOSAL_EXPIRES_DAYS * 86_400_000),
+          },
+        });
+        return p.id;
+      });
+      this.notifyProposalCreated(id).catch((e) => this.logger.warn(`notifikasi usulan makam: ${e.message}`));
+      return { proposed: true, proposalId: id };
+    }
+
+    return this.applyDirect(actor, personId, fields, input);
+  }
+
+  /** DIRECT write with CAS + dispute screening + audit. Used by upsert and by proposal approval. */
+  private async applyDirect(actor: Actor, personId: string, fields: Record<string, unknown>, input: { version?: number; note?: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.burial.findUnique({ where: { personId } });
+
+      if (!existing) {
+        // Creation: no version required (or 0).
+        if (input.version != null && input.version !== 0) throw new ConflictException('Data makam belum ada — muat ulang');
+        const created = await tx.burial.create({
+          data: { ...fields, personId, createdById: actor.userId } as never,
+        });
+        await tx.burialRevision.create({
+          data: { burialId: created.id, actorId: actor.userId, fields: diffBurial(null, fields) as never, note: input.note?.slice(0, 500) ?? 'Pencatatan awal' },
+        });
+        return { proposed: false, burial: created, conflicts: {} };
+      }
+
+      // Update: compare-and-swap.
+      if (input.version == null) throw new BadRequestException('version wajib untuk mengubah data makam');
+      if (input.version !== existing.version) throw new ConflictException('Data makam sudah berubah — muat ulang sebelum menyimpan');
+
+      const diff = diffBurial(existing as unknown as Record<string, unknown>, fields);
+      if (!Object.keys(diff).length) return { proposed: false, burial: existing, conflicts: {} };
+
+      // Dispute screening (pola F2-07): freeze fields another manager recently set differently.
+      const revisions = await tx.burialRevision.findMany({
+        where: { burialId: existing.id },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+      const managers = new Set<string>([
+        ...(await tx.personSteward.findMany({ where: { personId }, select: { userId: true } })).map((s) => s.userId),
+        ...revisions.map((r) => r.actorId), // only DIRECT parties can ever write revisions
+      ]);
+      const frozen = burialConflicts(diff, revisions as unknown as BurialRevisionRow[], actor.userId, managers);
+      const writeFields = { ...fields };
+      for (const f of frozen.keys()) delete writeFields[f];
+
+      let burial = existing;
+      const appliedDiff = diffBurial(existing as unknown as Record<string, unknown>, writeFields);
+      if (Object.keys(appliedDiff).length) {
+        const cas = await tx.burial.updateMany({
+          where: { id: existing.id, version: existing.version },
+          data: { ...writeFields, version: { increment: 1 } } as never,
+        });
+        if (!cas.count) throw new ConflictException('Data makam sudah berubah — muat ulang sebelum menyimpan');
+        burial = { ...existing, ...writeFields, version: existing.version + 1 } as never;
+      }
+      // Every write attempt is audited — even a fully frozen one, so a relative
+      // trying to overwrite another's fresh entry never passes silently. Frozen
+      // values live only in the note: `fields` records what was APPLIED, and the
+      // conflict screen reads `fields` to decide "the last writer".
+      if (Object.keys(appliedDiff).length || frozen.size) {
+        await tx.burialRevision.create({
+          data: {
+            burialId: existing.id, actorId: actor.userId,
+            fields: appliedDiff as never,
+            note: [
+              input.note?.slice(0, 400) ?? null,
+              frozen.size ? `${frozen.size} isian dibekukan karena berbeda dengan tulisan kerabat lain: ${[...frozen.keys()].join(', ')}` : null,
+            ].filter(Boolean).join(' — ') || null,
+          },
+        });
+      }
+
+      const conflicts: Record<string, unknown> = {};
+      for (const [f, v] of frozen) conflicts[f] = v;
+      return { proposed: false, burial, conflicts };
+    });
+  }
+
+  /** Proposal inbox/outbox. */
+  async proposals(actor: Actor, box: 'incoming' | 'outgoing') {
+    if (box === 'outgoing') {
+      return this.prisma.burialProposal.findMany({
+        where: { proposerId: actor.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+    }
+    // Incoming: pending proposals for persons the actor may DIRECT-edit.
+    const managed = await this.permissions.managedPersonIds(actor.userId);
+    const rows = await this.prisma.burialProposal.findMany({
+      where: { status: 'PENDING', personId: { in: managed } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    // Close relatives who are no steward also decide — filter precisely.
+    const out = [];
+    for (const r of rows) {
+      const d = await this.permissions.can(actor, 'burial.edit', r.personId);
+      if (d.decision === 'DIRECT') out.push(r);
+    }
+    return out;
+  }
+
+  /** Approve → apply payload as the approver (screened + audited). Reject → close with note. */
+  async decideProposal(actor: Actor, proposalId: string, approve: boolean, note?: string) {
+    const p = await this.prisma.burialProposal.findUnique({ where: { id: proposalId } });
+    if (!p || p.status !== 'PENDING') throw new NotFoundException('Usulan tidak ditemukan atau sudah diputuskan');
+    if (p.proposerId === actor.userId) throw new BadRequestException('Anda tidak dapat memutuskan usulan sendiri');
+    const decision = await this.permissions.can(actor, 'burial.edit', p.personId);
+    if (decision.decision !== 'DIRECT') throw new ForbiddenException('Hanya pengelola dan kerabat terdekat yang memutuskan');
+
+    if (!approve) {
+      await this.prisma.burialProposal.update({
+        where: { id: proposalId },
+        data: { status: 'REJECTED', decidedById: actor.userId, decidedAt: new Date() },
+      });
+      this.notifyProposalDecided(proposalId, false).catch(() => undefined);
+      return { status: 'REJECTED' };
+    }
+
+    const payload = { ...(p.payload as Record<string, unknown>) };
+    const burial = await this.prisma.burial.findUnique({ where: { personId: p.personId }, select: { version: true } });
+    const result = await this.applyDirect(actor, p.personId, payload, { version: burial?.version ?? 0, note: note?.slice(0, 400) ?? 'Dari usulan kerabat' });
+    await this.prisma.burialProposal.update({
+      where: { id: proposalId },
+      data: { status: 'APPROVED', decidedById: actor.userId, decidedAt: new Date() },
+    });
+    this.notifyProposalDecided(proposalId, true).catch(() => undefined);
+    return { status: 'APPROVED', ...result };
+  }
+
+  private async notifyProposalCreated(proposalId: string) {
+    const p = await this.prisma.burialProposal.findUnique({ where: { id: proposalId } });
+    if (!p) return;
+    const [person, proposer] = await Promise.all([
+      this.prisma.person.findUnique({ where: { id: p.personId }, select: { displayName: true } }),
+      this.prisma.user.findUnique({ where: { id: p.proposerId }, select: { name: true } }),
+    ]);
+    const msg = `${proposer?.name ?? 'Kerabat'} mengusulkan data persemayaman untuk "${person?.displayName}".`;
+    for (const userId of await this.permissions.approvers([p.personId])) {
+      if (userId === p.proposerId) continue;
+      this.notifications.create({
+        userId, type: 'SYSTEM' as never, title: 'Usulan data persemayaman', message: msg,
+        data: { kind: 'BURIAL_PROPOSAL', proposalId },
+      }).catch(() => undefined);
+    }
+  }
+
+  private async notifyProposalDecided(proposalId: string, approved: boolean) {
+    const p = await this.prisma.burialProposal.findUnique({ where: { id: proposalId } });
+    if (!p) return;
+    const person = await this.prisma.person.findUnique({ where: { id: p.personId }, select: { displayName: true } });
+    const msg = approved
+      ? `Usulan data persemayaman untuk "${person?.displayName}" disetujui.`
+      : `Usulan data persemayaman untuk "${person?.displayName}" tidak disetujui.`;
+    this.notifications.create({
+      userId: p.proposerId, type: 'SYSTEM' as never,
+      title: approved ? 'Usulan persemayaman disetujui' : 'Usulan persemayaman ditolak',
+      message: msg, data: { kind: 'BURIAL_PROPOSAL_RESULT', proposalId, status: p.status },
+    }).catch(() => undefined);
+  }
+}

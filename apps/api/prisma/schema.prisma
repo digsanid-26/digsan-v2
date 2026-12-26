@@ -393,6 +393,7 @@ model Person {
   legacyNodes LegacyNodeMap[]
   invites     PersonInvite[]
   notes       PersonNote[]
+  burial      Burial?
 
   @@index([displayName])
   @@index([mergedIntoId])
@@ -612,6 +613,22 @@ enum PersonPrivacy {
   PUBLIC
   FAMILY
   PRIVATE
+}
+
+enum BurialPlaceKind {
+  PUBLIC_CEMETERY
+  FAMILY_GRAVE
+  WAQF_CEMETERY
+  HEROES_CEMETERY
+  COLUMBARIUM
+  SCATTERED
+  OTHER
+}
+
+enum BurialPhotoKind {
+  GRAVE
+  HEADSTONE
+  SURROUNDING
 }
 
 enum ParentageKind {
@@ -2949,4 +2966,102 @@ model CoopSetting {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("coop_settings")
+}
+
+/// PS-01 — tempat peristirahatan terakhir seorang Person wafat. Satu per orang.
+/// Kode QR publik tidak pernah dipakai ulang; kode pensiun masuk BurialCodeAlias.
+model Burial {
+  id                  String          @id @default(cuid())
+  personId            String          @unique @map("person_id")
+  placeKind           BurialPlaceKind @default(PUBLIC_CEMETERY) @map("place_kind")
+  cemeteryName        String?         @map("cemetery_name")
+  address             String?
+  region              String?
+  block               String?
+  plotRow             String?         @map("plot_row")
+  plotNumber          String?         @map("plot_number")
+  directions          String?
+  latitude            Decimal?        @db.Decimal(9, 6)
+  longitude           Decimal?        @db.Decimal(9, 6)
+  accuracyM           Int?            @map("accuracy_m")
+  locationVisibility  PersonPrivacy   @default(PUBLIC) @map("location_visibility")
+  burialDate          DateTime?       @map("burial_date")
+  burialDatePrecision DatePrecision   @default(UNKNOWN) @map("burial_date_precision")
+  showHijri           Boolean         @default(false) @map("show_hijri")
+  epitaph             String?
+  prayerPreset        String?         @map("prayer_preset")
+  showNasab           Boolean         @default(true) @map("show_nasab")
+  allowIndexing       Boolean         @default(false) @map("allow_indexing")
+  publicCode          String?         @unique @map("public_code")
+  qrInstalledAt       DateTime?       @map("qr_installed_at")
+  createdById         String          @map("created_by_id")
+  version             Int             @default(0)
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  photos BurialPhoto[]
+
+  @@map("burials")
+}
+
+model BurialPhoto {
+  id           String          @id @default(cuid())
+  burialId     String          @map("burial_id")
+  url          String
+  kind         BurialPhotoKind @default(GRAVE)
+  caption      String?
+  sortOrder    Int             @default(0) @map("sort_order")
+  isPrimary    Boolean         @default(false) @map("is_primary")
+  uploadedById String          @map("uploaded_by_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  burial Burial @relation(fields: [burialId], references: [id], onDelete: Cascade)
+
+  @@index([burialId, sortOrder])
+  @@map("burial_photos")
+}
+
+/// Kode QR lama yang sudah diganti/dinonaktifkan, supaya plakat lama menampilkan
+/// "QR ini sudah diganti" dan tidak pernah menunjuk ke orang lain.
+model BurialCodeAlias {
+  code      String   @id
+  burialId  String   @map("burial_id")
+  retiredAt DateTime @default(now()) @map("retired_at")
+
+  @@map("burial_code_aliases")
+}
+
+
+/// Usulan perubahan data makam dari kerabat yang hanya berwenang PROPOSAL.
+/// Diputuskan oleh pihak DIRECT (pengelola/kerabat terdekat).
+model BurialProposal {
+  id          String         @id @default(cuid())
+  personId    String         @map("person_id")
+  proposerId  String         @map("proposer_id")
+  payload     Json
+  note        String?
+  status      ProposalStatus @default(PENDING)
+  decidedById String?        @map("decided_by_id")
+  decidedAt   DateTime?      @map("decided_at")
+  expiresAt   DateTime       @map("expires_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  @@index([personId, status])
+  @@index([proposerId, status])
+  @@map("burial_proposals")
+}
+
+/// Riwayat perubahan data makam — hanya ditambah, tidak pernah dihapus/diubah.
+model BurialRevision {
+  id        String   @id @default(cuid())
+  burialId  String   @map("burial_id")
+  actorId   String   @map("actor_id")
+  fields    Json
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([burialId, createdAt])
+  @@map("burial_revisions")
 }

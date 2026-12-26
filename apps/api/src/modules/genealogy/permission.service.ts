@@ -2,6 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../../common/database/prisma.service';
 import type { Db } from './graph.repository';
 import { GenealogyService } from './genealogy.service';
+import { GraphRepository } from './graph.repository';
+import { relationOf } from './graph-rules.util';
 import { approversFor, decide, type Action, type Actor, type PermissionResult, type PersonContext } from './permissions.util';
 
 /**
@@ -14,13 +16,14 @@ export class PermissionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly genealogy: GenealogyService,
+    private readonly graph?: GraphRepository,
   ) {}
 
   async context(actorId: string | null, personId: string, opts: { family?: boolean } = {}, db: Db = this.prisma): Promise<PersonContext> {
     const p = await db.person.findUnique({
       where: { id: personId },
       select: {
-        id: true, userId: true, vitalStatus: true, mergedIntoId: true, createdById: true,
+        id: true, userId: true, vitalStatus: true, mergedIntoId: true, createdById: true, isPlaceholder: true,
         stewards: { select: { userId: true, role: true } },
         user: { select: { status: true, createdById: true } },
       },
@@ -42,12 +45,29 @@ export class PermissionService {
       stewards,
       actorHasConsent,
       inActorFamily,
+      isPlaceholder: p.isPlaceholder,
     };
+  }
+
+  /**
+   * PS-02 — kinship code of `personId` TO the actor ("who is the deceased to me?").
+   * Null when unrelated or either side has no graph presence.
+   */
+  async kinshipToActor(actorId: string | null, personId: string, db: Db = this.prisma): Promise<string | null> {
+    if (!actorId || !this.graph) return null;
+    const ego = await db.person.findUnique({ where: { userId: actorId }, select: { id: true } });
+    if (!ego || ego.id === personId) return ego?.id === personId ? 'SELF' : null;
+    const ids = await this.graph.relationSubgraphIds(ego.id, personId, 40, db);
+    if (!ids.includes(personId)) return null;
+    const g = await this.graph.loadGraph(ids, db);
+    return relationOf(g, ego.id, personId)?.code ?? null;
   }
 
   async can(actor: Actor, action: Action, personId: string): Promise<PermissionResult> {
     // Only edits distinguish relatives (PROPOSAL) from strangers (DENY).
-    return decide(actor, action, await this.context(actor.userId, personId, { family: action === 'person.edit' }));
+    const ctx = await this.context(actor.userId, personId, { family: action === 'person.edit' });
+    if (action.startsWith('burial.')) ctx.kinshipToActor = await this.kinshipToActor(actor.userId, personId);
+    return decide(actor, action, ctx);
   }
 
   /** Throws unless the actor may do `action` directly. */

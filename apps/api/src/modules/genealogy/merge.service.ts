@@ -46,7 +46,7 @@ export class MergeService {
   /** For scripts without the Nest container (no notifications). */
   static standalone(prisma: PrismaService, graph: GraphRepository) {
     const noop: Notifier = { create: async () => null as any, sendPushSafe: async () => undefined };
-    const permissions = new PermissionService(prisma, new GenealogyService(prisma, graph));
+    const permissions = new PermissionService(prisma, new GenealogyService(prisma, graph), graph);
     return new MergeService(prisma, graph, noop as NotificationService, permissions, RelationService.standalone(prisma, permissions), new FamilyUnitService(prisma, graph));
   }
 
