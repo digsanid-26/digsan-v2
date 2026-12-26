@@ -1,5 +1,11 @@
 
+## 2026-12-26 — Koperasi: pewarisan (KP-12)
 
+- **Hak tidak hilang diam-diam**: saat pengurus mencatat wafatnya anggota, hak ekonominya (simpanan per jenis + penyertaan akad aktif) **dibekukan dalam snapshot permanen** saat itu juga — hanya entri terkonfirmasi dua mata yang berhitung. Pencatatan wafat wajib bercatatan memadai; status WAFAT satu arah, tidak dapat dibuka kembali (teruji).
+- **Dua jalan penyelesaian, keduanya bercatatan dan final**: (1) **dilanjutkan ke keanggotaan ahli waris** — ahli waris harus menjadi anggota aktif lebih dahulu lewat permohonan biasa (KP-03); saldo berpindah persis bergaya jurnal, penyertaan lama diterminasi DIWARISKAN lewat adendum (bukan disunting!) dan hak terbit sebagai penyertaan baru dengan nilai/nisbah sama; (2) **dicairkan di luar aplikasi** — wajib catatan lengkap kepada siapa dan bagaimana diserahkan.
+- **Pagar yang teruji**: pengurus tidak dapat memutuskan waris yang melibatkan dirinya; ahli waris tidak dapat berupa pewaris sendiri; waris terselesaikan tidak dapat dibuka kembali; tidak ada hak yang cair dua kali; pagar nisbah 100% tetap berlaku bagi penyertaan warisan.
+- **Verifikasi**: e2e live **21/21 PASS** (`verify-coop5.js`), unit aturan murni 43/43, typecheck API+web bersih. UI: seksi Pewarisan di `/koperasi` (pengurus) — pencatatan wafat, register waris terbaca, aksi lanjutkan/cairkan dengan penegasan "tidak dapat dibuka kembali" di tombolnya.
+- Catatan jujur: pagu "jumlah ahli waris" dan pembagian menurut faraid/kompromi keluarga adalah keputusan keluarga dan AD — aplikasi sengaja tidak memutuskan, hanya mencatat keputusan yang diambil manusia.
 
 ## 2026-12-26 — Koperasi: mesin SHU + distribusi bagi hasil (KP-10/11)
 

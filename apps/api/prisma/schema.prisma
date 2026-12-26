@@ -2666,6 +2666,8 @@ model CoopMember {
   coopAttendances CoopAttendance[]
   coopVetos       CoopVeto[]
   unitManagers    CoopUnitManager[]
+  inheritance     CoopInheritance?  @relation("DeceasedMember")
+  heirOf          CoopInheritance[] @relation("HeirMember")
 
   @@index([status])
   @@map("coop_members")
@@ -2816,6 +2818,29 @@ model CoopParticipation {
 
   @@index([unitId, status])
   @@map("coop_participations")
+}
+
+model CoopInheritance {
+  id              String   @id @default(cuid())
+  memberId        String   @unique @map("member_id") // satu alur waris per anggota
+  member          CoopMember @relation("DeceasedMember", fields: [memberId], references: [id], onDelete: Cascade)
+  heirName        String?  @map("heir_name")
+  heirRelation    String?  @map("heir_relation")
+  heirPhone       String?  @map("heir_phone")
+  savingsSnapshot Json     @map("savings_snapshot") // saldo per jenis saat wafat — dibekukan
+  akadSnapshot    Json     @map("akad_snapshot") // akad aktif saat wafat — dibekukan
+  totalSavings    Decimal  @map("total_savings") @db.Decimal(16, 2)
+  totalAkad       Decimal  @map("total_akad") @db.Decimal(16, 2)
+  status          String   @default("TERCATAT") // TERCATAT | DILANJUTKAN | DICAIRKAN
+  heirMemberId    String?  @map("heir_member_id")
+  heirMember      CoopMember? @relation("HeirMember", fields: [heirMemberId], references: [id], onDelete: SetNull)
+  note            String?
+  resolutionNote  String?  @map("resolution_note")
+  createdById     String?  @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  resolvedAt      DateTime? @map("resolved_at")
+
+  @@map("coop_inheritances")
 }
 
 model CoopShuRun {

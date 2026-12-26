@@ -239,3 +239,42 @@ describe('KP-09 — akad syirkah (aturan murni)', () => {
     expect(validateAdendum('NGACO', 'Alasan yang cukup panjang untuk lulus').ok).toBe(false);
   });
 });
+
+import {
+  computeInheritanceSavings, canContinueInheritance, validateDeceaseNote,
+} from './coop-rules.util';
+
+describe('KP-12 — pewarisan (aturan murni)', () => {
+  it('saldo warisan per jenis: setor dikurangi tarik, tidak pernah negatif', () => {
+    const out = computeInheritanceSavings([
+      { kind: 'POKOK', direction: 'SETOR', amount: 100000 },
+      { kind: 'WAJIB', direction: 'SETOR', amount: 50000 },
+      { kind: 'WAJIB', direction: 'SETOR', amount: 50000 },
+      { kind: 'SUKARELA', direction: 'SETOR', amount: 200000 },
+      { kind: 'SUKARELA', direction: 'TARIK', amount: 50000 },
+    ]);
+    expect(out).toEqual({ POKOK: 100000, WAJIB: 100000, SUKARELA: 150000 });
+  });
+
+  it('tarik berlebih tidak menghasilkan saldo negatif', () => {
+    const out = computeInheritanceSavings([
+      { kind: 'SUKARELA', direction: 'SETOR', amount: 100000 },
+      { kind: 'SUKARELA', direction: 'TARIK', amount: 150000 },
+    ]);
+    expect(out.SUKARELA).toBe(0);
+  });
+
+  it('melanjutkan warisan: ahli waris harus anggota aktif dan bukan pewaris', () => {
+    expect(canContinueInheritance({ deceasedStatus: 'WAFAT', heirMemberStatus: 'ANGGOTA', sameMember: false, alreadyResolved: false }).ok).toBe(true);
+    expect(canContinueInheritance({ deceasedStatus: 'WAFAT', heirMemberStatus: 'CALON', sameMember: false, alreadyResolved: false }).ok).toBe(false);
+    expect(canContinueInheritance({ deceasedStatus: 'WAFAT', heirMemberStatus: 'ANGGOTA', sameMember: true, alreadyResolved: false }).ok).toBe(false);
+    expect(canContinueInheritance({ deceasedStatus: 'ANGGOTA', heirMemberStatus: 'ANGGOTA', sameMember: false, alreadyResolved: false }).ok).toBe(false);
+    expect(canContinueInheritance({ deceasedStatus: 'WAFAT', heirMemberStatus: 'ANGGOTA', sameMember: false, alreadyResolved: true }).ok).toBe(false);
+  });
+
+  it('pencatatan wafat tanpa catatan memadai ditolak', () => {
+    expect(validateDeceaseNote('').ok).toBe(false);
+    expect(validateDeceaseNote('wafat').ok).toBe(false);
+    expect(validateDeceaseNote('Wafat 20 Desember 2026 menurut kabar keluarga besar.').ok).toBe(true);
+  });
+});

@@ -10,6 +10,7 @@ import { useAuthApi } from '@/lib/hooks';
 import CoopGovernance from '@/components/coop-governance';
 import CoopUnits from '@/components/coop-units';
 import CoopHasil from '@/components/coop-hasil';
+import CoopWaris from '@/components/coop-waris';
 import {
   Home, Loader2, Upload, CheckCircle2, Clock, XCircle, Landmark, Users, BadgeCheck,
 } from 'lucide-react';
@@ -317,6 +318,8 @@ export default function KoperasiPage() {
       <CoopUnits request={request} />
 
       <CoopHasil request={request} />
+
+      <CoopWaris request={request} />
 
       <CoopGovernance request={request} isAnggota={isAnggota} myMemberId={m?.id ?? null} />
 

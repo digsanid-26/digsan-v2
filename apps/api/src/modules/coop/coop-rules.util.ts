@@ -342,3 +342,65 @@ export function validateAdendum(kind: string, note: string): { ok: boolean; erro
   }
   return { ok: true };
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// KP-12 — Pewarisan. Tidak ada hak yang hilang diam-diam.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SavingEntryLite {
+  kind: string; // POKOK | WAJIB | SUKARELA
+  direction: string; // SETOR | TARIK
+  amount: number;
+}
+
+/**
+ * Saldo warisan per jenis simpanan — hanya entri DIKONFIRMASI yang berhitung
+ * (dua mata berlaku sampai akhir). Anggota yang wafat tidak berhutang apa pun
+ * pada koperasi dalam catatan ini; yang dihitung adalah haknya.
+ */
+export function computeInheritanceSavings(entries: SavingEntryLite[]): Record<string, number> {
+  const saldo: Record<string, number> = { POKOK: 0, WAJIB: 0, SUKARELA: 0 };
+  for (const e of entries) {
+    if (!(e.kind in saldo)) continue;
+    saldo[e.kind] += e.direction === 'SETOR' ? e.amount : -e.amount;
+  }
+  return {
+    POKOK: Math.max(0, +saldo.POKOK.toFixed(2)),
+    WAJIB: Math.max(0, +saldo.WAJIB.toFixed(2)),
+    SUKARELA: Math.max(0, +saldo.SUKARELA.toFixed(2)),
+  };
+}
+
+/**
+ * Syarat melanjutkan hak waris ke anggota ahli waris:
+ * ahli waris harus anggota aktif, dan bukan pewaris itu sendiri.
+ */
+export function canContinueInheritance(input: {
+  deceasedStatus: string;
+  heirMemberStatus: string | null;
+  sameMember: boolean;
+  alreadyResolved: boolean;
+}): { ok: boolean; error?: string } {
+  if (input.alreadyResolved) {
+    return { ok: false, error: 'Alur waris ini sudah terselesaikan — riwayat tidak dibuka kembali.' };
+  }
+  if (input.deceasedStatus !== 'WAFAT') {
+    return { ok: false, error: 'Alur waris hanya untuk anggota yang telah wafat.' };
+  }
+  if (input.sameMember) {
+    return { ok: false, error: 'Ahli waris tidak dapat berupa anggota yang sama dengan pewaris.' };
+  }
+  if (input.heirMemberStatus !== 'ANGGOTA') {
+    return { ok: false, error: 'Ahli waris harus menjadi anggota aktif terlebih dahulu (lewat permohonan KP-03) sebelum hak dilanjutkan.' };
+  }
+  return { ok: true };
+}
+
+/** Pencatatan wafat wajib bercatatan — kematian anggota bukan penghapusan. */
+export function validateDeceaseNote(note: string): { ok: boolean; error?: string } {
+  if (!note?.trim() || note.trim().length < 15) {
+    return { ok: false, error: 'Pencatatan wafat wajib bercatatan memadai (minimal 15 huruf) — mis. tanggal wafat dan rujukan kabar keluarga.' };
+  }
+  return { ok: true };
+}

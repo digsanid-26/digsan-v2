@@ -436,7 +436,7 @@ Rancangan induk: `docs/build-fitur-investasi-kekeluarga.md` (model "Keluarga Usa
 
 - [x] **KP-10 — Mesin SHU murni `coop-shu.util.ts` + uji.** Alokasi SHU tahunan sesuai rumus AD (cadangan/jasa modal/jasa anggota/dsb. — parameter dapat diatur pengurus, bukan di-hardcode). Distribusi tercatat per anggota. **DoD:** reproduksi dari snapshot (uji unit); total distribusi = SHU yang dibagikan, tidak lebih.
 - [x] **KP-11 — Distribusi hasil anak usaha.** Pencatatan bagi hasil syirkah per periode per penyerta, konfirmasi dua pihak, bukti. **DoD:** e2e laporan hasil unit → distribusi → saldo tercatat.
-- [ ] **KP-12 — Pewarisan.** Alur wafat: status anggota WAFAT, hak ekonomi (simpanan + nilai akad) berpindah ke ahli waris tercatat, ahli waris dapat melanjutkan keanggotaan lewat permohonan. **DoD:** e2e wafat → warisan tercatat → keanggotaan ahli waris (uji aturan murni). Tidak ada hak yang hilang diam-diam.
+- [x] **KP-12 — Pewarisan.** Alur wafat: status anggota WAFAT, hak ekonomi (simpanan + nilai akad) berpindah ke ahli waris tercatat, ahli waris dapat melanjutkan keanggotaan lewat permohonan. **DoD:** e2e wafat → warisan tercatat → keanggotaan ahli waris (uji aturan murni). Tidak ada hak yang hilang diam-diam.
 - [ ] **KP-13 — Pohon Keluarga Usaha.** Halaman transparansi hidup: KSU Digsan sebagai pusat, anak usaha sebagai anak, kelompok peran anggota — memakai mesin visual silsilah Digsan sendiri (ruh bagan §6 rancangan). **DoD:** angka sensitif hanya untuk yang berhak; versi publik tanpa nominal.
 - [ ] **KP-14 — Panel pengurus.** Dasbor: anggota baru menunggu persetujuan, tunggakan wajib, agenda RAT, laporan per anak usaha, ekspor pembukuan (CSV) untuk akuntan/konsultan. **DoD:** angka cocok dengan kueri manual pada data uji.
 

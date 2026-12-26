@@ -16,6 +16,7 @@ import { CoopService } from './coop.service';
 import { CoopGovernanceService } from './coop-governance.service';
 import { CoopUnitsService } from './coop-units.service';
 import { CoopShuService } from './coop-shu.service';
+import { CoopInheritanceService } from './coop-inheritance.service';
 import type { SavingKind, Direction } from './coop-rules.util';
 
 const proofUpload = FileInterceptor('file', {
@@ -60,6 +61,7 @@ export class CoopController {
     private readonly units: CoopUnitsService,
     private readonly shu: CoopShuService,
     private readonly prisma: PrismaService,
+    private readonly inheritance: CoopInheritanceService,
   ) {}
 
   @Get('me')
@@ -418,5 +420,46 @@ export class CoopController {
     @Body() body: { period: string; amount: number; note: string; proofUrl?: string },
   ) {
     return this.shu.reportUnitProfit(userId, id, body ?? {} as never);
+  }
+
+  // ── KP-12 Pewarisan ────────────────────────────────────────────────────────
+
+  @Post('pengurus/members/:id/decease')
+  @ApiOperation({ summary: 'Mencatat wafatnya anggota + membekukan snapshot haknya (pengurus)' })
+  async declareDeceased(
+    @CurrentUser('id') userId: string, @Param('id') id: string,
+    @Body() body: { note?: string; heirName?: string; heirRelation?: string; heirPhone?: string },
+  ) {
+    await assertPengurus(this.prisma, userId);
+    return this.inheritance.declareDeceased(userId, id, body?.note || '', {
+      name: body?.heirName, relation: body?.heirRelation, phone: body?.heirPhone,
+    });
+  }
+
+  @Get('pengurus/inheritances')
+  @ApiOperation({ summary: 'Register pewarisan (pengurus)' })
+  async listInheritances(@CurrentUser('id') userId: string) {
+    await assertPengurus(this.prisma, userId);
+    return this.inheritance.listInheritances();
+  }
+
+  @Post('pengurus/inheritances/:id/continue')
+  @ApiOperation({ summary: 'Melanjutkan hak waris ke keanggotaan ahli waris (pengurus)' })
+  async continueInheritance(
+    @CurrentUser('id') userId: string, @Param('id') id: string,
+    @Body() body: { heirMemberId?: string; note?: string },
+  ) {
+    await assertPengurus(this.prisma, userId);
+    return this.inheritance.continueToHeir(userId, id, body?.heirMemberId || '', body?.note || '');
+  }
+
+  @Post('pengurus/inheritances/:id/payout')
+  @ApiOperation({ summary: 'Mencatat pencairan hak waris di luar aplikasi (pengurus)' })
+  async payoutInheritance(
+    @CurrentUser('id') userId: string, @Param('id') id: string,
+    @Body() body: { note?: string },
+  ) {
+    await assertPengurus(this.prisma, userId);
+    return this.inheritance.settlePayout(userId, id, body?.note || '');
   }
 }
