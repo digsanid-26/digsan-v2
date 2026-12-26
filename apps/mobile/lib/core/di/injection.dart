@@ -16,6 +16,7 @@ import '../../features/notifications/bloc/notification_bloc.dart';
 import '../../features/gamification/bloc/gamification_bloc.dart';
 import '../../features/ibadah/ibadah_reminder_sync.dart';
 import '../../data/repositories/market_repository.dart';
+import '../../data/repositories/ibadah_repository.dart';
 
 final getIt = GetIt.instance;
 
@@ -54,6 +55,7 @@ void setupDependencies() {
   getIt.registerLazySingleton<MarketRepository>(
     () => MarketRepository(getIt<ApiClient>()),
   );
+  getIt.registerLazySingleton<IbadahRepository>(() => IbadahRepository(getIt<ApiClient>()));
 
   // BLoCs
   getIt.registerFactory<AuthBloc>(

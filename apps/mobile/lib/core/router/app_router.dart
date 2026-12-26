@@ -15,6 +15,9 @@ import '../../features/profile/screens/profile_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
 import '../../features/job/screens/job_home_screen.dart';
 import '../../features/market/screens/market_home_screen.dart';
+import '../../features/ibadah/screens/ibadah_home_screen.dart';
+import '../../features/ibadah/screens/ibadah_items_screen.dart';
+import '../../features/ibadah/screens/ibadah_settings_screen.dart';
 import '../../features/market/screens/market_create_screen.dart';
 import '../../features/market/screens/market_listing_detail_screen.dart';
 import '../../features/market/screens/market_deal_detail_screen.dart';
@@ -136,6 +139,22 @@ class AppRouter {
                 builder: (context, state) => MarketDealDetailScreen(
                   dealId: state.pathParameters['id']!,
                 ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/ibadah',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: IbadahHomeScreen(),
+            ),
+            routes: [
+              GoRoute(
+                path: 'butir',
+                builder: (context, state) => const IbadahItemsScreen(),
+              ),
+              GoRoute(
+                path: 'pengaturan',
+                builder: (context, state) => const IbadahSettingsScreen(),
               ),
             ],
           ),

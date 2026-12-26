@@ -1,4 +1,13 @@
 
+
+## 2026-12-26 — Ibadah: UI mobile (penutup tahap 1 IB-05)
+
+- **Beranda ibadah mobile**: pemilih agama pertama kali dengan janji privasi tertulis, catat cepat (ketuk) dan muhasabah terenkripsi (tahan), skor hari ini + perbandingan kemarin/pekan lalu/30 hari lalu, streak, catatan hari ini yang dapat dihapus, dan penegasan tetap "angka hanyalah alat bantu — bukan pengukur iman".
+- **Jadwal mendatang dihitung di perangkat** (IB-09) — server tidak pernah memproses jadwal; disebutkan jujur di layar. Pengingat tersinkron ke notifikasi lokal lewat `IbadahReminderSync` yang sudah ada.
+- **Butir & jadwal**: tambah dari template (dengan catatan jujur status draf IB-10) atau kustom, jadwal pengingat harian, hapus butir/jadwal.
+- **Pengaturan & hak data**: agama terpisah dari profil, pengurang muhasabah, jam tenang, ekspor JSON ke clipboard, dan hapus total dua lapis dengan konfirmasi ketik HAPUS — bahasa jujur bahwa baris hilang permanen.
+- Verifikasi: `flutter analyze` bersih total, `flutter test` 118/118 tetap lulus. Entri dasbor mobile baru tanpa angka apa pun — privasi sejak banner.
+
 ## 2026-12-26 — Koperasi: register anak usaha + akad syirkah (KP-08/09)
 
 - **Register anak usaha**: unit usaha koperasi terdaftar dengan profil, dokumen legal terunggah, dan pengelola dari kalangan anggota aktif. Pengelola ganda ditolak; pemberhentian wajib beralasan tertulis. Register terbaca transparan oleh seluruh anggota.
