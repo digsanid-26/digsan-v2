@@ -1,5 +1,15 @@
 
 
+
+## 2026-12-26 — Koperasi: mesin SHU + distribusi bagi hasil (KP-10/11)
+
+- **Mesin SHU murni `coop-shu.util.ts`**: pembagian menurut jasa (modal + anggota) dengan persentase rumus AD yang dapat diatur pengurus — bukan hardcode. Terbesar-sisa dalam sen integer: total yang dibagikan persis, **tidak pernah melebihi** SHU yang diputuskan. Reproduksi dari snapshot teruji — masukan sama, keluaran sama, selamanya.
+- **Satu pembagian per tahun buku** (unique) — tidak dapat diulang diam-diam; distribusi wajib merujuk keputusan RAT tertulis. Pratinjau tersedia tanpa menulis apa pun (teruji). Anggota tanpa jasa tidak menerima; anggota wafat dalam tahun buku tetap berhak.
+- **Distribusi hasil unit (KP-11)**: laporan per periode (satu per periode, tak dapat ditimpa), penyerta menerima persis nisbah akadnya — floor, sen sisa milik koperasi.
+- **Konfirmasi dua pihak**: distribusi baru tuntas setelah PENERIMA sendiri membenarkan — pengurus tidak dapat mengonfirmasi untuk orang lain (teruji 403).
+- Verifikasi: e2e live **22/22 PASS** (`verify-coop4.js`), unit 11/11, typecheck API+web bersih. UI: panel Hasil & SHU di `/koperasi` — anggota melihat bagiannya + tombol konfirmasi; pengurus memperoleh pratinjau, pembagian, dan laporan hasil unit.
+- Catatan jujur: "jasa anggota" saat ini diukur dari setoran terkonfirmasi tahun buku (aktivitas ekonomi yang tercatat); rumus AD dapat mengganti ukuran ini kelak tanpa mengubah mesin — itulah gunanya parameter, bukan hardcode.
+
 ## 2026-12-26 — Ibadah: UI mobile (penutup tahap 1 IB-05)
 
 - **Beranda ibadah mobile**: pemilih agama pertama kali dengan janji privasi tertulis, catat cepat (ketuk) dan muhasabah terenkripsi (tahan), skor hari ini + perbandingan kemarin/pekan lalu/30 hari lalu, streak, catatan hari ini yang dapat dihapus, dan penegasan tetap "angka hanyalah alat bantu — bukan pengukur iman".

@@ -15,6 +15,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { CoopService } from './coop.service';
 import { CoopGovernanceService } from './coop-governance.service';
 import { CoopUnitsService } from './coop-units.service';
+import { CoopShuService } from './coop-shu.service';
 import type { SavingKind, Direction } from './coop-rules.util';
 
 const proofUpload = FileInterceptor('file', {
@@ -57,6 +58,7 @@ export class CoopController {
     private readonly coop: CoopService,
     private readonly gov: CoopGovernanceService,
     private readonly units: CoopUnitsService,
+    private readonly shu: CoopShuService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -368,5 +370,53 @@ export class CoopController {
     @Body() body: { kind: string; note: string; data?: Record<string, unknown>; docUrl?: string },
   ) {
     return this.units.addAdendum(userId, pid, body ?? {} as never);
+  }
+
+  // ─── KP-10/11: SHU & distribusi bagi hasil ───
+
+  @Get('shu')
+  @ApiOperation({ summary: 'Daftar pembagian SHU + bagian saya per tahun buku' })
+  listShu(@CurrentUser('id') userId: string) {
+    return this.shu.listShu(userId);
+  }
+
+  @Get('distributions/mine')
+  @ApiOperation({ summary: 'Seluruh distribusi hasil saya (SHU + bagi hasil unit)' })
+  myDistributions(@CurrentUser('id') userId: string) {
+    return this.shu.myDistributions(userId);
+  }
+
+  @Post('distributions/:id/confirm')
+  @ApiOperation({ summary: 'Konfirmasi penerimaan distribusi — hanya penerima sendiri' })
+  confirmDistribution(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.shu.confirmDistribution(userId, id);
+  }
+
+  @Post('pengurus/shu/preview')
+  @ApiOperation({ summary: 'Pratinjau pembagian SHU — tanpa menulis apa pun (pengurus)' })
+  previewShu(@CurrentUser('id') userId: string, @Body() body: { year: number; totalShu: number }) {
+    return this.shu.previewShu(userId, Number(body?.year), Number(body?.totalShu));
+  }
+
+  @Post('pengurus/shu/distribute')
+  @ApiOperation({ summary: 'Bagikan SHU tahun buku — satu kali per tahun, merujuk keputusan RAT (pengurus)' })
+  distributeShu(@CurrentUser('id') userId: string, @Body() body: { year: number; totalShu: number; note?: string }) {
+    return this.shu.distributeShu(userId, Number(body?.year), Number(body?.totalShu), body?.note);
+  }
+
+  @Post('pengurus/shu/params')
+  @ApiOperation({ summary: 'Atur persentase rumus SHU sesuai keputusan AD/RAT (pengurus)' })
+  updateShuParams(@CurrentUser('id') userId: string, @Body() body: Record<string, number>) {
+    return this.shu.updateShuParams(userId, body ?? {});
+  }
+
+  @Post('pengurus/units/:id/profit-reports')
+  @ApiOperation({ summary: 'Laporkan hasil unit per periode — terdistribusi ke penyerta per nisbah (pengurus)' })
+  reportProfit(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: { period: string; amount: number; note: string; proofUrl?: string },
+  ) {
+    return this.shu.reportUnitProfit(userId, id, body ?? {} as never);
   }
 }

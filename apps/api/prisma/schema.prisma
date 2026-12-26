@@ -2703,6 +2703,7 @@ model CoopUnit {
 
   participations CoopParticipation[]
   managers       CoopUnitManager[]
+  profitReports  CoopUnitProfitReport[]
 
   @@map("coop_units")
 }
@@ -2817,6 +2818,39 @@ model CoopParticipation {
   @@map("coop_participations")
 }
 
+model CoopShuRun {
+  id             String   @id @default(cuid())
+  year           Int      @unique // satu pembagian SHU per tahun buku — diputuskan RAT
+  totalShu       Decimal  @map("total_shu") @db.Decimal(16, 2)
+  params         Json // persentase yang dipakai saat pembagian (snapshot rumus)
+  snapshot       Json // masukan per anggota — reproduksi perhitungan dapat diaudit ulang
+  distributed    Decimal  @db.Decimal(16, 2) // total yang dibagikan ke anggota — tidak pernah melebihi totalShu
+  note           String?
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  distributions CoopDistribution[]
+
+  @@map("coop_shu_runs")
+}
+
+model CoopUnitProfitReport {
+  id          String   @id @default(cuid())
+  unitId      String   @map("unit_id")
+  unit        CoopUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  period      String // mis. "2026-Q1" — satu laporan per periode per unit
+  amount      Decimal  @db.Decimal(16, 2) // hasil bersih yang dibagikan periode itu
+  note        String?
+  proofUrl    String?  @map("proof_url")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  distributions CoopDistribution[]
+
+  @@unique([unitId, period])
+  @@map("coop_unit_profit_reports")
+}
+
 model CoopDistribution {
   id            String   @id @default(cuid())
   memberId      String   @map("member_id")
@@ -2825,6 +2859,11 @@ model CoopDistribution {
   period        String // "2026" untuk SHU, "2026-Q1" untuk bagi hasil
   amount        Decimal  @db.Decimal(16, 2)
   confirmedById String?  @map("confirmed_by_id")
+  confirmedAt   DateTime? @map("confirmed_at")
+  shuRunId      String?  @map("shu_run_id")
+  shuRun        CoopShuRun? @relation(fields: [shuRunId], references: [id], onDelete: SetNull)
+  profitReportId String? @map("profit_report_id")
+  profitReport  CoopUnitProfitReport? @relation(fields: [profitReportId], references: [id], onDelete: SetNull)
   note          String?
   createdAt     DateTime @default(now()) @map("created_at")
 
@@ -2879,6 +2918,7 @@ model CoopSetting {
   pokokAmount   Decimal  @default(100000) @map("pokok_amount") @db.Decimal(16, 2)
   wajibAmount   Decimal  @default(50000) @map("wajib_amount") @db.Decimal(16, 2)
   quorumPercent Int      @default(50) @map("quorum_percent")
+  shuParams     Json?    @map("shu_params") // persentase rumus AD: cadangan/jasaModal/jasaAnggota/pengurus/pendidikan/sosial
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("coop_settings")
