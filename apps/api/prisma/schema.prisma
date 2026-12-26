@@ -2665,6 +2665,7 @@ model CoopMember {
   votes           CoopVote[]
   coopAttendances CoopAttendance[]
   coopVetos       CoopVeto[]
+  unitManagers    CoopUnitManager[]
 
   @@index([status])
   @@map("coop_members")
@@ -2701,6 +2702,7 @@ model CoopUnit {
   createdAt   DateTime @default(now()) @map("created_at")
 
   participations CoopParticipation[]
+  managers       CoopUnitManager[]
 
   @@map("coop_units")
 }
@@ -2767,6 +2769,35 @@ model CoopVote {
   @@map("coop_votes")
 }
 
+model CoopUnitManager {
+  id        String   @id @default(cuid())
+  unitId    String   @map("unit_id")
+  unit      CoopUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  memberId  String   @map("member_id")
+  member    CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  roleNote  String?  @map("role_note") // mis. "pengelola harian"
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([unitId, memberId])
+  @@map("coop_unit_managers")
+}
+
+model CoopAkadAdendum {
+  id             String   @id @default(cuid())
+  participationId String  @map("participation_id")
+  participation  CoopParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  kind           String // NISBAH | NILAI | DOKUMEN | STATUS
+  data           Json     @default("{}")
+  note           String
+  docUrl         String?  @map("doc_url")
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([participationId])
+  @@map("coop_akad_adendums")
+}
+
 model CoopParticipation {
   id            String     @id @default(cuid())
   unitId        String     @map("unit_id")
@@ -2779,6 +2810,8 @@ model CoopParticipation {
   akadDocUrl    String?    @map("akad_doc_url")
   status        String     @default("AKTIF") // AKTIF | BERAKHIR | DIALIHKAN | DIWARISKAN
   createdAt     DateTime   @default(now()) @map("created_at")
+
+  adendums CoopAkadAdendum[]
 
   @@index([unitId, status])
   @@map("coop_participations")

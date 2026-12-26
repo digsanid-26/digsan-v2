@@ -14,6 +14,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../common/database/prisma.service';
 import { CoopService } from './coop.service';
 import { CoopGovernanceService } from './coop-governance.service';
+import { CoopUnitsService } from './coop-units.service';
 import type { SavingKind, Direction } from './coop-rules.util';
 
 const proofUpload = FileInterceptor('file', {
@@ -55,6 +56,7 @@ export class CoopController {
   constructor(
     private readonly coop: CoopService,
     private readonly gov: CoopGovernanceService,
+    private readonly units: CoopUnitsService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -295,5 +297,76 @@ export class CoopController {
       subjectLabel: body?.subjectLabel ?? '',
       reason: body?.reason ?? '',
     });
+  }
+
+  // ─── KP-08/09: Unit usaha & akad syirkah ───
+
+  @Get('units')
+  @ApiOperation({ summary: 'Daftar unit usaha koperasi' })
+  listUnits(@CurrentUser('id') userId: string) {
+    return this.units.listUnits(userId);
+  }
+
+  @Get('units/:id')
+  @ApiOperation({ summary: 'Rincian unit usaha beserta akad dan adendumnya' })
+  unitDetail(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.units.unitDetail(userId, id);
+  }
+
+  @Post('pengurus/units')
+  @ApiOperation({ summary: 'Mendaftarkan anak usaha koperasi (pengurus)' })
+  createUnit(@CurrentUser('id') userId: string, @Body() body: { name: string; description?: string }) {
+    return this.units.createUnit(userId, body ?? {});
+  }
+
+  @Post('pengurus/units/:id/update')
+  @ApiOperation({ summary: 'Memutakhirkan profil/dokumen legal/status unit (pengurus)' })
+  updateUnit(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: { description?: string; legalDocUrl?: string; status?: string },
+  ) {
+    return this.units.updateUnit(userId, id, body ?? {});
+  }
+
+  @Post('pengurus/units/:id/managers')
+  @ApiOperation({ summary: 'Menetapkan pengelola unit dari kalangan anggota (pengurus)' })
+  addManager(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: { memberId: string; roleNote?: string },
+  ) {
+    return this.units.addManager(userId, id, body ?? {} as never);
+  }
+
+  @Post('pengurus/units/:id/managers/:managerId/remove')
+  @ApiOperation({ summary: 'Memberhentikan pengelola unit — wajib beralasan tertulis (pengurus)' })
+  removeManager(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Param('managerId') managerId: string,
+    @Body() body: { note?: string },
+  ) {
+    return this.units.removeManager(userId, id, managerId, body?.note);
+  }
+
+  @Post('pengurus/units/:id/akad')
+  @ApiOperation({ summary: 'Mencatat akad penyertaan syirkah — tidak dapat disunting sesudahnya (pengurus)' })
+  createAkad(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: { memberId: string; amount: number; nisbahPercent: number; akadDate: string; akadDocUrl?: string },
+  ) {
+    return this.units.createAkad(userId, id, body ?? {} as never);
+  }
+
+  @Post('pengurus/akad/:pid/adendum')
+  @ApiOperation({ summary: 'Menambah adendum akad — satu-satunya jalan mengubah akad (pengurus)' })
+  addAdendum(
+    @CurrentUser('id') userId: string,
+    @Param('pid') pid: string,
+    @Body() body: { kind: string; note: string; data?: Record<string, unknown>; docUrl?: string },
+  ) {
+    return this.units.addAdendum(userId, pid, body ?? {} as never);
   }
 }

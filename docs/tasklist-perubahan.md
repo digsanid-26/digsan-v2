@@ -1,3 +1,11 @@
+
+## 2026-12-26 — Koperasi: register anak usaha + akad syirkah (KP-08/09)
+
+- **Register anak usaha**: unit usaha koperasi terdaftar dengan profil, dokumen legal terunggah, dan pengelola dari kalangan anggota aktif. Pengelola ganda ditolak; pemberhentian wajib beralasan tertulis. Register terbaca transparan oleh seluruh anggota.
+- **Akad penyertaan syirkah**: nilai penyertaan, nisbah bagi hasil, tanggal akad, dokumen akad. **Nisbah bukan kepemilikan saham** — jumlah penyerta aktif satu unit tidak pernah melampaui 100% (dijaga transaksional, teruji serentak).
+- **Riwayat tidak disunting**: akad tidak memiliki endpoint PATCH/DELETE sama sekali (teruji 404). Perubahan hanya lewat **adendum** baru yang wajib beralasan tertulis — memperbaiki tanpa menghapus sejarah. Status akad bergerak satu arah (AKTIF → BERAKHIR/DIALIHKAN/DIWARISKAN); terminal tidak dibuka kembali.
+- **Verifikasi**: e2e live 24/24 PASS (`verify-coop3.js`), uji unit aturan murni 39/39, typecheck API+web bersih. UI panel unit usaha di `/koperasi` dengan penegasan tertulis: aplikasi mencatat, tidak mengalirkan dana.
+- Catatan jujur: tautan ke PM-10 (jalur permodalan) belum ada karena fitur Permodalan belum dibangun — register siap menerima bidang tautan saat PM hadir.
 # Tasklist Perubahan — Changelog Fitur & Tampilan
 
 Berkas ini mencatat **perubahan pada fitur/tampilan yang sudah ada** (bukan fitur

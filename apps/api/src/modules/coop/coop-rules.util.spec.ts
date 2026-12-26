@@ -193,3 +193,49 @@ describe('KP-07 register peran & veto', () => {
     expect(validateVeto('Alasan tertulis yang memadai panjangnya.', 'Perubahan AD pasal 9').ok).toBe(true);
   });
 });
+
+import {
+  canAddNisbah, validateAkad, canTransitionAkadStatus, validateAdendum,
+} from './coop-rules.util';
+
+describe('KP-09 — akad syirkah (aturan murni)', () => {
+  it('nisbah baru diterima bila jumlah aktif masih di bawah 100%', () => {
+    expect(canAddNisbah(60, 40).ok).toBe(true);
+    expect(canAddNisbah(0, 25).ok).toBe(true);
+  });
+
+  it('jumlah nisbah tidak pernah melebihi 100% — koperasi tidak membagikan lebih dari yang dihasilkan', () => {
+    const r = canAddNisbah(70, 35);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('100%');
+  });
+
+  it('nisbah nol/negatif/lebih 100 ditolak', () => {
+    expect(canAddNisbah(0, 0).ok).toBe(false);
+    expect(canAddNisbah(0, -5).ok).toBe(false);
+    expect(canAddNisbah(0, 101).ok).toBe(false);
+    expect(canAddNisbah(0, 100).ok).toBe(true);
+  });
+
+  it('akad tanpa nilai atau tanpa tanggal ditolak — akad adalah peristiwa hukum', () => {
+    expect(validateAkad({ amount: 0, nisbahPercent: 20, akadDate: '2026-01-01' }).ok).toBe(false);
+    expect(validateAkad({ amount: 1000000, nisbahPercent: 20 }).ok).toBe(false);
+    expect(validateAkad({ amount: 1000000, nisbahPercent: 20, akadDate: '2026-01-01' }).ok).toBe(true);
+  });
+
+  it('status akad bergerak satu arah: AKTIF ke terminal, terminal tidak dibuka kembali', () => {
+    expect(canTransitionAkadStatus('AKTIF', 'BERAKHIR').ok).toBe(true);
+    expect(canTransitionAkadStatus('AKTIF', 'DIALIHKAN').ok).toBe(true);
+    expect(canTransitionAkadStatus('AKTIF', 'DIWARISKAN').ok).toBe(true);
+    expect(canTransitionAkadStatus('BERAKHIR', 'AKTIF').ok).toBe(false);
+    expect(canTransitionAkadStatus('DIWARISKAN', 'DIALIHKAN').ok).toBe(false);
+    expect(canTransitionAkadStatus('AKTIF', 'AKTIF').ok).toBe(false);
+  });
+
+  it('adendum tanpa alasan tertulis ditolak — perubahan akad bukan bisikan', () => {
+    expect(validateAdendum('NISBAH', '').ok).toBe(false);
+    expect(validateAdendum('NISBAH', 'singkat').ok).toBe(false);
+    expect(validateAdendum('NISBAH', 'Disepakati ulang dalam musyawarah penyerta tanggal 10 Januari.').ok).toBe(true);
+    expect(validateAdendum('NGACO', 'Alasan yang cukup panjang untuk lulus').ok).toBe(false);
+  });
+});

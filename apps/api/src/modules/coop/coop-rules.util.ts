@@ -270,3 +270,75 @@ export function validateVeto(reason: string, subjectLabel: string): { ok: boolea
   }
   return { ok: true };
 }
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// KP-08/09 — Unit usaha & akad penyertaan (syirkah)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Nisbah bagi hasil dinyatakan dalam persen dan JUMLAH seluruh penyerta aktif
+ * satu unit tidak boleh melebihi 100 — nisbah adalah pembagian hasil,
+ * bukan kepemilikan saham; melampaui 100 berarti koperasi membagikan
+ * lebih dari yang dihasilkan.
+ */
+export function canAddNisbah(activeNisbahSumPercent: number, additionalPercent: number): { ok: boolean; error?: string } {
+  if (!(additionalPercent > 0)) {
+    return { ok: false, error: 'Nisbah bagi hasil harus lebih dari 0 persen.' };
+  }
+  if (additionalPercent > 100) {
+    return { ok: false, error: 'Nisbah satu penyerta tidak dapat melebihi 100%.' };
+  }
+  if (activeNisbahSumPercent + additionalPercent > 100 + 1e-9) {
+    return {
+      ok: false,
+      error: `Jumlah nisbah penyerta aktif akan menjadi ${+(activeNisbahSumPercent + additionalPercent).toFixed(2)}% — melebihi 100%. Koperasi tidak dapat membagikan lebih dari yang dihasilkan.`,
+    };
+  }
+  return { ok: true };
+}
+
+/** Validasi pencatatan akad baru. */
+export function validateAkad(input: { amount: number; nisbahPercent: number; akadDate?: string | null }): { ok: boolean; error?: string } {
+  if (!(input.amount > 0)) {
+    return { ok: false, error: 'Nilai penyertaan harus lebih dari nol — akad tanpa nilai bukan akad.' };
+  }
+  const n = canAddNisbah(0, input.nisbahPercent);
+  if (!n.ok) return n;
+  if (!input.akadDate) {
+    return { ok: false, error: 'Tanggal akad wajib dicatat — akad adalah peristiwa hukum.' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Status akad bergerak satu arah: AKTIF → BERAKHIR/DIALIHKAN/DIWARISKAN.
+ * Status terminal tidak dapat dibuka kembali — bila terjadi kekeliruan,
+ * catat akad baru dan rujuk yang lama; riwayat tidak pernah disunting.
+ */
+export function canTransitionAkadStatus(from: string, to: string): { ok: boolean; error?: string } {
+  const terminal = ['BERAKHIR', 'DIALIHKAN', 'DIWARISKAN'];
+  if (from === to) return { ok: false, error: 'Status akad sudah demikian.' };
+  if (terminal.includes(from)) {
+    return { ok: false, error: `Akad berstatus ${from} bersifat terminal — riwayat tidak dapat dibuka kembali. Catat akad baru bila diperlukan.` };
+  }
+  if (from === 'AKTIF' && terminal.includes(to)) return { ok: true };
+  return { ok: false, error: `Perubahan status ${from} → ${to} tidak dikenal.` };
+}
+
+export const ADENDUM_KINDS = ['NISBAH', 'NILAI', 'DOKUMEN', 'STATUS'] as const;
+export type AdendumKind = (typeof ADENDUM_KINDS)[number];
+
+/**
+ * Adendum adalah satu-satunya jalan mengubah akad — memperbaiki tanpa
+ * menghapus sejarah. Setiap adendum wajib bercatatan.
+ */
+export function validateAdendum(kind: string, note: string): { ok: boolean; error?: string } {
+  if (!ADENDUM_KINDS.includes(kind as AdendumKind)) {
+    return { ok: false, error: `Jenis adendum tidak dikenal — pilih salah satu: ${ADENDUM_KINDS.join(', ')}.` };
+  }
+  if (!note?.trim() || note.trim().length < 15) {
+    return { ok: false, error: 'Adendum wajib menjelaskan alasannya secara tertulis (minimal 15 huruf) — penyerta dan anggota berhak memahami perubahannya.' };
+  }
+  return { ok: true };
+}

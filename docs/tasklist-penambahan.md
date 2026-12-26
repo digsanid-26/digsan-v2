@@ -429,8 +429,8 @@ Rancangan induk: `docs/build-fitur-investasi-kekeluarga.md` (model "Keluarga Usa
 
 - [x] **KP-06 — RAT digital.** Agenda rapat anggota tahunan, daftar hadir (kuorum terukur), resolusi, pemungutan suara **satu anggota satu suara** (termasuk opsi daring dengan masa pemungutan). **DoD:** suara ganda mustahil (uji); hasil + berita acara tersimpan sebagai dokumen resmi.
 - [x] **KP-07 — Pengurus, pengawas & Majelis Pelindung.** Register peran per periode dengan SK/penetapan terunggah. Majelis Pelindung: veto tertulis tercatat (apa yang diveto, kapan, oleh siapa) sesuai rancangan steward-ownership — tanpa hak ekonomi. **DoD:** riwayat peran tidak bisa dihapus, hanya ditambah periode baru.
-- [ ] **KP-08 — Register anak usaha.** Unit usaha koperasi (hasil pembibitan PM atau langsung): profil, pengelola (anggota), dokumen legal, tautan ke pohon keluarga usaha. **DoD:** unit terhubung ke PM-10 bila dari jalur permodalan.
-- [ ] **KP-09 — Akad penyertaan (syirkah).** Pencatatan akad per investor per anak usaha: nilai penyertaan, nisbah bagi hasil, tanggal, dokumen akad terunggah, status (aktif/berakhir/dialihkan/diwariskan). **DoD:** nisbah tidak pernah melebihi 100% per unit (uji util). Perubahan akad hanya lewat adendum baru, bukan sunting riwayat.
+- [x] **KP-08 — Register anak usaha.** Unit usaha koperasi (hasil pembibitan PM atau langsung): profil, pengelola (anggota), dokumen legal, tautan ke pohon keluarga usaha. **DoD:** unit terhubung ke PM-10 bila dari jalur permodalan.
+- [x] **KP-09 — Akad penyertaan (syirkah).** Pencatatan akad per investor per anak usaha: nilai penyertaan, nisbah bagi hasil, tanggal, dokumen akad terunggah, status (aktif/berakhir/dialihkan/diwariskan). **DoD:** nisbah tidak pernah melebihi 100% per unit (uji util). Perubahan akad hanya lewat adendum baru, bukan sunting riwayat.
 
 #### Tahap 3 — Hasil, SHU & pewarisan
 
