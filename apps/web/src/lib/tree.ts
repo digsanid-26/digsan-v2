@@ -1005,6 +1005,37 @@ export const graphApi = {
   decideBurialProposal: (id: string, approve: boolean, note?: string) =>
     authRequest<{ status: string }>(`/genealogy/burial-proposals/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ approve, note }) }),
 
+  // ─── PS-07/08 — kode & unduhan QR ───────────────────────────
+
+  activateBurialCode: (personId: string) =>
+    authRequest<{ code: string; previousRetired: boolean }>(`/genealogy/persons/${encodeURIComponent(personId)}/burial/code`, { method: 'POST' }),
+
+  deactivateBurialCode: (personId: string) =>
+    authRequest<{ deactivated: boolean }>(`/genealogy/persons/${encodeURIComponent(personId)}/burial/code`, { method: 'DELETE' }),
+
+  markBurialQrInstalled: (personId: string) =>
+    authRequest<{ installedAt: string }>(`/genealogy/persons/${encodeURIComponent(personId)}/burial/qr-installed`, { method: 'POST' }),
+
+  /** Unduhan berkas (SVG/PNG/PDF) — fetch ber-token lalu simpan sebagai blob. */
+  downloadBurialQr: async (personId: string, format: 'svg' | 'png' | 'pdf', size?: number): Promise<void> => {
+    const tokens = getTokens();
+    const q = `format=${format}${format === 'pdf' && size ? `&size=${size}` : ''}`;
+    const res = await fetch(`${API_URL}/genealogy/persons/${encodeURIComponent(personId)}/burial/qr?${q}`, {
+      headers: { Authorization: `Bearer ${tokens?.accessToken ?? ''}` },
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new Error((json as { message?: string }).message ?? 'Gagal mengunduh QR');
+    }
+    const blob = await res.blob();
+    const name = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? `qr.${format}`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
+
   /** Applied at once with DIRECT authority, otherwise sent as a proposal. */
   changePerson: (personId: string, changes: Record<string, unknown>, note?: string) =>
     authRequest<{ applied?: boolean; proposalId?: string }>(`/genealogy/persons/${encodeURIComponent(personId)}/proposals`, {

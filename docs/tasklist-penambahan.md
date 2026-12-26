@@ -71,16 +71,16 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 3 — QR & halaman publik (fitur siap dipakai)
 
-- [ ] **PS-07 — Kode publik & manajemen QR.** Kode 8 karakter base32 tanpa huruf ambigu, unik, tidak pernah dipakai ulang. Bisa diaktifkan, dinonaktifkan, dan diregenerasi. Kode lama masuk `BurialCodeAlias`.
+- [x] **PS-07 — Kode publik & manajemen QR.** Kode 8 karakter base32 tanpa huruf ambigu, unik, tidak pernah dipakai ulang. Bisa diaktifkan, dinonaktifkan, dan diregenerasi. Kode lama masuk `BurialCodeAlias`.
   DoD: uji unit generator (alfabet, panjang, retry saat tabrakan). E2e regenerasi: kode lama menampilkan "QR ini sudah diganti".
-- [ ] **PS-08 — Unduh QR: SVG / PNG / PDF label.**
+- [x] **PS-08 — Unduh QR: SVG / PNG / PDF label.**
   - library `qrcode` di API (cek dulu; versi dirilis ≥ 7 hari)
   - error correction **H**, quiet zone ≥ 4 modul
   - PDF label 3×3 / 5×5 / 7×7 cm: nama, tahun, "Pindai untuk doa & info", kode cadangan, garis potong
   - halaman unduhan memuat **panduan media cetak awet**
 
   DoD: SVG terbaca oleh dua aplikasi pemindai berbeda. Cetak fisik 3×3 cm terbaca dari ±20 cm. Hanya pihak berwenang yang bisa mengunduh.
-- [ ] **PS-09 — Halaman publik `/m/[kode]`** (Next.js, mobile-first, ringan). Isi halaman:
+- [x] **PS-09 — Halaman publik `/m/[kode]`** (Next.js, mobile-first, ringan). Isi halaman:
   - foto & nama almarhum (+ bin/binti dari graf, bisa dimatikan)
   - tanggal lahir–wafat (+ Hijriah), epitaf, doa (bisa dilipat)
   - TPU/blok/petak/petunjuk arah, peta, dan tombol **"Arahkan ke makam"**

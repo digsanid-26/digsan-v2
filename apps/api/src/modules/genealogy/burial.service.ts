@@ -4,7 +4,8 @@ import { NotificationService } from '../notification/notification.service';
 import type { Db } from './graph.repository';
 import { PermissionService } from './permission.service';
 import type { Actor } from './permissions.util';
-import { BURIAL_PHOTO_KINDS, burialConflicts, diffBurial, pickEditable, validateBurial, type BurialInput, type BurialRevisionRow } from './burial.util';
+import { BURIAL_PHOTO_KINDS, burialConflicts, diffBurial, generateCode, pickEditable, validateBurial, type BurialInput, type BurialRevisionRow } from './burial.util';
+import { randomInt } from 'crypto';
 
 const PROPOSAL_EXPIRES_DAYS = 30;
 const MAX_PHOTOS = 10;
@@ -336,4 +337,174 @@ export class BurialService {
     });
     return { removed: true, url: photo.url };
   }
+  // ─── PS-07 — kode QR publik ─────────────────────────────────
+
+  /** Activate or regenerate the public QR code. The retired code becomes an alias forever. */
+  async regenerateCode(actor: Actor, personId: string) {
+    await this.personOrThrow(personId);
+    const qr = await this.permissions.can(actor, 'burial.qr', personId);
+    if (qr.decision !== 'DIRECT') throw new ForbiddenException(qr.reason);
+    const burial = await this.prisma.burial.findUnique({ where: { personId } });
+    if (!burial) throw new BadRequestException('Catat data makam dulu sebelum membuat QR');
+
+    return this.prisma.$transaction(async (tx) => {
+      // Kode tidak pernah dipakai ulang: cek burials aktif + alias pensiun.
+      let code = '';
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const candidate = generateCode((n) => randomInt(n));
+        const clash = await tx.burial.findUnique({ where: { publicCode: candidate }, select: { id: true } });
+        const alias = await tx.burialCodeAlias.findUnique({ where: { code: candidate } });
+        if (!clash && !alias) { code = candidate; break; }
+      }
+      if (!code) throw new ConflictException('Gagal membuat kode unik — coba lagi');
+
+      if (burial.publicCode) {
+        await tx.burialCodeAlias.upsert({
+          where: { code: burial.publicCode },
+          create: { code: burial.publicCode, burialId: burial.id },
+          update: {},
+        });
+      }
+      const updated = await tx.burial.update({ where: { id: burial.id }, data: { publicCode: code } });
+      await tx.burialRevision.create({
+        data: { burialId: burial.id, actorId: actor.userId, fields: {}, note: burial.publicCode ? 'Kode QR diganti — kode lama pensiun' : 'Kode QR diaktifkan' },
+      });
+      return { code, previousRetired: !!burial.publicCode, publicCode: updated.publicCode };
+    });
+  }
+
+  /** Deactivate the QR (lost/stolen plaque). The code retires into aliases and never returns. */
+  async deactivateCode(actor: Actor, personId: string) {
+    await this.personOrThrow(personId);
+    const qr = await this.permissions.can(actor, 'burial.qr', personId);
+    if (qr.decision !== 'DIRECT') throw new ForbiddenException(qr.reason);
+    const burial = await this.prisma.burial.findUnique({ where: { personId } });
+    if (!burial?.publicCode) throw new BadRequestException('QR tidak sedang aktif');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.burialCodeAlias.upsert({
+        where: { code: burial.publicCode! },
+        create: { code: burial.publicCode!, burialId: burial.id },
+        update: {},
+      });
+      await tx.burial.update({ where: { id: burial.id }, data: { publicCode: null } });
+      await tx.burialRevision.create({
+        data: { burialId: burial.id, actorId: actor.userId, fields: {}, note: 'Kode QR dinonaktifkan' },
+      });
+    });
+    return { deactivated: true };
+  }
+
+  /** Keluarga mencatat bahwa QR fisik sudah terpasang di makam. */
+  async markQrInstalled(actor: Actor, personId: string) {
+    await this.personOrThrow(personId);
+    const qr = await this.permissions.can(actor, 'burial.qr', personId);
+    if (qr.decision !== 'DIRECT') throw new ForbiddenException(qr.reason);
+    const burial = await this.prisma.burial.findUnique({ where: { personId } });
+    if (!burial?.publicCode) throw new BadRequestException('Aktifkan kode QR dulu');
+    await this.prisma.burial.update({ where: { id: burial.id }, data: { qrInstalledAt: new Date() } });
+    await this.prisma.burialRevision.create({
+      data: { burialId: burial.id, actorId: actor.userId, fields: {}, note: 'QR fisik tercatat terpasang di makam' },
+    });
+    return { installedAt: new Date() };
+  }
+
+  // ─── PS-09 — data halaman publik ────────────────────────────
+
+  /**
+   * Public memorial data for a QR code. GET publik tidak menulis apa pun.
+   * Tiga kemungkinan: kode aktif → data (lokasi mengikuti visibilitas);
+   * kode pensiun → retired (plakat lama tidak pernah menunjuk orang lain);
+   * selain itu → null (halaman menampilkan pesan netral tanpa nama).
+   */
+  async publicMemorial(code: string) {
+    const burial = await this.prisma.burial.findUnique({
+      where: { publicCode: code },
+      include: { photos: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] } },
+    });
+    if (!burial) {
+      const alias = await this.prisma.burialCodeAlias.findUnique({ where: { code } });
+      return alias ? { status: 'retired' as const } : { status: 'missing' as const };
+    }
+    const person = await this.prisma.person.findUnique({
+      where: { id: burial.personId },
+      select: {
+        id: true, displayName: true, sex: true, photo: true, vitalStatus: true, mergedIntoId: true,
+        birthDate: true, birthDatePrecision: true, deathDate: true, deathDatePrecision: true,
+      },
+    });
+    // Orang hidup / tombstone: pesan netral tanpa nama (aturan halaman).
+    if (!person || person.mergedIntoId || person.vitalStatus !== 'DECEASED') return { status: 'missing' as const };
+
+    // Nasab bin/binti dari ayah di graf (bisa dimatikan keluarga).
+    let nasab: string | null = null;
+    if (burial.showNasab) {
+      const fatherRel = await this.prisma.parentage.findFirst({
+        where: { childId: person.id, kind: { in: ['BIOLOGICAL', 'ADOPTIVE'] }, status: { notIn: ['REJECTED', 'RETRACTED'] }, parent: { sex: 'MALE' } },
+        include: { parent: { select: { displayName: true } } },
+      });
+      if (fatherRel) nasab = `${person.sex === 'MALE' ? 'bin' : 'binti'} ${fatherRel.parent.displayName}`;
+    }
+
+    // Tautan keluarga publik bila ada unit tunggalnya.
+    const unit = await this.prisma.familyUnit.findFirst({
+      where: { singlePersonId: person.id },
+      select: { slug: true },
+    });
+
+    const publicLocation = burial.locationVisibility === 'PUBLIC';
+    return {
+      status: 'active' as const,
+      allowIndexing: burial.allowIndexing,
+      person: {
+        displayName: person.displayName,
+        photo: person.photo,
+        birthDate: person.birthDate,
+        birthDatePrecision: person.birthDatePrecision,
+        deathDate: person.deathDate,
+        deathDatePrecision: person.deathDatePrecision,
+      },
+      nasab,
+      burial: {
+        placeKind: burial.placeKind,
+        cemeteryName: burial.cemeteryName,
+        region: burial.region,
+        block: burial.block,
+        plotRow: burial.plotRow,
+        plotNumber: burial.plotNumber,
+        burialDate: burial.burialDate,
+        burialDatePrecision: burial.burialDatePrecision,
+        showHijri: burial.showHijri,
+        epitaph: burial.epitaph,
+        prayerPreset: burial.prayerPreset,
+        directions: publicLocation ? burial.directions : null,
+        latitude: publicLocation && burial.latitude != null ? Number(burial.latitude) : null,
+        longitude: publicLocation && burial.longitude != null ? Number(burial.longitude) : null,
+        locationHidden: !publicLocation && (burial.latitude != null || burial.directions != null),
+      },
+      photos: burial.photos.map((p) => ({ url: p.url, kind: p.kind, caption: p.caption, isPrimary: p.isPrimary })),
+      familySlug: unit?.slug ?? null,
+    };
+  }
+
+  /** Laporan "QR salah tempel" — diteruskan ke pengelola, QR tidak langsung nonaktif. */
+  async reportMisplaced(code: string, note: string | undefined, reporterUserId: string | null) {
+    const burial = await this.prisma.burial.findUnique({ where: { publicCode: code } });
+    if (!burial) throw new NotFoundException('Kode tidak ditemukan');
+    const person = await this.prisma.person.findUnique({ where: { id: burial.personId }, select: { displayName: true } });
+    const stewards = await this.prisma.personSteward.findMany({ where: { personId: burial.personId }, select: { userId: true } });
+    const msg = `Laporan QR salah tempel untuk "${person?.displayName}" (kode ${code})${note ? `: ${note.slice(0, 300)}` : ''}`;
+    for (const s of stewards) {
+      if (reporterUserId && s.userId === reporterUserId) continue;
+      await this.notifications.create({
+        userId: s.userId, type: 'SYSTEM' as never,
+        title: 'Laporan QR salah tempel', message: msg,
+        data: { kind: 'BURIAL_QR_REPORT', code },
+      }).catch(() => undefined);
+    }
+    await this.prisma.burialRevision.create({
+      data: { burialId: burial.id, actorId: reporterUserId ?? burial.createdById, fields: {}, note: `Laporan QR salah tempel diterima${note ? `: ${note.slice(0, 200)}` : ''}` },
+    });
+    return { received: true };
+  }
+
 }

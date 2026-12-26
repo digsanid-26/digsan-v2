@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
@@ -16,6 +16,7 @@ import { GraphWriteService } from './graph-write.service';
 import { InviteService } from './invite.service';
 import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
+import { BurialQrService } from './burial-qr.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as sharp from 'sharp';
@@ -220,6 +221,7 @@ export class GenealogyController {
     private readonly invites: InviteService,
     private readonly evidence: EvidenceService,
     private readonly burials: BurialService,
+    private readonly burialQr: BurialQrService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -653,11 +655,72 @@ export class GenealogyController {
     return this.genealogy.check();
   }
 
+  // ─── PS-07/08 — kode & unduhan QR ───────────────────────────
+
+  @Post('persons/:personId/burial/code')
+  @ApiOperation({ summary: 'Activate or regenerate the burial QR code — the old code retires forever (PS-07)' })
+  async regenerateBurialCode(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
+    return this.burials.regenerateCode({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Delete('persons/:personId/burial/code')
+  @ApiOperation({ summary: 'Deactivate the burial QR (lost/stolen plaque) — the code never comes back (PS-07)' })
+  async deactivateBurialCode(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
+    return this.burials.deactivateCode({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Post('persons/:personId/burial/qr-installed')
+  @ApiOperation({ summary: 'Record that the physical QR plaque is installed at the grave (PS-08)' })
+  async markBurialQrInstalled(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('personId') personId: string) {
+    return this.burials.markQrInstalled({ userId, roles: roles ?? [] }, personId);
+  }
+
+  @Get('persons/:personId/burial/qr')
+  @ApiOperation({ summary: 'Download the QR print file: format=svg|png|pdf, size=3|5|7 (cm, pdf only) (PS-08). Hanya pihak burial.qr DIRECT.' })
+  async downloadBurialQr(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('personId') personId: string,
+    @Query('format') format = 'svg',
+    @Query('size') size = '5',
+    @Res() res: any,
+  ) {
+    const out = await this.burialQr.render({ userId, roles: roles ?? [] }, personId, format, Number(size) || 5);
+    // Menulis langsung ke response — interceptor global tidak boleh membungkus berkas.
+    res.setHeader('content-type', out.mime);
+    res.setHeader('content-disposition', `attachment; filename="${out.filename}"`);
+    res.send(out.body);
+  }
+
   @Post('admin/backfill')
   @ApiOperation({ summary: 'Project all legacy trees into the graph (admin). Dry-run unless ?apply=true' })
   @ApiQuery({ name: 'apply', required: false, type: Boolean })
   async backfill(@CurrentUser('roles') roles?: string[], @Query('apply') apply?: string) {
     requireAdmin(roles);
     return this.sync.backfill({ dryRun: apply !== 'true' });
+  }
+}
+
+
+// ─── PUBLIC BURIAL ENDPOINT (PS-09) ─────────────────────────────
+// Halaman persemayaman publik yang dibuka lewat pindaian QR — TANPA login.
+// GET publik tidak menulis apa pun; lokasi KELUARGA/PRIVAT tidak pernah bocor
+// ke sini (penyaringan di BurialService.publicView).
+
+@ApiTags('Public Burial')
+@Controller('public/burial')
+export class BurialPublicController {
+  constructor(private readonly burials: BurialService) {}
+
+  @Get(':code')
+  @ApiOperation({ summary: 'Data halaman persemayaman publik untuk satu kode QR — tanpa login, tanpa penulisan apa pun' })
+  publicView(@Param('code') code: string) {
+    return this.burials.publicMemorial(code);
+  }
+
+  @Post(':code/report')
+  @ApiOperation({ summary: 'Laporkan QR salah tempel — diteruskan ke pengelola, QR tidak langsung nonaktif (PS-09)' })
+  reportMisplaced(@Param('code') code: string, @Body() body?: { note?: string }, @CurrentUser('id') userId?: string) {
+    return this.burials.reportMisplaced(code, body?.note, userId ?? null);
   }
 }

@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Camera, MapPin, Star, Trash2 } from 'lucide-react';
+import { Camera, Download, MapPin, QrCode, Star, Trash2 } from 'lucide-react';
 import { graphApi, type Burial, type BurialEditorData, type BurialPhoto } from '@/lib/tree';
 
 // PS-06 — Leaflet hanya dimuat saat panel ini terbuka, tidak pernah di server.
@@ -75,6 +75,8 @@ export default function BurialPanel({ personId, flash }: Props) {
   const [err, setErr] = useState('');
   const [photoKind, setPhotoKind] = useState('GRAVE');
   const [photoCaption, setPhotoCaption] = useState('');
+  const [qrSize, setQrSize] = useState(5);
+  const [qrBusy, setQrBusy] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -329,6 +331,135 @@ export default function BurialPanel({ personId, flash }: Props) {
               ))}
             </div>
           )}
+      {/* ─── kode & label QR (PS-07/08) ─── */}
+      {burial && data.permission.qr.decision === 'DIRECT' && (
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-white/80">
+            <QrCode size={15} />
+            <span>QR nisan</span>
+          </div>
+          <p className="text-xs leading-relaxed text-white/45">
+            QR di nisan selalu membuka halaman terkini — bukan salinan. Kode lama yang diganti tidak pernah hidup lagi.
+          </p>
+          {burial.publicCode ? (
+            <>
+              <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2">
+                <div className="font-mono text-sm tracking-widest text-white/90">{burial.publicCode}</div>
+                <div className="mt-0.5 break-all text-[11px] text-white/40">digsan.id/m/{burial.publicCode}</div>
+                {'qrInstalledAt' in burial && (burial as { qrInstalledAt?: string | null }).qrInstalledAt && (
+                  <div className="mt-1 text-[11px] text-emerald-300/80">Tercatat terpasang di makam</div>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!!qrBusy}
+                  onClick={() => {
+                    if (!window.confirm('Ganti kode QR? Plakat/cetakan lama tidak akan berfungsi lagi — kode lama pensiun selamanya.')) return;
+                    setQrBusy('regen');
+                    graphApi.activateBurialCode(personId)
+                      .then(() => { flash('Kode QR baru dibuat — kode lama pensiun'); return load(); })
+                      .catch((e) => setErr(e instanceof Error ? e.message : 'Gagal'))
+                      .finally(() => setQrBusy(''));
+                  }}
+                  className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/70 hover:bg-white/5 disabled:opacity-50"
+                >
+                  {qrBusy === 'regen' ? 'Membuat…' : 'Ganti kode (plakat hilang/rusak)'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!!qrBusy}
+                  onClick={() => {
+                    setQrBusy('install');
+                    graphApi.markBurialQrInstalled(personId)
+                      .then(() => { flash('Pemasangan QR tercatat'); return load(); })
+                      .catch((e) => setErr(e instanceof Error ? e.message : 'Gagal'))
+                      .finally(() => setQrBusy(''));
+                  }}
+                  className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/70 hover:bg-white/5 disabled:opacity-50"
+                >
+                  Tandai sudah terpasang
+                </button>
+              </div>
+              <div className="space-y-2 rounded-lg border border-dashed border-white/15 p-2">
+                <div className="flex items-center gap-2">
+                  <Download size={13} className="text-white/50" />
+                  <span className="text-xs text-white/60">Unduh untuk dicetak</span>
+                  <select
+                    className="ml-auto rounded-lg bg-white/5 border border-white/15 px-2 py-1 text-xs text-white"
+                    value={qrSize}
+                    onChange={(e) => setQrSize(Number(e.target.value))}
+                  >
+                    <option value={3}>Label 3×3 cm</option>
+                    <option value={5}>Label 5×5 cm</option>
+                    <option value={7}>Label 7×7 cm</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['svg', 'png', 'pdf'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      disabled={!!qrBusy}
+                      onClick={() => {
+                        setQrBusy(fmt);
+                        graphApi.downloadBurialQr(personId, fmt, qrSize)
+                          .then(() => flash(fmt === 'pdf' ? 'Label PDF terunduh — cetak pada ukuran asli (100%)' : `QR ${fmt.toUpperCase()} terunduh`))
+                          .catch((e) => setErr(e instanceof Error ? e.message : 'Gagal mengunduh'))
+                          .finally(() => setQrBusy(''));
+                      }}
+                      className="rounded-lg border border-white/15 px-2 py-2 text-xs uppercase text-white/70 hover:bg-white/5 disabled:opacity-50"
+                    >
+                      {qrBusy === fmt ? '…' : fmt}
+                    </button>
+                  ))}
+                </div>
+                <details className="text-[11px] leading-relaxed text-white/35">
+                  <summary className="cursor-pointer text-white/50 hover:text-white/70">Panduan media cetak awet luar ruang</summary>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    <li>PDF memuat nama, tahun, dan kode cadangan — cetak pada ukuran asli (100%), jangan "fit to page".</li>
+                    <li>Selalu gelap di atas terang — jangan pernah dibalik (QR putih di atas hitam sulit terbaca).</li>
+                    <li>Untuk nisan/plakat: minta pembuat plakat menggrafir atau mencetak UV dari berkas SVG — tidak memudar seperti stiker.</li>
+                    <li>Untuk cetak sendiri: gunakan kertas foto/laminasi doff, atau akrilik bening minimal 2 mm di atasnya.</li>
+                    <li>Uji pindai hasil cetak dengan dua HP berbeda dari ±20 cm sebelum dipasang permanen.</li>
+                  </ul>
+                </details>
+              </div>
+              <button
+                type="button"
+                disabled={!!qrBusy}
+                onClick={() => {
+                  if (!window.confirm('Nonaktifkan QR sepenuhnya? Kode ini pensiun selamanya dan tidak bisa dihidupkan lagi.')) return;
+                  setQrBusy('off');
+                  graphApi.deactivateBurialCode(personId)
+                    .then(() => { flash('QR dinonaktifkan — kode pensiun selamanya'); return load(); })
+                    .catch((e) => setErr(e instanceof Error ? e.message : 'Gagal'))
+                    .finally(() => setQrBusy(''));
+                }}
+                className="text-xs text-red-300/70 hover:text-red-300"
+              >
+                Nonaktifkan QR
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={!!qrBusy}
+              onClick={() => {
+                setQrBusy('activate');
+                graphApi.activateBurialCode(personId)
+                  .then(() => { flash('Kode QR aktif — unduh labelnya untuk dicetak'); return load(); })
+                  .catch((e) => setErr(e instanceof Error ? e.message : 'Gagal'))
+                  .finally(() => setQrBusy(''));
+              }}
+              className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+            >
+              {qrBusy === 'activate' ? 'Mengaktifkan…' : 'Aktifkan kode QR untuk makam ini'}
+            </button>
+          )}
+        </div>
+      )}
+
           {canWrite && burial.photos.length < 10 && (
             <div className="space-y-2 rounded-lg border border-dashed border-white/15 p-2">
               <div className="grid grid-cols-2 gap-2">

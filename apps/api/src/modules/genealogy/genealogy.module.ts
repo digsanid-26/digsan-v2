@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { NotificationModule } from '../notification/notification.module';
-import { GenealogyController } from './genealogy.controller';
+import { BurialPublicController, GenealogyController } from './genealogy.controller';
 import { GenealogyService } from './genealogy.service';
 import { GraphRepository } from './graph.repository';
 import { GraphSyncService } from './graph-sync.service';
@@ -15,11 +15,12 @@ import { GraphWriteService } from './graph-write.service';
 import { InviteService } from './invite.service';
 import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
+import { BurialQrService } from './burial-qr.service';
 
 @Module({
   imports: [NotificationModule],
-  controllers: [GenealogyController],
-  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService, BurialService],
+  controllers: [GenealogyController, BurialPublicController],
+  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService, BurialService, BurialQrService],
   exports: [BurialService, GraphSyncService, FamilyUnitService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
 })
 export class GenealogyModule {}
