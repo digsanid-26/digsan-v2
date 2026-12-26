@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApi, useAuthApi } from '@/lib/hooks';
 import { Plus, Trash2, ArrowUp, ArrowDown, Pencil, X } from 'lucide-react';
-import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls } from '../lib';
+import { inputCls, labelCls, btnPrimary, btnGhost, btnDanger, cardCls, modalCls } from '../lib';
 import { MediaPicker } from '@/app/components/MediaPicker';
 import { mediaUrl } from '@/lib/media';
 import AiAssist from '@/app/components/AiAssist';
@@ -12,9 +12,57 @@ import { ImagePlus } from 'lucide-react';
 interface Slide {
   id: string; imageUrl: string; title: string | null; subtitle: string | null;
   ctaLabel: string | null; ctaUrl: string | null; sortOrder: number; isActive: boolean;
+  focusX: number; focusY: number;
 }
 
-const empty: Omit<Slide, 'id'> = { imageUrl: '', title: '', subtitle: '', ctaLabel: '', ctaUrl: '', sortOrder: 0, isActive: true };
+const empty: Omit<Slide, 'id'> = { imageUrl: '', title: '', subtitle: '', ctaLabel: '', ctaUrl: '', sortOrder: 0, isActive: true, focusX: 50, focusY: 50 };
+
+
+/**
+ * UI-02 — Dot penanda center view yang dapat di-drag pada gambar hero.
+ * Posisi tersimpan sebagai persen (0-100) dan dipakai sebagai object-position
+ * saat gambar ter-crop di rasio layar mana pun — objek utama tidak pernah terpotong.
+ */
+function FocusPicker({
+  src, x, y, onChange,
+}: { src: string; x: number; y: number; onChange: (x: number, y: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+
+  const apply = (clientX: number, clientY: number) => {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    const px = Math.round(Math.min(100, Math.max(0, ((clientX - box.left) / box.width) * 100)));
+    const py = Math.round(Math.min(100, Math.max(0, ((clientY - box.top) / box.height) * 100)));
+    onChange(px, py);
+  };
+
+  return (
+    <div
+      ref={ref}
+      className="relative w-full h-40 rounded-lg overflow-hidden mb-2 cursor-crosshair select-none touch-none"
+      onPointerDown={(e) => {
+        dragging.current = true;
+        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        apply(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => { if (dragging.current) apply(e.clientX, e.clientY); }}
+      onPointerUp={() => { dragging.current = false; }}
+      onPointerCancel={() => { dragging.current = false; }}
+    >
+      <img src={src} alt="" className="w-full h-full object-cover pointer-events-none"
+        style={{ objectPosition: `${x}% ${y}%` }} draggable={false} />
+      {/* dot center view */}
+      <div
+        className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full bg-blue-500 border-2 border-white shadow-lg ring-2 ring-blue-500/40"
+        style={{ left: `${x}%`, top: `${y}%` }}
+      />
+      <div className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white pointer-events-none">
+        titik fokus {x}%,{y}%
+      </div>
+    </div>
+  );
+}
 
 export default function AdminCmsHeroPage() {
   const { data, loading, refetch } = useApi<Slide[]>('/admin/cms/hero-slides');
@@ -86,14 +134,26 @@ export default function AdminCmsHeroPage() {
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setEditing(null)}>
-          <div className={cardCls + ' w-full max-w-lg space-y-3 max-h-[90vh] overflow-y-auto'} onClick={(e) => e.stopPropagation()}>
+          <div className={modalCls + ' w-full max-w-lg space-y-3 max-h-[90vh] overflow-y-auto'} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-slate-900 dark:text-white">{editing.id ? 'Ubah Slide' : 'Slide Baru'}</h2>
               <button onClick={() => setEditing(null)}><X size={18} className="text-slate-400" /></button>
             </div>
             <div>
               <label className={labelCls}>Gambar *</label>
-              {editing.imageUrl && <img src={mediaUrl(editing.imageUrl)} alt="" className="w-full h-32 object-cover rounded-lg mb-2" />}
+              {editing.imageUrl && (
+                <>
+                  <FocusPicker
+                    src={mediaUrl(editing.imageUrl)}
+                    x={editing.focusX ?? 50}
+                    y={editing.focusY ?? 50}
+                    onChange={(fx, fy) => setEditing({ ...editing, focusX: fx, focusY: fy })}
+                  />
+                  <p className="text-xs text-slate-500 dark:text-white/40 mb-2">
+                    Geser titik biru ke objek utama gambar — posisi inilah yang selalu terlihat di semua ukuran layar.
+                  </p>
+                </>
+              )}
 <button type="button" onClick={() => setPicking(true)} className={btnGhost + ' flex items-center gap-2'}>
                 <ImagePlus size={14} /> {editing.imageUrl ? 'Ganti gambar' : 'Pilih / unggah gambar'}
               </button>

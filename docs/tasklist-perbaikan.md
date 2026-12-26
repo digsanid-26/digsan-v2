@@ -623,3 +623,28 @@ Fase 0 menghentikan *gejala* dan kerusakan baru, tetapi duplikasi tetap akan mun
 berupa salinan JSON per pohon. **Fase 1–3 adalah perbaikan akar masalah** dan diperlukan agar jaringan
 keluarga yang terus berkembang tetap sinkron. Fase 5–7 memastikan model tersebut sanggup menampung
 kerumitan keluarga nyata dan skala jaringan yang sangat besar.
+---
+
+## 7. Perbaikan UI/UX — Hero Slider & Homepage
+
+> Ditambahkan 2026-12-26 dari temuan tampilan mobile (mockup tree tumpang tindih dengan hero,
+> judul/subjudul terpotong, modal edit tembus pandang).
+
+- [x] **UI-01 — Modal edit hero jangan transparan.** Pada `admin/cms/hero`, modal edit hero slider saat ini
+  memakai latar transparan sehingga elemen di belakangnya terlihat dan mengganggu pengeditan. Ganti dengan
+  latar solid (sesuai tema) — konten modal harus terbaca penuh tanpa bayangan elemen di belakangnya.
+  **DoD:** tidak ada elemen latar yang terlihat menembus modal di semua tema.
+- [x] **UI-02 — Penanda center view yang dapat digeser (drag & drop) pada gambar hero.** Setiap slide hero
+  membutuhkan titik fokus (center view) yang berlaku responsif di semua perangkat: tambahkan indikator
+  berupa dot yang dapat di-drag & drop pada gambar di editor hero (`admin/cms/hero`); posisi (dalam persen
+  x/y) tersimpan per slide dan dipakai sebagai `object-position` saat gambar ter-crop di berbagai rasio
+  layar. **DoD:** titik fokus tersimpan per slide; wajah/objek utama tidak terpotong di desktop, tablet,
+  maupun mobile (uji minimal 3 lebar viewport).
+- [x] **UI-03 — Tinggi hero mobile di homepage.** Pada viewport mobile, tinggi hero homepage perlu diatur
+  ulang agar judul dan subjudul mendapat tempat dan terlihat semuanya (saat ini terpotong/tumpang tindih
+  dengan elemen lain). **DoD:** judul + subjudul + dot navigasi slider terbaca utuh tanpa terpotong pada
+  lebar 360–414px; tidak ada elemen slider yang keluar area hero.
+- [x] **UI-04 — Hapus section mockup tree di bawah hero.** Section tepat di bawah hero homepage (mockup
+  visual silsilah/tree) dihapus — secara visual bertabrakan dengan hero dan informasinya sudah terwakili
+  di bagian lain. **DoD:** section tidak lagi dirender; tidak ada tautan/navigasi yang mengarah ke anchor
+  section tersebut; tidak ada aset/dead code komponennya yang tersisa di homepage.

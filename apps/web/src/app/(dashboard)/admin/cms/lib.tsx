@@ -14,6 +14,8 @@ export const btnPrimary = 'rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 te
 export const btnGhost = 'rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-white transition-colors';
 export const btnDanger = 'rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 transition-colors';
 export const cardCls = 'rounded-xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-4';
+/** UI-01 — modal wajib solid: elemen di belakangnya tidak boleh menembus sama sekali. */
+export const modalCls = 'rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 p-4 shadow-2xl';
 
 export function unwrap<T>(json: unknown): T {
   return ((json as { data?: T }).data ?? json) as T;

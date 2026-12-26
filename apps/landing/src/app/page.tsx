@@ -1,6 +1,5 @@
 import Image from 'next/image';
 import { Trees, MessageCircle, Trophy, Briefcase, Shield, Users, ChevronRight, ArrowRight, Star } from 'lucide-react';
-import FamilyTreeVisual from './components/FamilyTreeVisual';
 import HeroCarousel from './components/HeroCarousel';
 import { getCmsHome, fileUrl, fmtDate, type CmsCounter, type CmsSlide, type CmsTestimonial, type CmsArticleCard } from '@/lib/cms';
 import { CalendarDays, Newspaper } from 'lucide-react';
@@ -194,12 +193,6 @@ export default async function Landing() {
           </div>
         )}
 
-        {/* Interactive Tree Visual */}
-        <div className="flex justify-center overflow-hidden">
-          <div className="scale-[0.55] sm:scale-[0.75] md:scale-[0.85] lg:scale-100 origin-top transition-transform">
-            <FamilyTreeVisual />
-          </div>
-        </div>
       </section>
 
       {/* ─── Stats ─── */}

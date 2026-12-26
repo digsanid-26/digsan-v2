@@ -7,7 +7,7 @@
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.digsan.id/api';
 
-export interface CmsSlide { id: string; imageUrl: string; title: string | null; subtitle: string | null; ctaLabel: string | null; ctaUrl: string | null }
+export interface CmsSlide { id: string; imageUrl: string; title: string | null; subtitle: string | null; ctaLabel: string | null; ctaUrl: string | null; focusX?: number | null; focusY?: number | null }
 export interface CmsCounter { label: string; display: string; sortOrder: number }
 export interface CmsTestimonial { id: string; name: string; role: string | null; text: string; rating: number; photoUrl: string | null }
 export interface CmsArticleCard { id: string; type: string; title: string; slug: string; excerpt: string | null; coverUrl: string | null; publishedAt: string | null; eventStartAt?: string | null; eventEndAt?: string | null; eventLocation?: string | null; eventUrl?: string | null }

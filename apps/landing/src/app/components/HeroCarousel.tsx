@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 export interface HeroSlide {
   id: string; imageUrl: string; title: string | null; subtitle: string | null;
   ctaLabel: string | null; ctaUrl: string | null;
+  focusX?: number | null; focusY?: number | null;
 }
 
 const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://app.digsan.id';
@@ -26,14 +27,19 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
   return (
     <div className="relative rounded-3xl overflow-hidden border border-white/10">
-      <div className="relative aspect-[21/9] min-h-[320px]">
+      <div className="relative aspect-[4/5] min-h-[420px] sm:aspect-[16/10] sm:min-h-[380px] md:aspect-[21/9] md:min-h-[320px]">
         {slides.map((s, i) => (
           <div key={s.id} className={`absolute inset-0 transition-opacity duration-700 ${i === idx ? 'opacity-100' : 'opacity-0'}`}>
-            <img src={s.imageUrl} alt={s.title ?? ''} className="w-full h-full object-cover" />
+            <img
+              src={s.imageUrl}
+              alt={s.title ?? ''}
+              className="w-full h-full object-cover"
+              style={{ objectPosition: `${s.focusX ?? 50}% ${s.focusY ?? 50}%` }}
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-[#05050f]/90 via-[#05050f]/30 to-transparent" />
             {(s.title || s.subtitle || s.ctaLabel) && (
-              <div className="absolute bottom-0 left-0 right-0 p-8 md:p-12">
-                {s.title && <h2 className="font-display text-2xl md:text-4xl font-semibold tracking-tight max-w-2xl">{s.title}</h2>}
+              <div className="absolute bottom-0 left-0 right-0 p-4 pb-10 sm:p-8 md:p-12">
+                {s.title && <h2 className="font-display text-xl sm:text-2xl md:text-4xl font-semibold tracking-tight max-w-2xl">{s.title}</h2>}
                 {s.subtitle && <p className="mt-2 text-white/70 max-w-xl text-sm md:text-base">{s.subtitle}</p>}
                 {s.ctaLabel && (
                   <a href={i === idx ? ctaHref : '#'} className="inline-flex items-center gap-2 mt-4 px-6 py-3 bg-white text-[#05050f] font-semibold rounded-2xl hover:bg-white/90 transition-all text-sm">

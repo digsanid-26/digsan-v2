@@ -10,12 +10,14 @@ export class CmsService {
   listSlides() {
     return this.prisma.cmsHeroSlide.findMany({ orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
   }
-  createSlide(data: { imageUrl: string; title?: string; subtitle?: string; ctaLabel?: string; ctaUrl?: string; sortOrder?: number; isActive?: boolean }) {
+  createSlide(data: { imageUrl: string; title?: string; subtitle?: string; ctaLabel?: string; ctaUrl?: string; sortOrder?: number; isActive?: boolean; focusX?: number; focusY?: number }) {
     if (!data.imageUrl?.trim()) throw new BadRequestException('Slide wajib memiliki gambar');
+    this.clampFocus(data);
     return this.prisma.cmsHeroSlide.create({ data });
   }
-  async updateSlide(id: string, data: Partial<{ imageUrl: string; title: string; subtitle: string; ctaLabel: string; ctaUrl: string; sortOrder: number; isActive: boolean }>) {
+  async updateSlide(id: string, data: Partial<{ imageUrl: string; title: string; subtitle: string; ctaLabel: string; ctaUrl: string; sortOrder: number; isActive: boolean; focusX: number; focusY: number }>) {
     await this.mustSlide(id);
+    this.clampFocus(data);
     return this.prisma.cmsHeroSlide.update({ where: { id }, data });
   }
   async deleteSlide(id: string) {
@@ -25,6 +27,21 @@ export class CmsService {
   }
   private async mustSlide(id: string) {
     if (!(await this.prisma.cmsHeroSlide.findUnique({ where: { id } }))) throw new NotFoundException('Slide tidak ditemukan');
+  }
+
+  /** Titik fokus selalu persen 0-100 — nilai di luar itu tidak masuk akal secara visual. */
+  private clampFocus(data: { focusX?: number; focusY?: number }) {
+    const clamp = (v: number | undefined) =>
+      v === undefined || v === null || !Number.isFinite(Number(v)) ? undefined
+        : Math.min(100, Math.max(0, Math.round(Number(v))));
+    if ('focusX' in data) {
+      const c = clamp(data.focusX);
+      if (c === undefined) delete data.focusX; else data.focusX = c;
+    }
+    if ('focusY' in data) {
+      const c = clamp(data.focusY);
+      if (c === undefined) delete data.focusY; else data.focusY = c;
+    }
   }
 
   // ─── Counters ────────────────────────────────────────────

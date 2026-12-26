@@ -1854,6 +1854,8 @@ model CmsHeroSlide {
   ctaUrl    String?  @map("cta_url")
   sortOrder Int      @default(0) @map("sort_order")
   isActive  Boolean  @default(true) @map("is_active")
+  focusX    Int      @default(50) @map("focus_x") // titik fokus horizontal, persen 0-100 — object-position responsif
+  focusY    Int      @default(50) @map("focus_y") // titik fokus vertikal, persen 0-100
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
