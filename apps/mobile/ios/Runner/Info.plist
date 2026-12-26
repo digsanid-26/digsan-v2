@@ -47,5 +47,11 @@
 		<true/>
 		<key>UIStatusBarHidden</key>
 		<false/>
-	</dict>
+		<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Digsan memakai lokasi Anda untuk mencatat titik makam dengan akurat.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Digsan memakai kamera untuk memotret makam/nisan.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Digsan memakai galeri untuk memilih foto.</string>
+</dict>
 </plist>

@@ -10,6 +10,7 @@ import '../graph/graph_expand.dart';
 import '../graph/graph_layout.dart';
 import '../widgets/family_graph_canvas.dart';
 import '../widgets/graph_legend.dart';
+import '../../burial/screens/burial_screen.dart';
 
 /// F3-04 — "Silsilah Saya": my family graph, explored branch by branch like the
 /// web family page, and edited through the graph API (F3-08a).
@@ -465,6 +466,21 @@ class _PersonSheet extends StatelessWidget {
             const SizedBox(height: 12),
             if (born.isNotEmpty) _Info(icon: Icons.cake_outlined, text: 'Lahir $born'),
             if (person.isDeceased) _Info(icon: Icons.local_florist_outlined, text: 'Wafat ${_date(person.deathDate)}'.trim()),
+            if (person.isDeceased) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => BurialScreen(personId: person.id, personName: person.displayName)),
+                    );
+                  },
+                  icon: const Icon(Icons.location_on_outlined, size: 18),
+                  label: const Text('Persemayaman — makam, foto & QR'),
+                ),
+              ),
+            ],
             if (person.edit == 'PROPOSAL')
               const _Info(icon: Icons.info_outline, text: 'Perubahan profil orang ini perlu persetujuan pengelolanya.'),
             const SizedBox(height: 8),

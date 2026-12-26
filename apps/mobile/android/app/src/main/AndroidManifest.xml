@@ -4,6 +4,9 @@
     <!-- MA-06: notifikasi lokal terjadwal (wajib sejak Android 13) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- PS-10: catat titik makam dengan GPS -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Digsan"
         android:name="${applicationName}"
