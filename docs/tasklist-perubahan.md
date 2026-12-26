@@ -141,6 +141,12 @@ manusia, dikelompokkan per halaman/fitur.
 - **Pagar yang dijaga kode, teruji e2e:** satu anggota satu suara — suara ganda/ubah suara mustahil secara skema; calon tidak bersuara; suara pada draf atau setelah tutup ditolak; rapat tidak selesai tanpa berita acara dan tanpa resolusi tuntas; jabatan tunggal (satu ketua); pengawas tidak merangkap pengurus (dua arah); pelindung steril dari peran lain; veto wajib beralasan tertulis memadai dan tidak dapat diubah/dihapus (tidak ada endpointnya sama sekali).
 - **Catatan:** migrasi `20261227160000_coop_tahap2` (tabel `coop_attendances`, `coop_vetoes`, kolom masa pemungutan/hasil/berita acara — aditif) wajib di-deploy.
 
+### 2026-12-27 — Gamifikasi market & Market di aplikasi mobile (MK-15/16)
+- **Sebelum:** menyelesaikan kesepakatan market tidak memberi poin apa pun; market hanya bisa dipakai lewat web.
+- **Sesudah:** kesepakatan yang selesai memberi `market_deal_done` (produktivitas) kepada kedua pihak, dan `market_give` (pengabdian) kepada pemberi pada mode BERI — jumlahnya dapat diatur admin lewat aturan gamifikasi. Dokumen `GAMIFICATION-RULES.md` diperbarui. Di mobile (Android/iOS): entri «Digsan Market» di dasbor — jelajah lingkaran dengan label hubungan, pasang tawaran langsung dengan kamera, kesepakatan (setujui/tolak/batalkan), serah-terima dengan foto kondisi dari kamera.
+- **Pagar anti-kecurangan yang diuji e2e, bukan sekadar ditulis:** transaksi serumah (pasangan/orang tua↔anak) tidak menghasilkan poin sama sekali; pasangan yang sama maksimal 1 penghargaan per 7 hari; maksimal 2 penghargaan market per pengguna per hari. Kegagalan pemberian poin tidak pernah menggagalkan kesepakatan.
+- **Catatan:** tambahkan `image_picker` ke aplikasi mobile (perlu `flutter pub get` saat membangun). Tanpa migrasi database — tetapi jalankan `npx ts-node prisma/seed.ts` bila ingin kedua rule muncul di panel admin (tanpa itu, nilai fallback tetap berlaku).
+
 ---
 
 *Catatan pengelolaan: entri di atas adalah contoh pengisian pertama yang diambil

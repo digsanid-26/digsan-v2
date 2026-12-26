@@ -14,6 +14,10 @@ import '../../features/notifications/screens/notifications_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
 import '../../features/job/screens/job_home_screen.dart';
+import '../../features/market/screens/market_home_screen.dart';
+import '../../features/market/screens/market_create_screen.dart';
+import '../../features/market/screens/market_listing_detail_screen.dart';
+import '../../features/market/screens/market_deal_detail_screen.dart';
 import '../../features/job/screens/job_category_screen.dart';
 import '../../features/job/screens/job_search_screen.dart';
 import '../../features/job/screens/job_service_detail_screen.dart';
@@ -110,6 +114,30 @@ class AppRouter {
             pageBuilder: (context, state) => const NoTransitionPage(
               child: NotificationsScreen(),
             ),
+          ),
+          GoRoute(
+            path: '/market',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: MarketHomeScreen(),
+            ),
+            routes: [
+              GoRoute(
+                path: 'pasang',
+                builder: (context, state) => const MarketCreateScreen(),
+              ),
+              GoRoute(
+                path: 'tawaran/:id',
+                builder: (context, state) => MarketListingDetailScreen(
+                  listingId: state.pathParameters['id']!,
+                ),
+              ),
+              GoRoute(
+                path: 'kesepakatan/:id',
+                builder: (context, state) => MarketDealDetailScreen(
+                  dealId: state.pathParameters['id']!,
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: '/job',

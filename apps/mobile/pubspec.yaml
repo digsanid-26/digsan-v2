@@ -55,6 +55,7 @@ dependencies:
   intl: ^0.20.2
   timeago: ^3.7.0
   json_annotation: ^4.9.0
+  image_picker: ^1.2.3
 
 dev_dependencies:
   flutter_test:

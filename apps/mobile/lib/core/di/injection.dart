@@ -15,6 +15,7 @@ import '../../features/chat/bloc/chat_bloc.dart';
 import '../../features/notifications/bloc/notification_bloc.dart';
 import '../../features/gamification/bloc/gamification_bloc.dart';
 import '../../features/ibadah/ibadah_reminder_sync.dart';
+import '../../data/repositories/market_repository.dart';
 
 final getIt = GetIt.instance;
 
@@ -49,6 +50,9 @@ void setupDependencies() {
   );
   getIt.registerLazySingleton<JobRepository>(
     () => JobRepository(getIt<ApiClient>()),
+  );
+  getIt.registerLazySingleton<MarketRepository>(
+    () => MarketRepository(getIt<ApiClient>()),
   );
 
   // BLoCs

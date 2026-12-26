@@ -70,6 +70,22 @@ Rule-rule berikut sudah otomatis berjalan saat event terjadi. Admin cukup mengat
 - **File:** `auth.service.ts` → `verifyEmail()` dan `googleAuthCallback()` → `awardRegistrationPoints()`
 - **Catatan:** Hanya diberikan saat akun menjadi ACTIVE untuk pertama kali
 
+### `market_deal_done`
+- **Label:** Kesepakatan Market Selesai
+- **Trigger:** Kesepakatan market mencapai SELESAI (serah-terima dua pihak, atau musyawarah berakhir sepakat)
+- **Tipe Poin:** `produktivitas`
+- **Default:** 15 poin — diberikan ke **kedua pihak**
+- **File:** `market.service.ts` → `awardDealPoints()`
+- **Anti-kecurangan (MK-15, diuji unit + e2e):** transaksi serumah (pasangan/orang tua↔anak) tidak menghasilkan poin; pasangan yang sama maksimal 1 penghargaan per 7 hari; maksimal 2 penghargaan market per pengguna per hari. Aturan murni di `market-gamification.util.ts`
+
+### `market_give`
+- **Label:** Memberi Tanpa Imbalan
+- **Trigger:** Kesepakatan mode BERI selesai — hanya pihak pemberi
+- **Tipe Poin:** `pengabdian`
+- **Default:** 20 poin
+- **File:** `market.service.ts` → `awardDealPoints()`
+- **Catatan:** Memberi adalah pengabdian, bukan produktivitas — sengaja dipisah dari `market_deal_done`. Anti-kecurangan sama seperti di atas
+
 ---
 
 ## Rule Keys — Belum Terhubung (Not Wired)

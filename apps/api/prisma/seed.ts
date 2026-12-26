@@ -320,6 +320,22 @@ async function main() {
       amount: 100,
       isEnabled: true,
     },
+    {
+      key: 'market_deal_done',
+      label: 'Kesepakatan Market Selesai',
+      description: 'Menyelesaikan kesepakatan market sampai tuntas — kedua pihak menerima. Anti-kecurangan: serumah/pasangan tidak menghasilkan poin, pasangan yang sama maksimal sekali per 7 hari, batas 2 per hari per pengguna',
+      pointType: 'produktivitas',
+      amount: 15,
+      isEnabled: true,
+    },
+    {
+      key: 'market_give',
+      label: 'Memberi Tanpa Imbalan',
+      description: 'Menyelesaikan pemberian (mode BERI) — pengabdian kepada sesama keluarga/kerabat. Anti-kecurangan sama seperti market_deal_done',
+      pointType: 'pengabdian',
+      amount: 20,
+      isEnabled: true,
+    },
   ];
 
   for (const rule of gamiRules) {

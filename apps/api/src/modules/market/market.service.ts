@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { GraphRepository } from '../genealogy/graph.repository';
 import { relationOf } from '../genealogy/graph-rules.util';
@@ -8,6 +8,8 @@ import {
 } from './market-deal.util';
 import { visibleTo, validModeObject, missingRequiredFields, type ViewerRelation } from './market-visibility.util';
 import { NotificationService } from '../notification/notification.service';
+import { GamificationService } from '../gamification/gamification.service';
+import { fraudBlock, dealAwardKinds, pairKeyOf, PAIR_COOLDOWN_DAYS } from './market-gamification.util';
 import { gentleReminderText } from './family-ledger.util';
 import {
   resolveRails, validatePaymentMethod, nextPaymentStatus, paymentRequired,
@@ -20,10 +22,13 @@ import {
  */
 @Injectable()
 export class MarketService {
+  private readonly logger = new Logger(MarketService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly graph: GraphRepository,
     private readonly notification: NotificationService,
+    private readonly gamification: GamificationService,
   ) {}
 
   // ─── relasi kekerabatan antara dua akun ────────────────────────────────
@@ -550,9 +555,70 @@ export class MarketService {
         // tawaran selesai — untuk TUKAR, kedua tawaran tutup bersamaan (atomik, MK-08)
         const ids = [d.listingId, ...(d.swapListingId ? [d.swapListingId] : [])];
         await this.prisma.marketListing.updateMany({ where: { id: { in: ids } }, data: { status: 'SELESAI' } });
+        void this.awardDealPoints(d as never);
       }
     }
     return { handover: h, dealStatus: newStatus ?? d.status, menungguPihakLain: !newStatus };
+  }
+
+  /**
+   * MK-15 — penghargaan gamifikasi saat kesepakatan selesai.
+   * Anti-kecurangan murni (fraudBlock): serumah tidak menghasilkan poin,
+   * pasangan yang sama dibatasi sekali per 7 hari, batas harian per pengguna.
+   * Gagal memberi poin TIDAK menggagalkan kesepakatan — poin penghargaan,
+   * bukan tulang punggung transaksi.
+   */
+  private async awardDealPoints(d: {
+    id: string; ownerId: string; requesterId: string;
+    listing: { mode: string; title?: string };
+  }) {
+    try {
+      const rel = await this.relationBetween(d.ownerId, d.requesterId);
+      const pairKey = pairKeyOf(d.ownerId, d.requesterId);
+      const since = new Date(Date.now() - PAIR_COOLDOWN_DAYS * 24 * 3600 * 1000);
+      const pairCount = await this.prisma.point.count({
+        where: {
+          createdAt: { gte: since },
+          metadata: { path: ['pairKey'], equals: pairKey },
+        },
+      });
+      const kinds = dealAwardKinds(d.listing.mode);
+      const dayStart = new Date();
+      dayStart.setHours(0, 0, 0, 0);
+
+      const awardIfClean = async (userId: string, ruleKey: string, reason: string) => {
+        const todayCount = await this.prisma.point.count({
+          where: {
+            userId,
+            createdAt: { gte: dayStart },
+            metadata: { path: ['marketRule'], equals: 'market' },
+          },
+        });
+        const block = fraudBlock({
+          sameUser: d.ownerId === d.requesterId,
+          sameHousehold: rel.sameHousehold,
+          pairAwardsInWindow: pairCount,
+          userAwardsToday: todayCount,
+        });
+        if (block.blocked) {
+          this.logger?.log?.(`poin market dilewati (${block.reason}) untuk ${userId} deal ${d.id}`);
+          return;
+        }
+        await this.gamification.awardByRule(userId, ruleKey, reason, {
+          marketRule: 'market', dealId: d.id, pairKey,
+        });
+      };
+
+      if (kinds.dealDone) {
+        await awardIfClean(d.ownerId, 'market_deal_done', `Kesepakatan market selesai: ${d.listing.title ?? ''}`.trim());
+        await awardIfClean(d.requesterId, 'market_deal_done', `Kesepakatan market selesai: ${d.listing.title ?? ''}`.trim());
+      }
+      if (kinds.giveForOwner) {
+        await awardIfClean(d.ownerId, 'market_give', `Memberi tanpa imbalan: ${d.listing.title ?? ''}`.trim());
+      }
+    } catch (e) {
+      this.logger?.warn?.(`awardDealPoints deal ${d.id}: ${(e as Error).message}`);
+    }
   }
 
   // ─── Pembayaran tercatat (manual BANK/QRIS; rel gateway menyusul MK-17) ──
@@ -842,6 +908,7 @@ export class MarketService {
       if (res.status === 'SELESAI') {
         const ids = [d.listingId, ...(d.swapListingId ? [d.swapListingId] : [])];
         await tx.marketListing.updateMany({ where: { id: { in: ids } }, data: { status: 'SELESAI' } });
+        void this.awardDealPoints(d as never);
       }
     });
     for (const uid of [d.ownerId, d.requesterId]) {

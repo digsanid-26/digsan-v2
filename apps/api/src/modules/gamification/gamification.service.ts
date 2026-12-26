@@ -360,6 +360,8 @@ export class GamificationService {
       tree_created: { amount: 10, type: 'produktivitas' },
       review: { amount: 10, type: 'aktivitas' },
       network_add: { amount: 5, type: 'pengabdian' },
+      market_deal_done: { amount: 15, type: 'produktivitas' },
+      market_give: { amount: 20, type: 'pengabdian' },
     };
     const fb = fallbacks[ruleKey];
     if (!fb) return null;

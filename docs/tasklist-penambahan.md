@@ -383,8 +383,8 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 - [x] **MK-13 — Lingkaran terbuka.** KERABAT_N / VERIFIED / PUBLIK, wajib akun terverifikasi (MB-05). **DoD:** akun belum terverifikasi tidak bisa memasang ke lingkaran terbuka.
 - [x] **MK-14 — Moderasi.** Laporan pengguna, antrean admin, bekukan tawaran/akun, daftar kategori terlarang dapat dikelola. **DoD:** tawaran yang dibekukan hilang dari pencarian dalam ≤ 1 menit.
-- [ ] **MK-15 — Gamifikasi Market.** Rule `market_deal_done` (produktivitas) dan `market_give` (pengabdian) dengan anti-kecurangan (beda rumah tangga, cooldown per pasangan, batas harian). **DoD:** uji unit anti-kecurangan. `GAMIFICATION-RULES.md` diperbarui.
-- [ ] **MK-16 — Mobile Market.** Daftar, pasang dengan kamera, kesepakatan, serah-terima dengan foto. **DoD:** `flutter analyze` + test bersih.
+- [x] **MK-15 — Gamifikasi Market.** Rule `market_deal_done` (produktivitas) dan `market_give` (pengabdian) dengan anti-kecurangan (beda rumah tangga, cooldown per pasangan, batas harian). **DoD:** uji unit anti-kecurangan. `GAMIFICATION-RULES.md` diperbarui.
+- [x] **MK-16 — Mobile Market.** Daftar, pasang dengan kamera, kesepakatan, serah-terima dengan foto. **DoD:** `flutter analyze` + test bersih.
 
 #### Tahap 4 — Rekening bersama (opsional)
 
