@@ -1,0 +1,53 @@
+(residu 12 akun uji lama dibersihkan)
+
+— R. RAT digital —
+  PASS R1 non-pengurus tidak dapat membuat rapat
+  PASS R2 pengurus membuat rapat
+  PASS R3 daftar hadir sebelum rapat dibuka ditolak
+  PASS R4 pengurus membuka rapat
+  PASS R5 CALON tidak tercatat dalam daftar hadir
+  PASS R6 anggota menghadiri
+  PASS R6b kehadiran ganda idempoten (bukan error, tidak menduplikasi)
+  PASS R7 kuorum terukur — persen = hadir/total anggota, ambang ceil(50%)
+  PASS R7b daftar hadir memuat nama, tanpa duplikat
+  PASS R8 non-pengurus tidak dapat menambah resolusi
+  PASS R9 resolusi ditambahkan berstatus DRAF
+  PASS R10 suara pada DRAF ditolak
+  PASS R11 masa pemungutan di masa lalu ditolak pengurus sendiri
+  PASS R11b pemungutan dibuka tanpa batas (sampai ditutup manual)
+  PASS R12 pilihan di luar SETUJU/TOLAK/ABSTAIN ditolak
+  PASS R12b suara anggota pertama diterima
+  PASS R13 suara ganda/ubah suara mustahil — satu anggota satu suara
+  PASS R14 CALON tidak memiliki suara
+  PASS R15 suara setelah masa pemungutan daring berakhir ditolak
+  PASS R16 non-pengurus tidak dapat menutup resolusi
+  PASS R17 resolusi ditutup — hasil tersimpan: SETUJU 2 TOLAK 1 ABSTAIN 1 → DITERIMA
+  PASS R17b suara setelah resolusi ditutup ditolak
+  PASS R18 rapat tidak selesai tanpa berita acara
+  PASS R19 rapat selesai — berita acara tersimpan sebagai dokumen resmi
+  PASS R20 rapat selesai tidak dapat dibuka kembali
+
+— J. Register peran (KP-07) —
+  PASS J1 non-pengurus tidak dapat mengangkat peran
+  PASS J2 penetapan KETUA pertama diterima
+  PASS J3 KETUA ganda ditolak — jabatan tunggal, tidak ada ketua bayangan
+  PASS J4 CALON tidak dapat memegang peran
+  PASS J5 ketua merangkap pengawas ditolak — ia memeriksa dirinya sendiri?
+  PASS J6 penetapan PENGAWAS orang lain diterima
+  PASS J6b pengawas merangkap bendahara ditolak — independensi dua arah
+  PASS J7 penetapan PELINDUNG diterima
+  PASS J7b pelindung memegang peran lain ditolak — veto harus bebas
+  PASS J8 register peran transparan — terbaca anggota biasa, memuat ketua/pengawas/pelindung
+  PASS J9 mengakhiri periode diterima
+  PASS J9b riwayat peran tidak hilang — hanya berhenti aktif
+  PASS J10 periode yang sudah berakhir tidak dapat diubah lagi
+
+— V. Veto Majelis Pelindung —
+  PASS V1 non-pelindung tidak dapat memveto
+  PASS V2 alasan pendek ditolak — veto tertulis, bukan bisikan
+  PASS V3 subjek tidak jelas ditolak
+  PASS V4 veto sah tercatat
+  PASS V5 register veto transparan bagi anggota — memuat apa, kapan, oleh siapa
+  PASS V6 tidak ada endpoint mengubah/menghapus veto — permanen (404)
+
+44 PASS, 0 FAIL

@@ -1,0 +1,2819 @@
+// ================================================================
+// DIGSAN V2 — Unified Prisma Schema
+// Merged from: digsan-ecosystem + medja/panggilaja
+// ================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ================================================================
+// AUTH & USERS
+// ================================================================
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  phone         String?    @unique
+  isWhatsapp    Boolean    @default(false) @map("is_whatsapp")
+  passwordHash  String?    @map("password_hash")
+  name          String
+  username      String?    @unique
+  avatar        String?
+  bio           String?
+  birthDate     DateTime?  @map("birth_date")
+  birthPlace    String?    @map("birth_place")
+  education     String?
+  occupation    String?
+  hobbies       String?
+  googleId      String?    @unique @map("google_id")
+  provider      String     @default("credentials")
+  emailVerified DateTime?  @map("email_verified")
+  phoneVerified DateTime?  @map("phone_verified")
+  /// Verifikasi identitas (KTP) — MB-05. Terpisah dari phoneVerified:
+  /// HP membuktikan kepemilikan nomor, ini membuktikan identitas hukum.
+  identityVerifiedAt DateTime? @map("identity_verified_at")
+  status        UserStatus @default(PENDING)
+  lastLoginAt   DateTime?  @map("last_login_at")
+  /// Who created this account on someone's behalf (early access). Only that
+  /// user may impersonate it via "Login Early Access".
+  createdById   String?    @map("created_by_id")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  // Auth relations
+  sessions           Session[]
+  refreshTokens      RefreshToken[]
+  verificationTokens VerificationToken[]
+  identityVerifications IdentityVerification[]
+  loginHistory       LoginHistory[]
+
+  // Role relations
+  userRoles UserRole[]
+
+  // Digsan feature relations
+  familyTrees             FamilyTree[]
+  familyMembers           FamilyMember[]
+  familyNodeMemberships   FamilyNodeMember[]
+  points                  Point[]
+  badges                  UserBadge[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  redeemRequests          RedeemRequest[]
+
+  // Job/Medja relations
+  jobWorkerProfile JobWorkerProfile?
+  customerOrders   JobOrder[]        @relation("CustomerOrders")
+  providerOrders   JobOrder[]        @relation("ProviderOrders")
+  jobReviews       JobReview[]
+  addresses        Address[]
+  deviceTokens     DeviceToken[]
+  worshipSettings  UserWorshipSettings?
+  worshipItems     UserWorshipItem[]
+  worshipSchedules WorshipSchedule[]
+  worshipLogs      WorshipLog[]
+
+  // Chat relations
+  chatMembers  ChatMember[]
+  chatMessages ChatMessage[]
+
+  // Advertising relations
+  adBanners     AdBanner[]
+  adAssignments AdAssignment[]
+
+  // Feedback
+  feedbacks Feedback[]
+
+  // Node claims (user claims a circle on someone else's tree)
+  nodeClaims         NodeClaim[] @relation("NodeClaimClaimant")
+  resolvedNodeClaims NodeClaim[] @relation("NodeClaimResponder")
+
+  // Genealogy graph: the canonical Person this account has claimed
+  person          Person?
+  // F3-08 — relationships asserted directly in the graph, editor positions
+  graphAssertions GraphAssertion[]
+  treeView        TreeView?
+
+  personInvites    PersonInvite[]
+  evidences        Evidence[]
+  cmsArticles      CmsArticle[]
+  investAccess     InvestAccess[]
+  mediaAssets      MediaAsset[]
+  aiPromptVersions AiPromptVersion[]
+  aiGenerations    AiGeneration[]
+  aiCreditLedger   AiCreditLedger[]
+  /// Persetujuan pemrosesan AI pihak ketiga per fitur (UU PDP): { "member.bio.write": "2026-12-15T...", ... }
+  aiConsents       Json?             @map("ai_consents")
+  aiChatThreads    AiChatThread[]
+  aiJobs           AiJob[]
+  aiAssets         AiAsset[]
+
+  @@map("users")
+  marketListingsOwned MarketListing[] @relation("MarketListingsOwned")
+  marketDealsRequested MarketDeal[]   @relation("MarketDealsRequested")
+  marketDealsOwned    MarketDeal[]    @relation("MarketDealsOwned")
+  marketReportsFiled    MarketReport[] @relation("MarketReportsFiled")
+  coopMembership       CoopMember?    @relation("CoopMembership")
+  marketPaymentMethods MarketPaymentMethod[]
+  ledgerCreditor      FamilyLedger[]  @relation("LedgerCreditor")
+  ledgerDebtor        FamilyLedger[]  @relation("LedgerDebtor")
+
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  EARLY_ACCESS
+  DORMANT
+  INACTIVE
+  SUSPENDED
+  BANNED
+  DELETED
+}
+
+// ================================================================
+// SESSIONS & TOKENS
+// ================================================================
+
+model Session {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  refreshToken   String   @unique @map("refresh_token")
+  tokenVersion   Int      @default(0) @map("token_version")
+  device         String?
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  isActive       Boolean  @default(true) @map("is_active")
+  expiresAt      DateTime @map("expires_at")
+  lastActivityAt DateTime @default(now()) @map("last_activity_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model VerificationToken {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  token     String           @unique
+  type      VerificationType
+  expiresAt DateTime         @map("expires_at")
+  used      Boolean          @default(false)
+  attempts  Int              @default(0)
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("verification_tokens")
+}
+
+// ─── Verifikasi identitas (MB-05) ───
+// KTP adalah data pribadi SENSITIF (UU PDP). Berkas disimpan TERENKRIPSI di
+// luar public/ — tidak pernah bisa diakses lewat URL statis; hanya admin
+// peninjau yang membukanya lewat endpoint ber-autentikasi yang mendekripsi
+// di memori. Berkas dihapus otomatis bila DITOLAK/KEDALUWARSA (job harian).
+// Catat keputusan, bukan berkasnya, yang menjadi jejak permanen.
+
+model IdentityVerification {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status       String    @default("MENUNGGU") // MENUNGGU | DITERIMA | DITOLAK | KEDALUWARSA
+  fullName     String    @map("full_name")   // nama sesuai KTP — bagian dari peninjauan
+  nikLast4     String?   @map("nik_last4")   // HANYA 4 digit terakhir NIK — minimasi data
+  ktpPath      String?   @map("ktp_path")    // berkas terenkripsi di private storage
+  selfiePath   String?   @map("selfie_path")
+  phoneOtpOkAt DateTime? @map("phone_otp_ok_at") // WA OTP berhasil sebelum pengajuan
+  reviewerId   String?   @map("reviewer_id")
+  reviewNote   String?   @map("review_note")
+  submittedAt  DateTime  @default(now()) @map("submitted_at")
+  reviewedAt   DateTime? @map("reviewed_at")
+  expiresAt    DateTime  @map("expires_at")  // lewat ini tanpa tinjauan → KEDALUWARSA + berkas musnah
+  filesPurgedAt DateTime? @map("files_purged_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId, status])
+  @@index([status, submittedAt])
+  @@map("identity_verifications")
+}
+
+
+enum VerificationType {
+  EMAIL
+  WHATSAPP
+  WHATSAPP_VERIF
+  PHONE
+  PASSWORD_RESET
+  WORKER_REGISTRATION
+  LOGIN
+}
+
+model LoginHistory {
+  id         String      @id @default(cuid())
+  userId     String?     @map("user_id")
+  identifier String
+  status     LoginStatus
+  reason     String?
+  device     String?
+  ipAddress  String?     @map("ip_address")
+  userAgent  String?     @map("user_agent")
+  timestamp  DateTime    @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([identifier])
+  @@index([timestamp])
+  @@map("login_history")
+}
+
+enum LoginStatus {
+  SUCCESS
+  FAILED
+  BLOCKED
+}
+
+// ================================================================
+// ROLES & PERMISSIONS (RBAC)
+// ================================================================
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  permissions Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userRoles UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  roleId    String   @map("role_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+// ================================================================
+// FAMILY TREE
+// ================================================================
+
+model FamilyTree {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  name           String
+  slug           String?   @unique
+  description    String?
+  isPublic       Boolean   @default(false) @map("is_public")
+  coverImage     String?   @map("cover_image")
+  familyImage    String?   @map("family_image")
+  familyBio      String?   @map("family_bio")
+  marriageDate   DateTime? @map("marriage_date")
+  marriageStatus String?   @map("marriage_status")
+  headName       String?   @map("head_name")
+  layoutConfig   Json?     @map("layout_config")
+  layoutMembers  Json?     @map("layout_members")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  members          FamilyMember[]
+  cardStyle        CardStyle?
+  hubConnections   FamilyHubConnection[] @relation("SourceTree")
+  hubTargets       FamilyHubConnection[] @relation("TargetTree")
+  invitations      TreeInvitation[]
+  guardianConsents GuardianConsent[]
+  nodeMembers      FamilyNodeMember[]
+  nodeClaims       NodeClaim[]
+  linkRequests     NodeLinkRequest[]
+  legacyNodes      LegacyNodeMap[]
+  familyUnits      FamilyUnit[]
+  graphAssertions  GraphAssertion[]
+
+  @@map("family_trees")
+}
+
+/// A tree owner asks an existing account to confirm that they are the person
+/// drawn at `nodeId`. The link only takes effect once the target approves.
+model NodeLinkRequest {
+  id           String            @id @default(cuid())
+  treeId       String            @map("tree_id")
+  nodeId       String            @map("node_id")
+  requesterId  String            @map("requester_id")
+  targetUserId String            @map("target_user_id")
+  status       LinkRequestStatus @default(PENDING)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  respondedAt  DateTime?         @map("responded_at")
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@index([targetUserId, status])
+  @@index([treeId, nodeId, status])
+  @@map("node_link_requests")
+}
+
+enum LinkRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// ================================================================
+// GENEALOGY GRAPH (Fase 1 — docs/tasklist-perbaikan.md §3.2)
+// One human = one Person across the whole platform. Relationships are
+// absolute facts (Parentage, Union); siblings, uncles, cousins … are derived.
+// Fed by dual-write from the legacy layout JSON while GRAPH_MODEL is on.
+// ================================================================
+
+model Person {
+  id                 String           @id @default(cuid())
+  userId             String?          @unique @map("user_id")
+  displayName        String           @map("display_name")
+  sex                Sex              @default(UNKNOWN)
+  birthDate          DateTime?        @map("birth_date")
+  birthDatePrecision DatePrecision    @default(UNKNOWN) @map("birth_date_precision")
+  birthPlace         String?          @map("birth_place")
+  deathDate          DateTime?        @map("death_date")
+  deathDatePrecision DatePrecision    @default(UNKNOWN) @map("death_date_precision")
+  vitalStatus        VitalStatus      @default(LIVING) @map("vital_status")
+  isPlaceholder      Boolean          @default(false) @map("is_placeholder")
+  placeholderKind    PlaceholderKind? @map("placeholder_kind")
+  multipleBirthGroup String?          @map("multiple_birth_group")
+  photo              String?
+  privacy            PersonPrivacy    @default(FAMILY)
+  createdById        String           @map("created_by_id")
+  mergedIntoId       String?          @map("merged_into_id")
+  version            Int              @default(0)
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  names       PersonName[]
+  stewards    PersonSteward[]
+  revisions   PersonRevision[]
+  proposals   ChangeProposal[]
+  disputes    PersonDispute[]
+  singleUnit  FamilyUnit?      @relation("UnitSingle")
+  asParent    Parentage[]      @relation("ParentSide")
+  asChild     Parentage[]      @relation("ChildSide")
+  unionsAsA   Union[]          @relation("PartnerA")
+  unionsAsB   Union[]          @relation("PartnerB")
+  legacyNodes LegacyNodeMap[]
+  invites     PersonInvite[]
+  notes       PersonNote[]
+
+  @@index([displayName])
+  @@index([mergedIntoId])
+  @@map("persons")
+}
+
+model PersonName {
+  id        String  @id @default(cuid())
+  personId  String  @map("person_id")
+  kind      String // BIRTH | MARRIED | NICKNAME | RELIGIOUS | TITLE | CLAN | ALIAS
+  value     String
+  isPrimary Boolean @default(false) @map("is_primary")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([value])
+  @@index([personId])
+  @@map("person_names")
+}
+
+/// Parent → child fact. One row per (parent, child, kind): a child may have a
+/// biological father AND an adoptive father AND a guardian.
+model Parentage {
+  id           String        @id @default(cuid())
+  parentId     String        @map("parent_id")
+  childId      String        @map("child_id")
+  kind         ParentageKind @default(BIOLOGICAL)
+  certainty    Certainty     @default(CONFIRMED)
+  unionId      String?       @map("union_id")
+  birthOrder   Int?          @map("birth_order")
+  startDate    DateTime?     @map("start_date")
+  endDate      DateTime?     @map("end_date")
+  isLegal      Boolean?      @map("is_legal")
+  visibility   PersonPrivacy @default(FAMILY)
+  status       RelStatus     @default(PROPOSED)
+  proposedById String        @map("proposed_by_id")
+  confirmedAt  DateTime?     @map("confirmed_at")
+  note         String?
+  version      Int           @default(0)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  parent Person @relation("ParentSide", fields: [parentId], references: [id], onDelete: Cascade)
+  child  Person @relation("ChildSide", fields: [childId], references: [id], onDelete: Cascade)
+  union  Union? @relation(fields: [unionId], references: [id], onDelete: SetNull)
+
+  @@unique([parentId, childId, kind])
+  @@index([childId, kind])
+  @@index([parentId, kind])
+  @@map("parentages")
+}
+
+/// Partnership with full history: marriage, divorce, remarriage, polygamy.
+model Union {
+  id                 String          @id @default(cuid())
+  partnerAId         String          @map("partner_a_id")
+  partnerBId         String?         @map("partner_b_id")
+  kind               UnionKind       @default(UNKNOWN)
+  status             UnionStatus     @default(UNKNOWN)
+  orderForA          Int?            @map("order_for_a")
+  orderForB          Int?            @map("order_for_b")
+  startDate          DateTime?       @map("start_date")
+  startDatePrecision DatePrecision   @default(UNKNOWN) @map("start_date_precision")
+  endDate            DateTime?       @map("end_date")
+  endReason          UnionEndReason? @map("end_reason")
+  visibility         PersonPrivacy   @default(FAMILY)
+  confirmStatus      RelStatus       @default(PROPOSED) @map("confirm_status")
+  proposedById       String          @map("proposed_by_id")
+  version            Int             @default(0)
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  partnerA Person       @relation("PartnerA", fields: [partnerAId], references: [id], onDelete: Cascade)
+  partnerB Person?      @relation("PartnerB", fields: [partnerBId], references: [id], onDelete: Cascade)
+  events   UnionEvent[]
+  children Parentage[]
+  unit     FamilyUnit?
+
+  @@index([partnerAId])
+  @@index([partnerBId])
+  @@map("unions")
+}
+
+model UnionEvent {
+  id            String        @id @default(cuid())
+  unionId       String        @map("union_id")
+  type          String // MARRIED | SEPARATED | DIVORCED | RECONCILED | WIDOWED | ANNULLED
+  date          DateTime?
+  datePrecision DatePrecision @default(UNKNOWN) @map("date_precision")
+  note          String?
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  union Union @relation(fields: [unionId], references: [id], onDelete: Cascade)
+
+  @@index([unionId])
+  @@map("union_events")
+}
+
+/// Who may manage a Person that has no (active) account of its own.
+model PersonSteward {
+  personId    String      @map("person_id")
+  userId      String      @map("user_id")
+  role        StewardRole
+  grantedById String?     @map("granted_by_id")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, userId])
+  @@index([userId])
+  @@map("person_stewards")
+}
+
+/// Audit trail for every change to a Person (also enables undo/unmerge).
+model PersonRevision {
+  id        String   @id @default(cuid())
+  personId  String   @map("person_id")
+  actorId   String?  @map("actor_id")
+  source    String // LEGACY_SYNC | BACKFILL | API | MERGE
+  diff      Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, createdAt])
+  @@map("person_revisions")
+}
+
+/// Bridge from the legacy layout JSON (tree + node key, or `fm:<FamilyMember.id>`)
+/// to the canonical Person. Lets dual-write stay idempotent.
+model LegacyNodeMap {
+  id        String   @id @default(cuid())
+  treeId    String   @map("tree_id")
+  nodeKey   String   @map("node_key")
+  personId  String   @map("person_id")
+  /// F2-02 — profile fields as this tree last showed them. Only what the tree
+  /// owner actually changes since then is applied/proposed to the Person.
+  snapshot  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tree   FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  person Person     @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([treeId, nodeKey])
+  @@index([personId])
+  @@map("legacy_node_maps")
+}
+
+/// Who asserts a relationship: a legacy tree (dual-write) or, since F3-08, a
+/// user writing the graph directly (exactly one of treeId/userId is set).
+/// Legacy sync only ever touches its own tree's rows. A Parentage/Union is
+/// removed only when nothing asserts it any more.
+model GraphAssertion {
+  id        String             @id @default(cuid())
+  treeId    String?            @map("tree_id")
+  userId    String?            @map("user_id")
+  kind      GraphAssertionKind
+  targetId  String             @map("target_id")
+  createdAt DateTime           @default(now()) @map("created_at")
+
+  tree FamilyTree? @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  user User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([treeId, kind, targetId])
+  @@unique([userId, kind, targetId])
+  @@index([kind, targetId])
+  @@map("graph_assertions")
+}
+
+/// F3-08 — a user's own arrangement of the graph editor: circle positions
+/// keyed by personId ({ [personId]: { x, y } }). Writes use compare-and-swap
+/// on updatedAt like the legacy layout.
+model TreeView {
+  id        String   @id @default(cuid())
+  userId    String   @unique @map("user_id")
+  positions Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tree_views")
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum DatePrecision {
+  EXACT
+  MONTH
+  YEAR
+  CIRCA
+  BEFORE
+  AFTER
+  UNKNOWN
+}
+
+enum VitalStatus {
+  LIVING
+  DECEASED
+  UNKNOWN
+}
+
+enum PlaceholderKind {
+  UNKNOWN_FATHER
+  UNKNOWN_MOTHER
+  UNKNOWN_PARENT
+  UNKNOWN_ANCESTOR
+  UNFILLED_SLOT
+}
+
+enum PersonPrivacy {
+  PUBLIC
+  FAMILY
+  PRIVATE
+}
+
+enum ParentageKind {
+  BIOLOGICAL
+  ADOPTIVE
+  STEP
+  FOSTER
+  GUARDIAN
+  DONOR
+  SURROGATE
+}
+
+enum Certainty {
+  CONFIRMED
+  PROBABLE
+  ASSUMED
+  DISPUTED
+  UNKNOWN
+}
+
+enum RelStatus {
+  PROPOSED
+  CONFIRMED
+  DISPUTED
+  REJECTED
+  RETRACTED
+}
+
+enum UnionKind {
+  MARRIAGE_CIVIL
+  MARRIAGE_RELIGIOUS
+  MARRIAGE_SIRI
+  CUSTOMARY
+  PARTNERSHIP
+  UNKNOWN
+}
+
+enum UnionStatus {
+  ONGOING
+  DIVORCED
+  WIDOWED
+  ANNULLED
+  SEPARATED
+  UNKNOWN
+}
+
+enum UnionEndReason {
+  DIVORCE
+  DEATH_OF_A
+  DEATH_OF_B
+  ANNULMENT
+  UNKNOWN
+}
+
+enum StewardRole {
+  OWNER
+  PRIMARY
+  CO_STEWARD
+  GUARDIAN
+}
+
+enum GraphAssertionKind {
+  PARENTAGE
+  UNION
+}
+
+/// F2-04 — two Persons that are probably the same human (e.g. the father
+/// drawn separately by two siblings). Merged only after every steward of
+/// both Persons approves (F2-06).
+model MergeCandidate {
+  id           String      @id @default(cuid())
+  personAId    String      @map("person_a_id")
+  personBId    String      @map("person_b_id")
+  score        Float
+  reasons      Json // ["SHARED_CHILD", "SIMILAR_NAME", ...]
+  status       MergeStatus @default(OPEN)
+  keepPersonId String?     @map("keep_person_id")
+  resolvedAt   DateTime?   @map("resolved_at")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  approvals MergeApproval[]
+
+  @@unique([personAId, personBId])
+  @@index([status])
+  @@map("merge_candidates")
+}
+
+/// F2-03 — the owner of an account at one end of a relationship (or their
+/// early-access guardian) confirms or rejects it. A relationship drawn by
+/// someone else stays PROPOSED until every account end is confirmed — either
+/// here or by that account asserting it from their own tree.
+model RelationConfirmation {
+  id        String             @id @default(cuid())
+  kind      GraphAssertionKind
+  targetId  String             @map("target_id")
+  userId    String             @map("user_id")
+  approve   Boolean
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  @@unique([kind, targetId, userId])
+  @@index([userId])
+  @@map("relation_confirmations")
+}
+
+/// F2-07 — two managers of a Person set different values for the same field.
+/// The field is frozen (no more overwriting) until the closest relative with
+/// an account, one of the parties, or an admin picks a version.
+/// F5-09 — evidence backing a claim or a dispute: documents, photos, oral notes.
+/// Polymorphic target (PERSON | PARENTAGE | UNION | DISPUTE). Sensitive documents
+/// (akta, putusan) default PRIVATE — family/stewards only.
+model Evidence {
+  id           String   @id @default(cuid())
+  targetType   String   @map("target_type") // PERSON | PARENTAGE | UNION | DISPUTE
+  targetId     String   @map("target_id")
+  kind         String // DOCUMENT | PHOTO | ORAL | DNA_SUMMARY | OTHER
+  fileUrl      String?  @map("file_url")
+  note         String?
+  visibility   String   @default("PRIVATE") // PRIVATE | FAMILY | PUBLIC
+  uploadedById String   @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([targetType, targetId])
+  @@map("evidence")
+}
+
+model PersonDispute {
+  id            String        @id @default(cuid())
+  personId      String        @map("person_id")
+  field         String
+  /// [{ value, userId, at, source }]
+  versions      Json
+  status        DisputeStatus @default(OPEN)
+  resolvedById  String?       @map("resolved_by_id")
+  resolvedValue Json?         @map("resolved_value")
+  resolvedAt    DateTime?     @map("resolved_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, status])
+  @@map("person_disputes")
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+}
+
+/// F2-02 — a relative's suggested change to a Person they may not edit
+/// directly (decision PROPOSAL in the authority matrix). Applied when one
+/// approver (account / guardian / steward) accepts it.
+model ChangeProposal {
+  id          String         @id @default(cuid())
+  personId    String         @map("person_id")
+  proposerId  String         @map("proposer_id")
+  /// Tree the change came from (null when proposed through the API directly).
+  treeId      String?        @map("tree_id")
+  /// { field: { from, to } }
+  changes     Json
+  note        String?
+  status      ProposalStatus @default(PENDING)
+  decidedById String?        @map("decided_by_id")
+  decidedAt   DateTime?      @map("decided_at")
+  expiresAt   DateTime       @map("expires_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, status])
+  @@index([proposerId, status])
+  @@map("change_proposals")
+}
+
+enum ProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  SUPERSEDED
+  EXPIRED
+}
+
+model MergeApproval {
+  id          String   @id @default(cuid())
+  candidateId String   @map("candidate_id")
+  userId      String   @map("user_id")
+  approve     Boolean
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  candidate MergeCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateId, userId])
+  @@map("merge_approvals")
+}
+
+enum MergeStatus {
+  OPEN
+  REJECTED
+  MERGED
+  OBSOLETE
+}
+
+/// Explicit membership of a user in a Family Node.
+///
+/// The Family Node is the tree that owns the public slug (the "anchor").
+/// One family = one slug = one public page: every member of the household
+/// points at the same anchor tree instead of minting a slug of their own.
+///
+/// A person's own ancestry still lives in their personal tree; this table only
+/// records WHICH shared family page they belong to and WHICH circle they are.
+model FamilyNodeMember {
+  id        String   @id @default(cuid())
+  treeId    String   @map("tree_id")
+  userId    String   @map("user_id")
+  nodeId    String   @map("node_id")
+  role      String   @default("member")
+  isHead    Boolean  @default(false) @map("is_head")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([treeId, userId])
+  @@unique([userId])
+  @@index([treeId])
+  @@map("family_node_members")
+}
+
+model CardStyle {
+  id              String  @id @default(cuid())
+  treeId          String  @unique @map("tree_id")
+  backgroundColor String? @map("background_color")
+  textColor       String? @map("text_color")
+  borderColor     String? @map("border_color")
+  borderRadius    Int?    @map("border_radius")
+  fontFamily      String? @map("font_family")
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@map("card_styles")
+}
+
+model FamilyMember {
+  id            String    @id @default(cuid())
+  treeId        String    @map("tree_id")
+  userId        String?   @map("user_id")
+  name          String
+  gender        String?
+  birthDate     DateTime? @map("birth_date")
+  birthPlace    String?   @map("birth_place")
+  deathDate     DateTime? @map("death_date")
+  photo         String?
+  phone         String?
+  email         String?
+  isWhatsapp    Boolean   @default(false) @map("is_whatsapp")
+  isCreator     Boolean   @default(false) @map("is_creator")
+  familyRole    String?   @map("family_role")
+  childOrder    Int?      @map("child_order")
+  accountStatus String?   @map("account_status")
+  inviteToken   String?   @map("invite_token")
+  parentId      String?   @map("parent_id")
+  spouseId      String?   @map("spouse_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  tree     FamilyTree     @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  user     User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent   FamilyMember?  @relation("ParentChild", fields: [parentId], references: [id])
+  children FamilyMember[] @relation("ParentChild")
+  spouse   FamilyMember?  @relation("Spouse", fields: [spouseId], references: [id])
+  spouseOf FamilyMember[] @relation("Spouse")
+
+  @@map("family_members")
+}
+
+model FamilyHubConnection {
+  id           String            @id @default(cuid())
+  sourceTreeId String            @map("source_tree_id")
+  targetTreeId String            @map("target_tree_id")
+  type         HubConnectionType
+  status       ConnectionStatus  @default(PENDING)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  sourceTree FamilyTree @relation("SourceTree", fields: [sourceTreeId], references: [id], onDelete: Cascade)
+  targetTree FamilyTree @relation("TargetTree", fields: [targetTreeId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceTreeId, targetTreeId])
+  @@map("family_hub_connections")
+}
+
+enum HubConnectionType {
+  MARRIAGE
+  SIBLING
+  PARENT_CHILD
+  EXTENDED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+/// F3-07 — one-time archive of legacy `FamilyTree.layoutMembers` JSON before the
+/// column is dropped. Never read by application code; purely for recovery.
+model LegacyTreeSnapshot {
+  id         String   @id @default(cuid())
+  treeId     String   @map("tree_id")
+  userId     String?  @map("user_id")
+  treeName   String?  @map("tree_name")
+  slug       String?
+  layout     Json
+  archivedAt DateTime @default(now()) @map("archived_at")
+
+  @@unique([treeId])
+  @@map("legacy_tree_snapshots")
+}
+
+model PersonInvite {
+  id        String       @id @default(cuid())
+  personId  String       @map("person_id")
+  inviterId String       @map("inviter_id")
+  email     String?
+  phone     String?
+  message   String?
+  token     String       @unique
+  status    InviteStatus @default(PENDING)
+  expiresAt DateTime     @map("expires_at")
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  person  Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  inviter User   @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([status])
+  @@map("person_invites")
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+  EXPIRED
+}
+
+model TreeInvitation {
+  id        String           @id @default(cuid())
+  treeId    String           @map("tree_id")
+  email     String?
+  phone     String?
+  nodeId    String?          @map("node_id")
+  message   String?
+  token     String           @unique
+  status    InvitationStatus @default(PENDING)
+  expiresAt DateTime         @map("expires_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@map("tree_invitations")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+// ─── Public link tokens (time-limited access to public pages) ──
+model PublicLinkToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  slug      String
+  username  String?  @map("username")
+  userId    String?  @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([token])
+  @@index([slug])
+  @@map("public_link_tokens")
+}
+
+// ─── Guardianship consent ─────────────────────────────────────
+// A guardian (usually the tree owner) requests permission to manage
+// the sub-tree of a LIVING member. The living person (targetUser)
+// grants or rejects it via their own account. Deceased members with a
+// direct relation do NOT require consent (handled in app logic).
+model GuardianConsent {
+  id           String        @id @default(cuid())
+  treeId       String        @map("tree_id")
+  nodeId       String        @map("node_id")
+  requesterId  String        @map("requester_id")
+  targetUserId String?       @map("target_user_id")
+  targetEmail  String?       @map("target_email")
+  targetPhone  String?       @map("target_phone")
+  status       ConsentStatus @default(PENDING)
+  scope        String        @default("MANAGE")
+  note         String?
+  createdAt    DateTime      @default(now()) @map("created_at")
+  respondedAt  DateTime?     @map("responded_at")
+
+  tree FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@unique([treeId, nodeId, requesterId])
+  @@index([targetUserId, status])
+  @@index([requesterId])
+  @@map("guardian_consents")
+}
+
+enum ConsentStatus {
+  PENDING
+  GRANTED
+  REJECTED
+  REVOKED
+}
+
+// ─── Node claims ───────────────────────────────────────────────
+// A logged-in user claims an unclaimed circle on someone else's
+// public family tree ("Apakah ini Anda?"). The tree owner (super_user)
+// must approve or reject the claim before the node is linked.
+model NodeClaim {
+  id          String      @id @default(cuid())
+  treeId      String      @map("tree_id")
+  nodeId      String      @map("node_id")
+  claimantId  String      @map("claimant_id")
+  status      ClaimStatus @default(PENDING)
+  note        String?
+  responderId String?     @map("responder_id")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  respondedAt DateTime?   @map("responded_at")
+
+  tree      FamilyTree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  claimant  User       @relation("NodeClaimClaimant", fields: [claimantId], references: [id], onDelete: Cascade)
+  responder User?      @relation("NodeClaimResponder", fields: [responderId], references: [id])
+
+  @@unique([treeId, nodeId, claimantId])
+  @@index([treeId, status])
+  @@map("node_claims")
+}
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ================================================================
+// GAMIFICATION
+// ================================================================
+
+model Point {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  amount    Int
+  type      String
+  reason    String?
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("points")
+}
+
+model Badge {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  description  String?
+  icon         String?
+  category     String?
+  tier         String?
+  maxTreeLimit Int?    @map("max_tree_limit")
+
+  requirements BadgeRequirement[]
+  userBadges   UserBadge[]
+
+  @@map("badges")
+}
+
+model BadgeRequirement {
+  id       String @id @default(cuid())
+  badgeId  String @map("badge_id")
+  type     String
+  value    Int
+  metadata Json?
+
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@map("badge_requirements")
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String   @map("user_id")
+  badgeId  String   @map("badge_id")
+  earnedAt DateTime @default(now()) @map("earned_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+model PointType {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  label        String
+  description  String?
+  icon         String?
+  color        String?
+  isActive     Boolean  @default(true) @map("is_active")
+  /// Poin jenis ini boleh ditukar menjadi Kredit AI. Poin Ibadah SELALU false.
+  exchangeable Boolean  @default(false)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("point_types")
+}
+
+// Configurable gamification rules — admin can enable/disable and edit amounts
+model GamiRule {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g. 'daily_login', 'streak_5_day', 'network_add'
+  label       String // human-readable label
+  description String?
+  pointType   String // maps to Point.type, e.g. 'aktivitas', 'pengabdian'
+  amount      Int      @default(0) // points to award
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  // For streak-based bonus rules
+  streakDays  Int? // e.g. 5 for "5 consecutive days" bonus
+  bonusAmount Int? // bonus points on streak completion
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("gami_rules")
+}
+
+model Reward {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  icon        String?
+  pointCost   Int      @map("point_cost")
+  stock       Int?     @map("stock")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  redeemRequests RedeemRequest[]
+
+  @@map("rewards")
+}
+
+enum RedeemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FULFILLED
+  CANCELLED
+}
+
+model RedeemRequest {
+  id        String       @id @default(cuid())
+  userId    String       @map("user_id")
+  rewardId  String       @map("reward_id")
+  status    RedeemStatus @default(PENDING)
+  note      String?
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reward Reward @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+
+  @@map("redeem_requests")
+}
+
+// ================================================================
+// FEEDBACK (Beta app feedback form)
+// ================================================================
+
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  category  String // 'saran' | 'bug' | 'pertanyaan'
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("feedbacks")
+}
+
+// ================================================================
+// NOTIFICATIONS (unified: digsan + medja)
+// ================================================================
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?
+  isRead    Boolean          @default(false) @map("is_read")
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+enum NotificationType {
+  // Digsan
+  TREE_INVITATION
+  MEMBER_ADDED
+  BADGE_EARNED
+  POINT_RECEIVED
+  SYSTEM
+  NODE_CLAIM
+  CLAIM_RESULT
+  // Job/Medja
+  ORDER_CREATED
+  ORDER_CONFIRMED
+  ORDER_COMPLETED
+  ORDER_CANCELLED
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  REVIEW_RECEIVED
+  // Market
+  MARKET_DEAL
+  MARKET_REMINDER
+  LEDGER_REMINDER
+  LEDGER_NOTICE
+  MUSAWARAH
+}
+
+// Per-user notification preferences (opt-in/out per type per channel)
+model NotificationPreference {
+  id        String              @id @default(cuid())
+  userId    String              @map("user_id")
+  type      String
+  channel   NotificationChannel
+  enabled   Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, channel])
+  @@map("notification_preferences")
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  EMAIL
+  WHATSAPP
+}
+
+// Global admin-configurable notification settings
+model NotificationSetting {
+  id        String              @id @default(cuid())
+  type      String              @unique
+  channel   NotificationChannel
+  enabled   Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+
+  @@map("notification_settings")
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String
+  platform  String   @default("android")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@map("device_tokens")
+}
+
+// ================================================================
+// CHAT (family & job messaging)
+// ================================================================
+
+model ChatRoom {
+  id        String       @id @default(cuid())
+  name      String?
+  type      ChatRoomType @default(DIRECT)
+  avatar    String?
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@map("chat_rooms")
+}
+
+enum ChatRoomType {
+  DIRECT
+  GROUP
+  FAMILY
+  ORDER
+}
+
+model ChatMember {
+  id       String    @id @default(cuid())
+  roomId   String    @map("room_id")
+  userId   String    @map("user_id")
+  role     String    @default("member")
+  joinedAt DateTime  @default(now()) @map("joined_at")
+  lastRead DateTime? @map("last_read")
+  isMuted  Boolean   @default(false) @map("is_muted")
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@map("chat_members")
+}
+
+model ChatMessage {
+  id        String          @id @default(cuid())
+  roomId    String          @map("room_id")
+  senderId  String          @map("sender_id")
+  content   String          @db.Text
+  type      ChatMessageType @default(TEXT)
+  metadata  Json?
+  isEdited  Boolean         @default(false) @map("is_edited")
+  deletedAt DateTime?       @map("deleted_at")
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  room   ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@map("chat_messages")
+}
+
+enum ChatMessageType {
+  TEXT
+  IMAGE
+  FILE
+  SYSTEM
+}
+
+// ================================================================
+// ADDRESS (shared: used by job orders + potentially tree)
+// ================================================================
+
+model Address {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  label       String
+  fullAddress String   @map("full_address")
+  street      String?
+  city        String?
+  province    String?
+  postalCode  String?  @map("postal_code")
+  latitude    Decimal? @db.Decimal(10, 8)
+  longitude   Decimal? @db.Decimal(11, 8)
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobOrders JobOrder[]
+
+  @@map("addresses")
+}
+
+// ================================================================
+// JOB MODULE (ex-Medja/PanggilAja)
+// ================================================================
+
+// --- Catalog: 3-Level Hierarchy ---
+
+model JobCategory {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String?
+  image       String?
+  order       Int      @default(0)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  subCategories JobSubCategory[]
+
+  @@map("job_categories")
+}
+
+model JobSubCategory {
+  id          String   @id @default(cuid())
+  categoryId  String   @map("category_id")
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String?
+  image       String?
+  order       Int      @default(0)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  category     JobCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  services     JobService[]
+  workerSkills JobWorkerSkill[]
+  orders       JobOrder[]
+
+  @@index([categoryId])
+  @@map("job_sub_categories")
+}
+
+model JobService {
+  id            String   @id @default(cuid())
+  subCategoryId String   @map("sub_category_id")
+  name          String
+  slug          String   @unique
+  description   String?
+  icon          String?
+  image         String?
+  basePrice     Decimal  @map("base_price") @db.Decimal(10, 2)
+  priceUnit     String   @map("price_unit")
+  duration      Int?
+  order         Int      @default(0)
+  isActive      Boolean  @default(true) @map("is_active")
+  isFeatured    Boolean  @default(false) @map("is_featured")
+  viewCount     Int      @default(0) @map("view_count")
+  orderCount    Int      @default(0) @map("order_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  subCategory JobSubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  orders      JobOrder[]
+
+  @@index([subCategoryId])
+  @@index([isFeatured])
+  @@map("job_services")
+}
+
+// --- Worker/Provider ---
+
+model JobWorkerProfile {
+  id              String       @id @default(cuid())
+  userId          String       @unique @map("user_id")
+  gender          String?
+  age             Int?
+  whatsappNumber  String?      @map("whatsapp_number")
+  idCardPhoto     String?      @map("id_card_photo")
+  profilePhoto    String?      @map("profile_photo")
+  bio             String?
+  intro           String?
+  location        String?
+  fullAddress     String?      @map("full_address")
+  providerStatus  WorkerStatus @default(PENDING) @map("provider_status")
+  rating          Decimal?     @db.Decimal(3, 2)
+  totalJobs       Int          @default(0) @map("total_jobs")
+  totalReviews    Int          @default(0) @map("total_reviews")
+  bankName        String?      @map("bank_name")
+  bankAccount     String?      @map("bank_account")
+  bankAccountName String?      @map("bank_account_name")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills        JobWorkerSkill[]
+  workSchedules JobWorkSchedule[]
+  serviceAreas  JobServiceArea[]
+
+  @@map("job_worker_profiles")
+}
+
+enum WorkerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model JobWorkerSkill {
+  id                  String         @id @default(cuid())
+  profileId           String         @map("profile_id")
+  subCategoryId       String         @map("sub_category_id")
+  pricingType         JobPricingType @map("pricing_type")
+  rate                Decimal        @db.Decimal(10, 2)
+  canProvideEquipment Boolean        @default(false) @map("can_provide_equipment")
+  equipmentList       String?        @map("equipment_list")
+  isActive            Boolean        @default(true) @map("is_active")
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+
+  profile     JobWorkerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  subCategory JobSubCategory   @relation(fields: [subCategoryId], references: [id])
+
+  @@map("job_worker_skills")
+}
+
+enum JobPricingType {
+  PER_JAM
+  PER_PROJECT
+}
+
+model JobWorkSchedule {
+  id        String   @id @default(cuid())
+  profileId String   @map("profile_id")
+  dayOfWeek String   @map("day_of_week")
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile JobWorkerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("job_work_schedules")
+}
+
+model JobServiceArea {
+  id        String   @id @default(cuid())
+  profileId String   @map("profile_id")
+  areaName  String   @map("area_name")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  profile JobWorkerProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("job_service_areas")
+}
+
+// --- Orders ---
+
+model JobOrder {
+  id                     String           @id @default(cuid())
+  orderNumber            String           @unique @map("order_number")
+  customerId             String           @map("customer_id")
+  providerId             String?          @map("provider_id")
+  serviceId              String           @map("service_id")
+  subCategoryId          String?          @map("sub_category_id")
+  addressId              String           @map("address_id")
+  serviceName            String?          @map("service_name")
+  categoryName           String?          @map("category_name")
+  description            String
+  scheduledDate          DateTime         @map("scheduled_date")
+  scheduledTime          String           @map("scheduled_time")
+  duration               Int
+  pricingType            JobPricingType   @default(PER_JAM) @map("pricing_type")
+  basePrice              Decimal          @map("base_price") @db.Decimal(10, 2)
+  serviceFee             Decimal          @map("service_fee") @db.Decimal(10, 2)
+  totalPrice             Decimal          @map("total_price") @db.Decimal(10, 2)
+  status                 JobOrderStatus   @default(PENDING)
+  paymentStatus          JobPaymentStatus @default(PENDING) @map("payment_status")
+  customerNotes          String?          @map("customer_notes")
+  providerNotes          String?          @map("provider_notes")
+  adminNotes             String?          @map("admin_notes")
+  actualStartTime        String?          @map("actual_start_time")
+  actualEndTime          String?          @map("actual_end_time")
+  actualDuration         Int?             @map("actual_duration")
+  isEarlyCompletion      Boolean          @default(false) @map("is_early_completion")
+  earlyCompletionMinutes Int?             @map("early_completion_minutes")
+  workerResponseAt       DateTime?        @map("worker_response_at")
+  workerRejectionReason  String?          @map("worker_rejection_reason")
+  paymentExpiresAt       DateTime?        @map("payment_expires_at")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+  paidAt                 DateTime?        @map("paid_at")
+  confirmedAt            DateTime?        @map("confirmed_at")
+  startedAt              DateTime?        @map("started_at")
+  completedAt            DateTime?        @map("completed_at")
+  cancelledAt            DateTime?        @map("cancelled_at")
+
+  customer    User            @relation("CustomerOrders", fields: [customerId], references: [id])
+  provider    User?           @relation("ProviderOrders", fields: [providerId], references: [id])
+  service     JobService      @relation(fields: [serviceId], references: [id])
+  subCategory JobSubCategory? @relation(fields: [subCategoryId], references: [id])
+  address     Address         @relation(fields: [addressId], references: [id])
+  payment     JobPayment?
+  review      JobReview?
+  images      JobOrderImage[]
+
+  @@map("job_orders")
+}
+
+enum JobOrderStatus {
+  PENDING
+  WAITING_WORKER
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum JobPaymentStatus {
+  PENDING
+  CONFIRMING
+  PAID
+  FAILED
+  REFUNDED
+  EXPIRED
+}
+
+model JobOrderImage {
+  id        String   @id @default(cuid())
+  orderId   String   @map("order_id")
+  imageUrl  String   @map("image_url")
+  fileName  String?  @map("file_name")
+  fileSize  Int?     @map("file_size")
+  mimeType  String?  @map("mime_type")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order JobOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("job_order_images")
+}
+
+// --- Payment ---
+
+model JobPayment {
+  id              String           @id @default(cuid())
+  orderId         String           @unique @map("order_id")
+  amount          Decimal          @db.Decimal(10, 2)
+  method          JobPaymentMethod
+  status          JobPaymentStatus @default(PENDING)
+  transactionId   String?          @unique @map("transaction_id")
+  paymentUrl      String?          @map("payment_url")
+  snapToken       String?          @map("snap_token")
+  snapUrl         String?          @map("snap_url")
+  metadata        Json?
+  proofImage      String?          @map("proof_image")
+  proofUploadedAt DateTime?        @map("proof_uploaded_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  paidAt          DateTime?        @map("paid_at")
+
+  order JobOrder @relation(fields: [orderId], references: [id])
+
+  @@map("job_payments")
+}
+
+enum JobPaymentMethod {
+  BANK_TRANSFER
+  E_WALLET
+  CREDIT_CARD
+  CASH
+}
+
+// --- Reviews ---
+
+model JobReview {
+  id        String   @id @default(cuid())
+  orderId   String   @unique @map("order_id")
+  userId    String   @map("user_id")
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order JobOrder @relation(fields: [orderId], references: [id])
+  user  User     @relation(fields: [userId], references: [id])
+
+  @@map("job_reviews")
+}
+
+// ================================================================
+// SYSTEM CONFIG
+// ================================================================
+
+model AppConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String   @db.Text
+  type        String   @default("string")
+  category    String   @default("general")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("app_configs")
+}
+
+model SystemSettings {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  type        String   @default("string")
+  label       String
+  description String?
+  category    String   @default("general")
+  isPublic    Boolean  @default(false) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@index([key])
+  @@map("system_settings")
+}
+
+// ================================================================
+// ADVERTISING
+// ================================================================
+
+model AdSpot {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  description String?
+  page        String   @default("dashboard")
+  position    String   @default("default")
+  aspectRatio String   @default("1:1") @map("aspect_ratio")
+  maxSlots    Int      @default(1) @map("max_slots")
+  deviceMode  String   @default("all") @map("device_mode")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  assignments AdAssignment[]
+
+  @@map("ad_spots")
+}
+
+model AdBanner {
+  id            String   @id @default(cuid())
+  title         String
+  imageUrl      String   @map("image_url")
+  linkUrl       String?  @map("link_url")
+  aspectRatio   String   @default("1:1") @map("aspect_ratio")
+  width         Int?
+  height        Int?
+  isAiGenerated Boolean  @default(false) @map("is_ai_generated")
+  aiPrompt      String?  @map("ai_prompt") @db.Text
+  createdById   String?  @map("created_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  assignments AdAssignment[]
+
+  @@index([createdById])
+  @@map("ad_banners")
+}
+
+model AdAssignment {
+  id           String    @id @default(cuid())
+  spotId       String    @map("spot_id")
+  bannerId     String    @map("banner_id")
+  assignedById String    @map("assigned_by_id")
+  startDate    DateTime  @default(now()) @map("start_date")
+  endDate      DateTime? @map("end_date")
+  rate         Decimal?  @db.Decimal(12, 2)
+  discountRole String?   @map("discount_role")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  spot       AdSpot   @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  banner     AdBanner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  assignedBy User     @relation(fields: [assignedById], references: [id], onDelete: Cascade)
+
+  @@index([spotId])
+  @@index([bannerId])
+  @@index([assignedById])
+  @@map("ad_assignments")
+}
+
+/// F3-01 — public family page = one per Union (couple), or one per person
+/// without a partner. Replaces FamilyNodeMember + sharedFamilySlug: nobody's
+/// page is ever "retired" — a married child simply has their own unit.
+model FamilyUnit {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  name           String
+  unionId        String?   @unique @map("union_id")
+  singlePersonId String?   @unique @map("single_person_id")
+  /// Legacy tree whose layout renders this page until the graph view (F3-02/03).
+  treeId         String?   @map("tree_id")
+  description    String?
+  coverImage     String?   @map("cover_image")
+  familyImage    String?   @map("family_image")
+  familyBio      String?   @map("family_bio")
+  marriageDate   DateTime? @map("marriage_date")
+  marriageStatus String?   @map("marriage_status")
+  headName       String?   @map("head_name")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  union        Union?            @relation(fields: [unionId], references: [id], onDelete: SetNull)
+  singlePerson Person?           @relation("UnitSingle", fields: [singlePersonId], references: [id], onDelete: SetNull)
+  tree         FamilyTree?       @relation(fields: [treeId], references: [id], onDelete: SetNull)
+  aliases      FamilySlugAlias[]
+
+  @@index([treeId])
+  @@map("family_units")
+}
+
+/// Old slugs (a partner's former page, a renamed slug) that redirect to a unit.
+model FamilySlugAlias {
+  slug      String   @id
+  unitId    String   @map("unit_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  unit FamilyUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([unitId])
+  @@map("family_slug_aliases")
+}
+
+// ─── CMS homepage dinamis (build-fitur-cms.md) ─────────────────
+
+model CmsHeroSlide {
+  id        String   @id @default(cuid())
+  imageUrl  String   @map("image_url")
+  title     String?
+  subtitle  String?
+  ctaLabel  String?  @map("cta_label")
+  ctaUrl    String?  @map("cta_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_hero_slides")
+}
+
+model CmsCounter {
+  id            String   @id @default(cuid())
+  label         String
+  mode          String // STATIC | DYNAMIC
+  staticValue   String?  @map("static_value")
+  dynamicSource String?  @map("dynamic_source")
+  suffix        String?
+  sortOrder     Int      @default(0) @map("sort_order")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_counters")
+}
+
+model CmsTestimonial {
+  id        String   @id @default(cuid())
+  name      String
+  role      String?
+  text      String
+  rating    Int      @default(5)
+  photoUrl  String?  @map("photo_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("cms_testimonials")
+}
+
+model CmsArticle {
+  id            String    @id @default(cuid())
+  type          String // NEWS | INFO | ANNOUNCEMENT | EVENT
+  title         String
+  slug          String    @unique
+  excerpt       String?
+  body          String
+  coverUrl      String?   @map("cover_url")
+  status        String    @default("DRAFT") // DRAFT | PUBLISHED | ARCHIVED
+  publishedAt   DateTime? @map("published_at")
+  eventStartAt  DateTime? @map("event_start_at")
+  eventEndAt    DateTime? @map("event_end_at")
+  eventLocation String?   @map("event_location")
+  eventUrl      String?   @map("event_url")
+  authorId      String?   @map("author_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([type, status, publishedAt])
+  @@map("cms_articles")
+}
+
+// ─── Halaman investasi ber-allowlist (build-fitur-investasi.md) ───
+
+model InvestPage {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  status      String   @default("DRAFT") // DRAFT | PUBLISHED | ARCHIVED
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  sections  InvestSection[]
+  variables InvestVariable[]
+  access    InvestAccess[]
+
+  @@map("invest_pages")
+}
+
+model InvestSection {
+  id        String  @id @default(cuid())
+  pageId    String  @map("page_id")
+  type      String // hero | narrative | keyvalue | stats | projection | useOfFunds | calculator | risk | swot | faq | contact
+  sortOrder Int     @default(0) @map("sort_order")
+  hidden    Boolean @default(false)
+  config    Json
+
+  page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, sortOrder])
+  @@map("invest_sections")
+}
+
+model InvestVariable {
+  id     String @id @default(cuid())
+  pageId String @map("page_id")
+  key    String
+  kind   String // money | percent | number | text | date
+  value  String
+
+  page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, key])
+  @@map("invest_variables")
+}
+
+model InvestAccess {
+  id        String   @id @default(cuid())
+  pageId    String   @map("page_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  page InvestPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, userId])
+  @@map("invest_access")
+}
+
+// ================================================================
+// MEDIA LIBRARY (Media Manager)
+// ================================================================
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  fileName     String   @map("file_name")
+  originalName String   @map("original_name")
+  url          String // relative, e.g. /api/uploads/media/x.png — clients prefix the API host
+  mimeType     String   @map("mime_type")
+  size         Int
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([mimeType])
+  @@index([createdAt])
+  @@map("media_assets")
+}
+
+// ================================================================
+// AI TERPUSAT (rancangan: docs/build-fitur-ai.md)
+// Semua pemakaian AI lewat "tugas" (AiTask), bukan model langsung.
+// ================================================================
+
+model AiProvider {
+  id           String  @id @default(cuid())
+  key          String  @unique // openrouter
+  baseUrl      String  @map("base_url")
+  keyEnvAdmin  String  @map("key_env_admin") // nama variabel env, bukan kuncinya
+  keyEnvMember String  @map("key_env_member")
+  isActive     Boolean @default(true) @map("is_active")
+
+  models AiModel[]
+
+  @@map("ai_providers")
+}
+
+model AiModel {
+  id            String    @id @default(cuid())
+  providerId    String    @map("provider_id")
+  slug          String // mis. google/gemini-2.5-flash
+  name          String
+  inputKinds    Json      @map("input_kinds") // ["text","image"]
+  outputKind    String    @map("output_kind") // text | image | video | audio | embedding
+  pricing       Json? // mentah dari katalog penyedia
+  contextLength Int?      @map("context_length")
+  supportsZdr   Boolean   @default(false) @map("supports_zdr")
+  isEnabled     Boolean   @default(false) @map("is_enabled") // admin yang mengizinkan
+  isStale       Boolean   @default(false) @map("is_stale") // hilang dari katalog
+  syncedAt      DateTime? @map("synced_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  provider AiProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, slug])
+  @@index([outputKind, isEnabled])
+  @@map("ai_models")
+}
+
+model AiTask {
+  id               String   @id @default(cuid())
+  key              String   @unique // mis. cms.article.draft
+  label            String
+  modality         String // text | image | video | speech | transcribe | embed
+  audience         String // admin | member
+  primaryModelSlug String   @map("primary_model_slug")
+  fallbackModels   Json     @default("[]") @map("fallback_models") // array slug
+  promptVersionId  String?  @unique @map("prompt_version_id")
+  params           Json?
+  outputSchema     Json?    @map("output_schema")
+  privacy          String   @default("standard") // standard | zdr — member wajib zdr
+  creditCost       Int?     @map("credit_cost")
+  creditFormula    String?  @map("credit_formula")
+  limits           Json? // { perMinute, perDayPerUser, maxOutput }
+  budgetMonthlyUsd Float?   @map("budget_monthly_usd")
+  minTier          String?  @map("min_tier")
+  isEnabled        Boolean  @default(true) @map("is_enabled")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  promptVersions AiPromptVersion[]
+  activePrompt   AiPromptVersion?  @relation("ActivePrompt", fields: [promptVersionId], references: [id], onDelete: SetNull)
+  generations    AiGeneration[]
+  jobs           AiJob[]
+
+  @@index([audience, isEnabled])
+  @@map("ai_tasks")
+}
+
+model AiPromptVersion {
+  id             String   @id @default(cuid())
+  taskId         String   @map("task_id")
+  version        Int
+  systemTemplate String   @map("system_template") @db.Text
+  userTemplate   String   @map("user_template") @db.Text
+  note           String?
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  task      AiTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  activeFor AiTask? @relation("ActivePrompt")
+
+  @@unique([taskId, version])
+  @@map("ai_prompt_versions")
+}
+
+
+/// AI-28 — pustaka preset Prompt Builder: gaya/suasana/cahaya/komposisi/kesempatan.
+/// Dikelola admin dari panel tanpa deploy. briefPatch berisi potongan AdBrief.
+model AiPromptPreset {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  category    String // style | mood | lighting | composition | occasion
+  label       String
+  fragment    String   @default("") // teks yang masuk ke field terkait
+  briefPatch  Json?    @map("brief_patch") // untuk occasion: mengisi beberapa field sekaligus
+  exampleUrl  String?  @map("example_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category, isActive])
+  @@map("ai_prompt_presets")
+}
+
+model AiBrandKit {
+  id          String   @id @default(cuid())
+  key         String   @unique @default("default")
+  tone        String // nada bahasa merek
+  palette     Json? // warna merek
+  fonts       Json?
+  avoidWords  Json?    @map("avoid_words") // kata/frasa yang dihindari
+  taglines    Json? // contoh tagline
+  logoAssetId String?  @map("logo_asset_id")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_brand_kits")
+}
+
+model AiGeneration {
+  id               String   @id @default(cuid())
+  taskId           String?  @map("task_id")
+  taskKey          String   @map("task_key") // disalin agar log bertahan bila tugas berubah
+  audience         String
+  modelSlug        String   @map("model_slug") // model yang benar-benar dipakai
+  actorUserId      String?  @map("actor_user_id")
+  status           String // success | failed | rejected
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  costUsd          Float?   @map("cost_usd") // biaya nyata dari usage.cost
+  durationMs       Int?     @map("duration_ms")
+  openrouterId     String?  @map("openrouter_id")
+  inputSummary     String?  @map("input_summary") // ringkasan, bukan isi lengkap (privasi)
+  feedback         Int? // 1 = 👍, -1 = 👎
+  error            String?
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  task  AiTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  actor User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([taskKey, createdAt])
+  @@index([audience, createdAt])
+  @@map("ai_generations")
+}
+
+model AiJob {
+  id          String   @id @default(cuid())
+  taskId      String?  @map("task_id")
+  taskKey     String   @map("task_key")
+  kind        String // video | batch
+  status      String   @default("pending") // pending | running | done | failed
+  input       Json
+  result      Json?
+  error       String?
+  attempts    Int      @default(0)
+  actorUserId String?  @map("actor_user_id")
+  runAfter    DateTime @default(now()) @map("run_after")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  task  AiTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  actor User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, runAfter])
+  @@map("ai_jobs")
+}
+
+model AiAsset {
+  id           String   @id @default(cuid())
+  mediaAssetId String?  @map("media_asset_id") // tautan ke pustaka Media Manager
+  url          String // salinan url untuk ketahanan
+  kind         String // image | video | audio
+  taskKey      String   @map("task_key")
+  prompt       String?  @db.Text
+  modelSlug    String?  @map("model_slug")
+  costUsd      Float?   @map("cost_usd")
+  createdById  String?  @map("created_by_id")
+  status       String   @default("draft") // draft | used | archived
+  meta         Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  usages    AiAssetUsage[]
+
+  @@index([status, createdAt])
+  @@index([taskKey])
+  @@map("ai_assets")
+}
+
+model AiAssetUsage {
+  id      String @id @default(cuid())
+  assetId String @map("asset_id")
+  refType String @map("ref_type") // banner | hero_slide | article | post | profile
+  refId   String @map("ref_id")
+
+  asset AiAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, refType, refId])
+  @@map("ai_asset_usages")
+}
+
+model AiBudget {
+  id              String    @id @default(cuid())
+  scope           String // global | task | audience
+  scopeKey        String    @default("") @map("scope_key") // taskKey / audience / kosong untuk global
+  monthlyLimitUsd Float     @map("monthly_limit_usd")
+  warnNotifiedAt  DateTime? @map("warn_notified_at") // peringatan 80% terakhir
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([scope, scopeKey])
+  @@map("ai_budgets")
+}
+
+model AiSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_settings")
+}
+
+/// Buku besar Kredit AI — saldo = jumlah seluruh baris. Tidak pernah UPDATE/DELETE;
+/// kedaluwarsa kuota ditulis sebagai baris negatif (quota_expire).
+model AiCreditLedger {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount       Int // + grant/exchange/refund/koreksi; - cadangan/pemotongan/kedaluwarsa
+  kind         String // quota_grant | quota_expire | exchange | reserve | settle | refund | admin_adjust
+  /// Kunci idempotensi per permintaan — mis. reserve:<generationId>, settle:<generationId>, exchange:<uuid>.
+  refKey       String?   @unique @map("ref_key")
+  taskKey      String?   @map("task_key")
+  generationId String?   @map("generation_id")
+  meta         Json?
+  /// Kapan kredit ini hangus — kuota: akhir bulan; tukar poin: 12 bulan.
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("ai_credit_ledger")
+}
+
+/// Potongan panduan Digsan untuk RAG Asisten (AI-23). Vektor disimpan sebagai
+/// float[] dulu; pencarian berjalan di aplikasi (korpus kecil). Tanpa vektor,
+/// pencarian leksikal tetap bekerja.
+model AiKnowledgeChunk {
+  id             String   @id @default(cuid())
+  source         String
+  title          String
+  content        String
+  embedding      Float[]
+  embeddingModel String?  @map("embedding_model")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([source])
+  @@map("ai_knowledge_chunks")
+}
+
+/// Percakapan Asisten Digsan — milik satu anggota, bisa dihapus kapan saja.
+model AiChatThread {
+  id        String          @id @default(cuid())
+  userId    String          @map("user_id")
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  messages  AiChatMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_chat_threads")
+}
+
+model AiChatMessage {
+  id        String       @id @default(cuid())
+  threadId  String       @map("thread_id")
+  thread    AiChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// user | assistant
+  role      String
+  content   String
+  /// Fakta silsilah dari alat (label hubungan persis dari relationsOf).
+  facts     Json?
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@index([threadId, createdAt])
+  @@map("ai_chat_messages")
+}
+
+/// Catatan pada profil Person — kontribusi steward (mis. sejarah lisan AI-21).
+/// BUKAN field profil: tidak melalui ProposalService karena bukan suntingan data diri.
+model PersonNote {
+  id           String   @id @default(cuid())
+  personId     String   @map("person_id")
+  person       Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  authorUserId String   @map("author_user_id")
+  kind         String   @default("oral_history")
+  text         String
+  audioUrl     String?  @map("audio_url")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([personId, createdAt])
+  @@map("person_notes")
+}
+
+// ─── Ibadah (Muhasabah Pribadi, IB-01) ─────────────────────────
+// Pagar ruh fitur: privat mutlak, tanpa papan peringkat, tidak dapat
+// ditukar hadiah, tidak memakai tabel Point, zona bebas iklan.
+// Kolom isi (catatan/muhasabah) terenkripsi tingkat kolom (IB-02).
+
+model Religion {
+  key       String @id // ISLAM | PROTESTAN | KATOLIK | HINDU | BUDDHA | KHONGHUCU | PENGHAYAT
+  name      String
+  templates WorshipTemplate[]
+
+  @@map("religions")
+}
+
+model WorshipTemplate {
+  id               String   @id @default(cuid())
+  religionKey      String   @map("religion_key")
+  religion         Religion @relation(fields: [religionKey], references: [key], onDelete: Cascade)
+  key              String // mis. salat_fardu, saat_teduh, tri_sandhya
+  name             String
+  kind             String // PLUS | MINUS | REPENT (taubat/istighfar/pengakuan/prayascitta)
+  defaultWeight    Float    @default(1) @map("default_weight")
+  unit             String?  // waktu | halaman | kali | null
+  scheduleHint     Json?    @map("schedule_hint")
+  approvedByBoardAt DateTime? @map("approved_by_board_at") // null = draf "menunggu peninjau" (IB-10)
+  version          Int      @default(1)
+
+  @@unique([religionKey, key, version])
+  @@index([religionKey])
+  @@map("worship_templates")
+}
+
+model UserWorshipSettings {
+  userId       String  @id @map("user_id")
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  religionKey  String? @map("religion_key") // terpisah dari data agama profil — tidak saling membaca
+  minusEnabled Boolean @default(false) @map("minus_enabled") // pengurang mati secara default (IB-00)
+  timezone     String  @default("Asia/Jakarta")
+  lat          Float?  // dibulatkan untuk privasi
+  lng          Float?
+  quietStart   String? @map("quiet_start") // "22:00"
+  quietEnd     String? @map("quiet_end")   // "04:30"
+  deviceOnly   Boolean @default(false) @map("device_only") // IB-15 (tahap lanjutan)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("user_worship_settings")
+}
+
+model UserWorshipItem {
+  id          String  @id @default(cuid())
+  userId      String  @map("user_id")
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId  String? @map("template_id") // null = ibadah kustom
+  customName  String? @map("custom_name")
+  kind        String  @default("PLUS") // snapshot dari template saat ditambahkan
+  weight      Float   @default(1) // bobot pribadi — boleh diubah pengguna
+  hidden      Boolean @default(false) // sembunyikan butir bawaan tanpa menghapus riwayat
+  target      Float?  // mis. 2 halaman/hari
+  createdAt   DateTime @default(now()) @map("created_at")
+  logs        WorshipLog[]
+  schedules   WorshipSchedule[]
+
+  @@index([userId, hidden])
+  @@map("user_worship_items")
+}
+
+model WorshipSchedule {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String   @map("item_id")
+  item      UserWorshipItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  rule      Json     // RRULE / waktu-salat / lunar — detail di IB-08
+  reminder  Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("worship_schedules")
+}
+
+model WorshipLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId      String   @map("item_id")
+  item        UserWorshipItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  at          DateTime // kapan ibadah dilakukan (bukan kapan dicatat)
+  quantity    Float    @default(1)
+  weight      Float    // snapshot bobot saat mencatat — perubahan template tidak menimpa riwayat
+  note        String?  // TERENKRIPSI per pengguna (IB-02) — ciphertext, bukan plaintext
+  verifiedBy  String?  @map("verified_by") // PARENT | PLACE (IB-12/14, tahap lanjutan)
+  verifierRef String?  @map("verifier_ref")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId, at])
+  @@index([itemId, at])
+  @@map("worship_logs")
+}
+
+// ─── Digsan Market (Pasar Kekeluargaan) — MK-01 ───────────────────────────
+// Rancangan: docs/build-fitur-market.md. Satu model Tawaran+Kesepakatan untuk
+// enam mode. Uang TIDAK ditransaksikan (keputusan pemilik 2026-12-14).
+
+model MarketCategory {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  name      String
+  parentId  String? @map("parent_id")
+  forbidden Boolean @default(false) // kategori terlarang (senjata, obat keras, dst.)
+  sortOrder Int     @default(0) @map("sort_order")
+  listings  MarketListing[]
+
+  @@map("market_categories")
+}
+
+model MarketListing {
+  id          String   @id @default(cuid())
+  ownerId     String   @map("owner_id")
+  owner       User     @relation("MarketListingsOwned", fields: [ownerId], references: [id], onDelete: Cascade)
+  mode        String   // JUAL | CARI | TUKAR | SEWA | PINJAM | BERI
+  objectKind  String   @default("BARANG") @map("object_kind") // BARANG | TENAGA | UANG
+  title       String
+  description String   @default("")
+  categoryId  String?  @map("category_id")
+  category    MarketCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  price       Decimal? @db.Decimal(14, 2)
+  priceUnit   String?  @map("price_unit") // per hari | per minggu | per bulan (SEWA)
+  deposit     Decimal? @db.Decimal(14, 2) // jaminan opsional (SEWA)
+  condition   String?  // baru | bekas baik | bekas wajar
+  quantity    Int      @default(1)
+  circle      String   @default("BESAR") // INTI | BESAR | KERABAT_N | VERIFIED | PUBLIK
+  circleDepth Int?     @map("circle_depth") // untuk KERABAT_N
+  district    String?  // tingkat kecamatan saja (privasi, §6)
+  status      String   @default("DRAF") // DRAF | AKTIF | DIPESAN | SELESAI | DITUTUP | DIBEKUKAN
+  expiresAt   DateTime? @map("expires_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  photos      MarketPhoto[]
+  deals       MarketDeal[]
+  swapDeals   MarketDeal[]  @relation("SwapTarget")
+  reports     MarketReport[]
+
+  @@index([status, mode, circle])
+  @@index([ownerId])
+  @@map("market_listings")
+}
+
+model MarketReport {
+  id          String   @id @default(cuid())
+  listingId   String   @map("listing_id")
+  listing     MarketListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reporterId  String   @map("reporter_id")
+  reporter    User     @relation("MarketReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason      String   // TERLARANG | PENIPUAN | SPAM | TIDAK_PANTAS | LAINNYA
+  note        String?
+  status      String   @default("MENUNGGU") // MENUNGGU | DITINDAK | DITOLAK
+  reviewerId  String?  @map("reviewer_id")
+  reviewNote  String?  @map("review_note")
+  createdAt   DateTime @default(now()) @map("created_at")
+  reviewedAt  DateTime? @map("reviewed_at")
+
+  @@unique([listingId, reporterId]) // satu pelapor per tawaran — anti banjir laporan
+  @@index([status, createdAt])
+  @@map("market_reports")
+}
+
+model MarketPhoto {
+  id        String  @id @default(cuid())
+  listingId String  @map("listing_id")
+  listing   MarketListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  url       String
+  sortOrder Int     @default(0) @map("sort_order")
+
+  @@index([listingId])
+  @@map("market_photos")
+}
+
+model MarketDeal {
+  id           String   @id @default(cuid())
+  listingId    String   @map("listing_id")
+  listing      MarketListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requesterId  String   @map("requester_id")
+  requester    User     @relation("MarketDealsRequested", fields: [requesterId], references: [id], onDelete: Cascade)
+  ownerId      String   @map("owner_id") // denormalisasi dari listing — snapshot pihak
+  owner        User     @relation("MarketDealsOwned", fields: [ownerId], references: [id], onDelete: Cascade)
+  status       String   @default("DIAJUKAN") // DIAJUKAN | DISEPAKATI | BERLANGSUNG | SELESAI | BATAL | MUSYAWARAH | DIADMIN
+  agreedPrice  Decimal? @map("agreed_price") @db.Decimal(14, 2)
+  startAt      DateTime? @map("start_at")
+  dueAt        DateTime? @map("due_at")
+  swapListingId String?  @map("swap_listing_id") // TUKAR: tawaran milik penawar sebagai imbalan
+  swapListing  MarketListing? @relation("SwapTarget", fields: [swapListingId], references: [id], onDelete: SetNull)
+  revision     Int      @default(1) // naik tiap revisi syarat disetujui ulang
+  chatRoomId   String?  @map("chat_room_id")
+  serialNo     String?  @map("serial_no") @unique // nomor unik bukti kesepakatan — terbit saat DISEPAKATI
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  revisions    MarketDealRevision[]
+  handovers    MarketHandover[]
+  thanks       MarketThanks[]
+  mediations   MarketMediation[]
+  payment      MarketPayment?
+
+  @@index([listingId, status])
+  @@index([requesterId, status])
+  @@index([ownerId, status])
+  @@map("market_deals")
+}
+
+model MarketDealRevision {
+  id         String    @id @default(cuid())
+  dealId     String    @map("deal_id")
+  deal       MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  revision   Int
+  terms      Json      // snapshot syarat: harga/tanggal/jaminan
+  proposedById String  @map("proposed_by_id")
+  acceptedAt DateTime? @map("accepted_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([dealId, revision])
+  @@map("market_deal_revisions")
+}
+
+model MarketHandover {
+  id                     String    @id @default(cuid())
+  dealId                 String    @map("deal_id")
+  deal                   MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  kind                   String    // SERAH | KEMBALI
+  confirmedByOwnerAt     DateTime? @map("confirmed_by_owner_at")
+  confirmedByRequesterAt DateTime? @map("confirmed_by_requester_at")
+  photos                 Json      @default("[]") // foto kondisi (url[])
+  note                   String?
+  createdAt              DateTime  @default(now()) @map("created_at")
+
+  @@index([dealId, kind])
+  @@map("market_handovers")
+}
+
+model MarketThanks {
+  id       String   @id @default(cuid())
+  dealId   String   @map("deal_id")
+  deal     MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromId   String   @map("from_id")
+  toId     String   @map("to_id")
+  message  String
+  isPublic Boolean  @default(false) @map("is_public")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([dealId])
+  @@index([toId, isPublic])
+  @@map("market_thanks")
+}
+
+
+// ─── Pembayaran Market tercatat (manual: transfer bank / QRIS statis) ───
+// P5: Digsan MENCATAT, tidak memegang uang. Rekening/QRIS milik penjual
+// ditujukan langsung ke pembeli; bukti bayar diunggah pembeli; penerimaan
+// dikonfirmasi penjual. Gateway (escrow iPaymu, MK-17) adalah rel kedua yang
+// baru aktif bila kuncinya terpasang — selama absen, rel manual otomatis aktif.
+
+model MarketPaymentMethod {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String   // BANK | QRIS
+  label         String?  // nama bebas, mis. "Rekening utama"
+  bankName      String?  @map("bank_name")
+  accountNumber String?  @map("account_number")
+  accountHolder String?  @map("account_holder")
+  qrisImageUrl  String?  @map("qris_image_url") // hasil re-encode sharp (EXIF hilang)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([userId, active])
+  @@map("market_payment_methods")
+}
+
+model MarketPayment {
+  id           String   @id @default(cuid())
+  dealId       String   @unique @map("deal_id") // satu pembayaran per kesepakatan
+  deal         MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  amount       Decimal  @db.Decimal(14, 2)
+  methodKind   String   @map("method_kind") // BANK | QRIS | TUNAI — snapshot saat ditandai
+  methodLabel  String?  @map("method_label") // snapshot label/rekening — perubahan metode tidak menimpa riwayat
+  proofUrl     String?  @map("proof_url")
+  note         String?
+  status       String   @default("DIAJUKAN") // DIAJUKAN | DIKONFIRMASI | DITOLAK
+  markedById   String   @map("marked_by_id") // yang menandai (pembeli, atau penjual untuk tunai)
+  markedAt     DateTime @default(now()) @map("marked_at")
+  confirmedAt  DateTime? @map("confirmed_at")
+  rejectReason String?  @map("reject_reason")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("market_payments")
+}
+
+
+// MK-12 — musyawarah keluarga. Satu mediasi aktif per kesepakatan; riwayat
+// append-only, tidak bisa disunting — musyawarah harus dapat dipertanggungjawabkan.
+model MarketMediation {
+  id          String    @id @default(cuid())
+  dealId      String    @map("deal_id")
+  deal        MarketDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  mediatorId  String    @map("mediator_id") // penengah keluarga (steward/tetua disepakati)
+  openedById  String    @map("opened_by_id")
+  status      String    @default("BERJALAN") // BERJALAN | SELESAI | DIADMIN
+  notes       Json      @default("[]") // append-only: [{byId, at, text}]
+  resolution  String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  closedAt    DateTime? @map("closed_at")
+
+  @@index([dealId])
+  @@map("market_mediations")
+}
+
+// MK-10 (tahap 2) — catatan utang-piutang keluarga; PRIVAT dua pihak,
+// tanpa bunga, tanpa aliran dana lewat Digsan.
+model FamilyLedger {
+  id                 String    @id @default(cuid())
+  creditorId         String    @map("creditor_id")
+  creditor           User      @relation("LedgerCreditor", fields: [creditorId], references: [id], onDelete: Cascade)
+  debtorId           String    @map("debtor_id")
+  debtor             User      @relation("LedgerDebtor", fields: [debtorId], references: [id], onDelete: Cascade)
+  amount             Decimal   @db.Decimal(14, 2)
+  note               String?
+  dueAt              DateTime? @map("due_at")
+  status             String    @default("DIAJUKAN") // DIAJUKAN | DIKONFIRMASI | LUNAS | BATAL
+  confirmedByDebtorAt DateTime? @map("confirmed_by_debtor_at")
+  settledAt          DateTime? @map("settled_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([creditorId, status])
+  @@index([debtorId, status])
+  @@map("family_ledgers")
+}
+
+// ═══ Koperasi (KSU Digsan) — KP-01. Aplikasi MENCATAT, tidak mengalirkan dana.
+// Setoran/penarikan terjadi di rekening resmi koperasi; di sini dua-mata:
+// anggota mengunggah bukti, bendahara mengonfirmasi.
+
+model CoopMember {
+  id            String    @id @default(cuid())
+  memberNo      String?   @unique @map("member_no") // terbit saat disetujui, mis. KSD-2026-0007
+  userId        String    @unique @map("user_id")
+  user          User      @relation("CoopMembership", fields: [userId], references: [id], onDelete: Cascade)
+  roleGroup     String    @default("KONSUMEN") // PENDIRI | PEKERJA | KONSUMEN | INVESTOR | PENDAMPING
+  status        String    @default("CALON") // CALON | ANGGOTA | BERHENTI | WAFAT | DITOLAK
+  declaredWni   Boolean   @default(false) @map("declared_wni") // pernyataan WNI saat mendaftar
+  heirName      String?   @map("heir_name")
+  heirRelation  String?   @map("heir_relation")
+  heirPhone     String?   @map("heir_phone")
+  joinedAt      DateTime? @map("joined_at") // tanggal disetujui menjadi anggota
+  approvedById  String?   @map("approved_by_id")
+  stoppedAt     DateTime? @map("stopped_at")
+  stopReason    String?   @map("stop_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  savings       CoopSavingEntry[]
+  roles         CoopRole[]
+  participations CoopParticipation[]
+  votes         CoopVote[]
+
+  @@index([status])
+  @@map("coop_members")
+}
+
+model CoopSavingEntry {
+  id            String    @id @default(cuid())
+  memberId      String    @map("member_id")
+  member        CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  kind          String    // POKOK | WAJIB | SUKARELA
+  direction     String    // SETOR | TARIK
+  amount        Decimal   @db.Decimal(16, 2)
+  proofUrl      String?   @map("proof_url") // bukti transfer — re-encode, tanpa EXIF
+  note          String?
+  period        String?   // untuk WAJIB: "2026-12" — satu wajib per bulan
+  status        String    @default("MENUNGGU") // MENUNGGU | DIKONFIRMASI | DITOLAK
+  confirmedById String?   @map("confirmed_by_id") // bendahara — dua mata
+  confirmedAt   DateTime? @map("confirmed_at")
+  rejectNote    String?   @map("reject_note")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([memberId, kind])
+  @@index([status])
+  @@map("coop_saving_entries")
+}
+
+model CoopUnit {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  status      String   @default("AKTIF") // AKTIF | TUTUP
+  legalDocUrl String?  @map("legal_doc_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  participations CoopParticipation[]
+
+  @@map("coop_units")
+}
+
+model CoopRole {
+  id          String    @id @default(cuid())
+  memberId    String    @map("member_id")
+  member      CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role        String    // KETUA | SEKRETARIS | BENDAHARA | PENGAWAS | PELINDUNG
+  periodStart DateTime  @map("period_start")
+  periodEnd   DateTime? @map("period_end") // null = masih menjabat
+  skUrl       String?   @map("sk_url") // SK/penetapan terunggah
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([role, periodEnd])
+  @@map("coop_roles")
+}
+
+model CoopMeeting {
+  id            String   @id @default(cuid())
+  kind          String   @default("RAT") // RAT | RAPAT_ANGGOTA | LUAR_BIASA
+  title         String
+  scheduledAt   DateTime @map("scheduled_at")
+  agenda        Json     @default("[]")
+  status        String   @default("DIJADWALKAN") // DIJADWALKAN | BERLANGSUNG | SELESAI
+  quorumPercent Int      @default(50) @map("quorum_percent") // snapshot saat rapat dibuka
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  resolutions   CoopResolution[]
+
+  @@map("coop_meetings")
+}
+
+model CoopResolution {
+  id            String   @id @default(cuid())
+  meetingId     String   @map("meeting_id")
+  meeting       CoopMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  title         String
+  body          String?
+  status        String   @default("DIBUKA") // DIBUKA | DITUTUP
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  votes         CoopVote[]
+
+  @@map("coop_resolutions")
+}
+
+model CoopVote {
+  id           String         @id @default(cuid())
+  resolutionId String         @map("resolution_id")
+  resolution   CoopResolution @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  memberId     String         @map("member_id")
+  member       CoopMember     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  choice       String         // SETUJU | TOLAK | ABSTAIN — SATU ANGGOTA SATU SUARA
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  @@unique([resolutionId, memberId]) // suara ganda mustahil secara skema
+  @@map("coop_votes")
+}
+
+model CoopParticipation {
+  id            String    @id @default(cuid())
+  unitId        String    @map("unit_id")
+  unit          CoopUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  memberId      String    @map("member_id")
+  member        CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  amount        Decimal   @db.Decimal(16, 2) // nilai penyertaan
+  nisbahPercent Decimal   @db.Decimal(5, 2) @map("nisbah_percent") // bagi hasil, bukan kepemilikan
+  akadDate      DateTime  @map("akad_date")
+  akadDocUrl    String?   @map("akad_doc_url")
+  status        String    @default("AKTIF") // AKTIF | BERAKHIR | DIALIHKAN | DIWARISKAN
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([unitId, status])
+  @@map("coop_participations")
+}
+
+model CoopDistribution {
+  id            String    @id @default(cuid())
+  memberId      String    @map("member_id")
+  unitId        String?   @map("unit_id") // null = SHU koperasi
+  kind          String    // SHU | BAGI_HASIL
+  period        String    // "2026" untuk SHU, "2026-Q1" untuk bagi hasil
+  amount        Decimal   @db.Decimal(16, 2)
+  confirmedById String?   @map("confirmed_by_id")
+  note          String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([memberId, period])
+  @@map("coop_distributions")
+}
+
+model CoopEvent {
+  id        String   @id @default(cuid())
+  actorId   String?  @map("actor_id")
+  kind      String   // APPLY | APPROVE | REJECT | SETOR | TARIK | KONFIRMASI | ROLE | UNIT | AKAD | MEETING | VOTE | SHU | WARIS
+  data      Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([kind, createdAt])
+  @@map("coop_events")
+}
+
+// Parameter koperasi — nominal diputuskan AD, bukan di-hardcode (KP-00)
+model CoopSetting {
+  id            String  @id @default("main")
+  pokokAmount   Decimal @default(100000) @db.Decimal(16, 2) @map("pokok_amount")
+  wajibAmount   Decimal @default(50000) @db.Decimal(16, 2) @map("wajib_amount")
+  quorumPercent Int     @default(50) @map("quorum_percent")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("coop_settings")
+}

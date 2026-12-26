@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthApi } from '@/lib/hooks';
+import CoopGovernance from '@/components/coop-governance';
 import {
   Home, Loader2, Upload, CheckCircle2, Clock, XCircle, Landmark, Users, BadgeCheck,
 } from 'lucide-react';
@@ -311,6 +312,7 @@ export default function KoperasiPage() {
       )}
 
       <PengurusPanel request={request} />
+      <CoopGovernance request={request} isAnggota={isAnggota} myMemberId={m?.id ?? null} />
 
       {msg && <p className="text-sm text-emerald-700 bg-emerald-50 dark:bg-emerald-500/10 rounded-lg px-3 py-2">{msg}</p>}
       {error && <p className="text-sm text-rose-600 bg-rose-50 dark:bg-rose-500/10 rounded-lg px-3 py-2">{error}</p>}

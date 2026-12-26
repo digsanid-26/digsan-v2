@@ -135,6 +135,12 @@ manusia, dikelompokkan per halaman/fitur.
 - **Alasan:** keputusan pemilik 2026-12-26 — koperasi sebagai satu-satunya rumah usaha (dokumen `build-fitur-investasi-kekeluarga.md`).
 - **Catatan:** selama pengurus pertama belum ditetapkan (KP-07), admin/super_admin bertindak sebagai pengurus interim — dicatat jujur di jejak audit `coop_events`. Nominal pokok/wajib tersimpan sebagai parameter `coop_settings` (bukan hardcode) menunggu keputusan AD. Migrasi `20261227150000_coop_tahap1` (11 tabel, aditif) wajib di-deploy. Fitur ini belum boleh dipakai resmi sebelum badan hukum koperasi berdiri.
 
+### 2026-12-27 — Tata kelola: RAT digital, register peran, veto Pelindung (KP-06/07)
+- **Sebelum:** koperasi punya anggota dan simpanan, tetapi belum ada alat pengambilan keputusan dan kepengurusan resmi — admin aplikasi menjadi pengurus interim.
+- **Sesudah:** seksi «Tata kelola» di halaman `/koperasi`. Pengurus dapat menjadwalkan rapat anggota, membukanya, menambah resolusi, membuka pemungutan suara (dengan masa pemungutan daring opsional), menetapkan hasil, dan menutup rapat — berita acara wajib terunggah dan tersimpan sebagai dokumen resmi. Anggota menandai kehadiran sendiri (kuorum terukur langsung) dan memilih SETUJU/TOLAK/ABSTAIN dari halaman yang sama. Register peran (ketua/sekretaris/bendahara/pengawas/pelindung) transparan bagi seluruh anggota, periode hanya dapat ditutup — tidak pernah dihapus. Register veto Majelis Pelindung tertulis permanen.
+- **Pagar yang dijaga kode, teruji e2e:** satu anggota satu suara — suara ganda/ubah suara mustahil secara skema; calon tidak bersuara; suara pada draf atau setelah tutup ditolak; rapat tidak selesai tanpa berita acara dan tanpa resolusi tuntas; jabatan tunggal (satu ketua); pengawas tidak merangkap pengurus (dua arah); pelindung steril dari peran lain; veto wajib beralasan tertulis memadai dan tidak dapat diubah/dihapus (tidak ada endpointnya sama sekali).
+- **Catatan:** migrasi `20261227160000_coop_tahap2` (tabel `coop_attendances`, `coop_vetoes`, kolom masa pemungutan/hasil/berita acara — aditif) wajib di-deploy.
+
 ---
 
 *Catatan pengelolaan: entri di atas adalah contoh pengisian pertama yang diambil

@@ -159,3 +159,114 @@ export function formatMemberNo(year: number, seq: number): string {
 export function nisbahFits(existingPercent: number, addedPercent: number): boolean {
   return existingPercent + addedPercent <= 100 + 1e-9;
 }
+
+// ─── KP-06 — RAT digital: resolusi & pemungutan suara ───
+
+export const VOTE_CHOICES = ['SETUJU', 'TOLAK', 'ABSTAIN'] as const;
+export type VoteChoice = (typeof VOTE_CHOICES)[number];
+
+export function validateVoteChoice(choice: string): choice is VoteChoice {
+  return (VOTE_CHOICES as readonly string[]).includes(choice);
+}
+
+export type ResolutionStatus = 'DRAF' | 'DIBUKA' | 'DITUTUP';
+export type MeetingStatus = 'DIJADWALKAN' | 'BERLANGSUNG' | 'SELESAI';
+
+/** Bolehkah suara diterima saat ini? — murni, waktu disuntikkan pemanggil. */
+export function canCastVote(input: {
+  resolutionStatus: ResolutionStatus;
+  memberStatus: MemberStatus;
+  votingClosesAt: Date | null;
+  now: Date;
+}): { ok: boolean; error?: string } {
+  if (!canVote(input.memberStatus)) {
+    return { ok: false, error: 'Hanya anggota berstatus ANGGOTA yang memiliki suara — satu anggota satu suara.' };
+  }
+  if (input.resolutionStatus !== 'DIBUKA') {
+    return { ok: false, error: input.resolutionStatus === 'DRAF' ? 'Pemungutan suara belum dibuka pengurus.' : 'Pemungutan suara sudah ditutup — suara tidak dapat diubah.' };
+  }
+  if (input.votingClosesAt && input.now > input.votingClosesAt) {
+    return { ok: false, error: 'Masa pemungutan suara daring sudah berakhir.' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Hasil resolusi: DITERIMA bila SETUJU > TOLAK (suara terbanyak sederhana —
+ * ambang khusus seperti 2/3 untuk perubahan AD diputuskan AD, bukan di-hardcode).
+ * ABSTAIN tidak ikut menentukan, tapi tetap tercatat sebagai partisipasi.
+ */
+export function resolutionOutcome(tally: { setuju: number; tolak: number; abstain: number }): {
+  outcome: 'DITERIMA' | 'DITOLAK';
+  summary: string;
+} {
+  const outcome = tally.setuju > tally.tolak ? 'DITERIMA' : 'DITOLAK';
+  return {
+    outcome,
+    summary: `SETUJU ${tally.setuju} · TOLAK ${tally.tolak} · ABSTAIN ${tally.abstain}`,
+  };
+}
+
+export function tallyVotes(choices: VoteChoice[]): { setuju: number; tolak: number; abstain: number } {
+  const t = { setuju: 0, tolak: 0, abstain: 0 };
+  for (const c of choices) {
+    if (c === 'SETUJU') t.setuju++;
+    else if (c === 'TOLAK') t.tolak++;
+    else t.abstain++;
+  }
+  return t;
+}
+
+/** Transisi status rapat yang sah. */
+export function nextMeetingStatus(from: MeetingStatus, action: 'open' | 'conclude'): { ok: boolean; next?: MeetingStatus; error?: string } {
+  if (action === 'open') {
+    if (from === 'DIJADWALKAN') return { ok: true, next: 'BERLANGSUNG' };
+    return { ok: false, error: 'Hanya rapat terjadwal yang dapat dibuka.' };
+  }
+  if (from === 'BERLANGSUNG') return { ok: true, next: 'SELESAI' };
+  return { ok: false, error: 'Hanya rapat yang sedang berlangsung yang dapat ditutup.' };
+}
+
+// ─── KP-07 — Register peran & Majelis Pelindung ───
+
+export const COOP_ROLES = ['KETUA', 'SEKRETARIS', 'BENDAHARA', 'PENGAWAS', 'PELINDUNG'] as const;
+export type CoopRoleKind = (typeof COOP_ROLES)[number];
+
+export const PENGURUS_ROLES: CoopRoleKind[] = ['KETUA', 'SEKRETARIS', 'BENDAHARA'];
+
+/**
+ * Rangkap jabatan yang dilarang (independensi):
+ *  - PENGAWAS tidak boleh merangkap pengurus — ia memeriksa mereka (UU Perkoperasian).
+ *  - PELINDUNG tidak boleh memegang peran lain apa pun — veto harus bebas
+ *    dari kepentingan pengelolaan, dan pelindung tanpa hak ekonomi.
+ */
+export function roleConflict(existing: CoopRoleKind[], incoming: CoopRoleKind): string | null {
+  if (existing.includes(incoming)) return `Anggota ini sudah memegang peran ${incoming} aktif.`;
+  const activePengurus = existing.some((r) => PENGURUS_ROLES.includes(r));
+  if (incoming === 'PENGAWAS' && activePengurus) {
+    return 'Pengawas tidak boleh merangkap pengurus — ia memeriksa mereka.';
+  }
+  if (PENGURUS_ROLES.includes(incoming) && existing.includes('PENGAWAS')) {
+    return 'Pengurus tidak boleh merangkap pengawas — independensi pemeriksaan hilang.';
+  }
+  if (incoming === 'PELINDUNG' && existing.length > 0) {
+    return 'Majelis Pelindung tidak boleh memegang peran lain — veto harus bebas dari kepentingan kepengurusan.';
+  }
+  if (existing.includes('PELINDUNG')) {
+    return 'Anggota Majelis Pelindung tidak dapat diangkat ke peran lain selama masih menjabat.';
+  }
+  return null;
+}
+
+/** Jabatan tunggal: hanya satu pemegang aktif per saat. */
+export const SINGLE_HOLDER_ROLES: CoopRoleKind[] = ['KETUA', 'SEKRETARIS', 'BENDAHARA'];
+
+export function validateVeto(reason: string, subjectLabel: string): { ok: boolean; error?: string } {
+  if (!subjectLabel?.trim() || subjectLabel.trim().length < 5) {
+    return { ok: false, error: 'Sebutkan apa yang diveto dengan jelas — veto tertulis, bukan bisikan.' };
+  }
+  if (!reason?.trim() || reason.trim().length < 20) {
+    return { ok: false, error: 'Alasan veto wajib tertulis dan memadai (minimal 20 huruf) — anggota berhak memahami pertimbangannya.' };
+  }
+  return { ok: true };
+}

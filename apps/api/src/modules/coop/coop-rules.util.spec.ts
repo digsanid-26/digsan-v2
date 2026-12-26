@@ -107,3 +107,89 @@ describe('coop-rules — kuorum & suara', () => {
     expect(nisbahFits(0, 100)).toBe(true);
   });
 });
+
+// ─── KP-06 — RAT digital ───
+
+import {
+  canCastVote, resolutionOutcome, tallyVotes, nextMeetingStatus, validateVoteChoice,
+  roleConflict, validateVeto,
+} from './coop-rules.util';
+
+describe('KP-06 pemungutan suara', () => {
+  it('pilihan suara hanya SETUJU/TOLAK/ABSTAIN', () => {
+    expect(validateVoteChoice('SETUJU')).toBe(true);
+    expect(validateVoteChoice('ABSTAIN')).toBe(true);
+    expect(validateVoteChoice('YA')).toBe(false);
+    expect(validateVoteChoice('')).toBe(false);
+  });
+
+  it('calon & bukan anggota tidak memiliki suara', () => {
+    const r = canCastVote({ resolutionStatus: 'DIBUKA', memberStatus: 'CALON', votingClosesAt: null, now: new Date() });
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('satu anggota satu suara');
+  });
+
+  it('suara pada resolusi DRAF ditolak — belum dibuka pengurus', () => {
+    const r = canCastVote({ resolutionStatus: 'DRAF', memberStatus: 'ANGGOTA', votingClosesAt: null, now: new Date() });
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('belum dibuka');
+  });
+
+  it('suara pada resolusi DITUTUP ditolak — suara tidak berubah lagi', () => {
+    const r = canCastVote({ resolutionStatus: 'DITUTUP', memberStatus: 'ANGGOTA', votingClosesAt: null, now: new Date() });
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('tidak dapat diubah');
+  });
+
+  it('masa pemungutan daring dihormati', () => {
+    const past = new Date(Date.now() - 1000);
+    const r = canCastVote({ resolutionStatus: 'DIBUKA', memberStatus: 'ANGGOTA', votingClosesAt: past, now: new Date() });
+    expect(r.ok).toBe(false);
+    const future = new Date(Date.now() + 60000);
+    const r2 = canCastVote({ resolutionStatus: 'DIBUKA', memberStatus: 'ANGGOTA', votingClosesAt: future, now: new Date() });
+    expect(r2.ok).toBe(true);
+  });
+
+  it('hasil: SETUJU > TOLAK diterima; seri berarti ditolak; abstain tidak menentukan', () => {
+    expect(resolutionOutcome({ setuju: 5, tolak: 3, abstain: 2 }).outcome).toBe('DITERIMA');
+    expect(resolutionOutcome({ setuju: 3, tolak: 5, abstain: 10 }).outcome).toBe('DITOLAK');
+    expect(resolutionOutcome({ setuju: 4, tolak: 4, abstain: 99 }).outcome).toBe('DITOLAK');
+  });
+
+  it('tally menghitung tepat', () => {
+    const t = tallyVotes(['SETUJU', 'SETUJU', 'TOLAK', 'ABSTAIN']);
+    expect(t).toEqual({ setuju: 2, tolak: 1, abstain: 1 });
+  });
+
+  it('transisi rapat: hanya DIJADWALKAN→BERLANGSUNG→SELESAI', () => {
+    expect(nextMeetingStatus('DIJADWALKAN', 'open').ok).toBe(true);
+    expect(nextMeetingStatus('BERLANGSUNG', 'open').ok).toBe(false);
+    expect(nextMeetingStatus('BERLANGSUNG', 'conclude').ok).toBe(true);
+    expect(nextMeetingStatus('SELESAI', 'conclude').ok).toBe(false);
+    expect(nextMeetingStatus('DIJADWALKAN', 'conclude').ok).toBe(false);
+  });
+});
+
+describe('KP-07 register peran & veto', () => {
+  it('pengawas tidak boleh merangkap pengurus, dan sebaliknya', () => {
+    expect(roleConflict(['KETUA'], 'PENGAWAS')).toContain('Pengawas tidak boleh');
+    expect(roleConflict(['PENGAWAS'], 'BENDAHARA')).toContain('independensi');
+    expect(roleConflict([], 'PENGAWAS')).toBeNull();
+  });
+
+  it('pelindung tidak boleh memegang peran lain apa pun — dua arah', () => {
+    expect(roleConflict(['SEKRETARIS'], 'PELINDUNG')).toContain('veto harus bebas');
+    expect(roleConflict(['PELINDUNG'], 'KETUA')).toContain('tidak dapat diangkat');
+  });
+
+  it('peran sama yang masih aktif ditolak', () => {
+    expect(roleConflict(['BENDAHARA'], 'BENDAHARA')).toContain('sudah memegang');
+  });
+
+  it('veto wajib tertulis dan memadai', () => {
+    expect(validateVeto('', 'perubahan AD').ok).toBe(false);
+    expect(validateVeto('alasan yang sangat panjang dan memadai untuk dipertimbangkan', '').ok).toBe(false);
+    expect(validateVeto('pendek', 'subjeknya jelas').ok).toBe(false);
+    expect(validateVeto('Alasan tertulis yang memadai panjangnya.', 'Perubahan AD pasal 9').ok).toBe(true);
+  });
+});

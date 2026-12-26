@@ -13,6 +13,7 @@ import { join } from 'path';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../common/database/prisma.service';
 import { CoopService } from './coop.service';
+import { CoopGovernanceService } from './coop-governance.service';
 import type { SavingKind, Direction } from './coop-rules.util';
 
 const proofUpload = FileInterceptor('file', {
@@ -53,6 +54,7 @@ async function assertPengurus(prisma: PrismaService, userId: string): Promise<'p
 export class CoopController {
   constructor(
     private readonly coop: CoopService,
+    private readonly gov: CoopGovernanceService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -154,5 +156,144 @@ export class CoopController {
       include: { user: { select: { id: true, name: true, phone: true } } },
     });
     return rows;
+  }
+
+  @Post('pengurus/upload-doc')
+  @UseInterceptors(FileInterceptor('file', {
+    storage: memoryStorage(),
+    limits: { fileSize: 8 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const ok = file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf';
+      if (!ok) return cb(new Error('Hanya berkas gambar atau PDF.'), false);
+      cb(null, true);
+    },
+  }))
+  @ApiOperation({ summary: 'Unggah dokumen resmi (berita acara/SK) — gambar di-re-encode, PDF disimpan apa adanya' })
+  async uploadDoc(@CurrentUser('id') userId: string, @UploadedFile() file?: Express.Multer.File) {
+    await assertPengurus(this.prisma, userId);
+    if (!file) throw new BadRequestException('Berkas wajib diunggah.');
+    const dir = join(process.cwd(), 'public', 'uploads', 'coop', 'docs');
+    mkdirSync(dir, { recursive: true });
+    const base = `${Date.now().toString(36)}-${randomBytes(8).toString('hex')}`;
+    if (file.mimetype === 'application/pdf') {
+      writeFileSync(join(dir, `${base}.pdf`), file.buffer);
+      return { url: `/api/uploads/coop/docs/${base}.pdf` };
+    }
+    const buf = await sharp(file.buffer).rotate().jpeg({ quality: 85 }).toBuffer();
+    writeFileSync(join(dir, `${base}.jpg`), buf);
+    return { url: `/api/uploads/coop/docs/${base}.jpg` };
+  }
+
+  // ─── KP-06: RAT digital ───
+
+  @Get('meetings')
+  @ApiOperation({ summary: 'Daftar rapat anggota + status kuorum — transparan bagi anggota' })
+  meetings() {
+    return this.gov.listMeetings();
+  }
+
+  @Get('meetings/:id')
+  meetingDetail(@Param('id') id: string) {
+    return this.gov.meetingDetail(id);
+  }
+
+  @Post('meetings/:id/attend')
+  @ApiOperation({ summary: 'Daftar hadir — anggota menandai dirinya sendiri' })
+  attend(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.gov.attend(userId, id);
+  }
+
+  @Post('resolutions/:id/vote')
+  @ApiOperation({ summary: 'Satu anggota satu suara — tidak dapat diubah setelah tercatat' })
+  vote(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { choice?: string }) {
+    if (!body?.choice) throw new BadRequestException('Pilihan suara wajib diisi.');
+    return this.gov.vote(userId, id, body.choice);
+  }
+
+  // pengurus
+  @Post('pengurus/meetings')
+  async createMeeting(@CurrentUser('id') userId: string, @Body() body: {
+    title?: string; kind?: string; scheduledAt?: string; agenda?: string[];
+  }) {
+    await assertPengurus(this.prisma, userId);
+    if (!body?.scheduledAt) throw new BadRequestException('Tanggal rapat wajib diisi.');
+    return this.gov.createMeeting(userId, {
+      title: body.title ?? '',
+      kind: body.kind,
+      scheduledAt: new Date(body.scheduledAt),
+      agenda: Array.isArray(body.agenda) ? body.agenda.filter((a) => typeof a === 'string') : [],
+    });
+  }
+
+  @Post('pengurus/meetings/:id/open')
+  async openMeeting(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    await assertPengurus(this.prisma, userId);
+    return this.gov.openMeeting(userId, id);
+  }
+
+  @Post('pengurus/meetings/:id/conclude')
+  async concludeMeeting(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { minutesUrl?: string }) {
+    await assertPengurus(this.prisma, userId);
+    return this.gov.concludeMeeting(userId, id, body?.minutesUrl ?? null);
+  }
+
+  @Post('pengurus/meetings/:id/resolutions')
+  async addResolution(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { title?: string; body?: string }) {
+    await assertPengurus(this.prisma, userId);
+    return this.gov.addResolution(userId, id, { title: body?.title ?? '', body: body?.body });
+  }
+
+  @Post('pengurus/resolutions/:id/open')
+  async openResolution(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { votingClosesAt?: string }) {
+    await assertPengurus(this.prisma, userId);
+    return this.gov.openResolution(userId, id, body?.votingClosesAt ? new Date(body.votingClosesAt) : null);
+  }
+
+  @Post('pengurus/resolutions/:id/close')
+  async closeResolution(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    await assertPengurus(this.prisma, userId);
+    return this.gov.closeResolution(userId, id);
+  }
+
+  // ─── KP-07: Register peran & veto ───
+
+  @Get('roles')
+  @ApiOperation({ summary: 'Register peran semua periode — transparan bagi anggota' })
+  roles() {
+    return this.gov.listRoles();
+  }
+
+  @Post('pengurus/roles')
+  async appoint(@CurrentUser('id') userId: string, @Body() body: {
+    memberId?: string; role?: string; skUrl?: string;
+  }) {
+    await assertPengurus(this.prisma, userId);
+    if (!body?.memberId || !body?.role) throw new BadRequestException('Anggota dan peran wajib diisi.');
+    return this.gov.appoint(userId, { memberId: body.memberId, role: body.role, skUrl: body.skUrl ?? null });
+  }
+
+  @Post('pengurus/roles/:id/end')
+  async endRole(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { note?: string }) {
+    await assertPengurus(this.prisma, userId);
+    return this.gov.endRole(userId, id, body?.note);
+  }
+
+  @Get('vetoes')
+  @ApiOperation({ summary: 'Register veto Majelis Pelindung — tertulis, permanen, transparan' })
+  vetoes() {
+    return this.gov.listVetoes();
+  }
+
+  @Post('vetoes')
+  @ApiOperation({ summary: 'Ajukan veto tertulis — khusus Majelis Pelindung aktif' })
+  veto(@CurrentUser('id') userId: string, @Body() body: {
+    subjectKind?: string; subjectId?: string; subjectLabel?: string; reason?: string;
+  }) {
+    return this.gov.veto(userId, {
+      subjectKind: body?.subjectKind ?? '',
+      subjectId: body?.subjectId,
+      subjectLabel: body?.subjectLabel ?? '',
+      reason: body?.reason ?? '',
+    });
   }
 }
