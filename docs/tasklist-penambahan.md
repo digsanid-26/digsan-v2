@@ -147,20 +147,20 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 ### Tasklist
 
-- [ ] **NAV-01 — Bottom menu fixed untuk layar sempit.** Bilah navigasi tetap di bawah layar
+- [x] **NAV-01 — Bottom menu fixed untuk layar sempit.** Bilah navigasi tetap di bawah layar
   (safe-area aware, tidak menutup konten — konten diberi padding bawah), hanya tampil di
   breakpoint mobile/tablet sempit, hilang di desktop. Isi bilah (kiri→kanan): hamburger
   (menu lengkap seperti sekarang), **ikon tree** (aplikasi silsilah `/tree`), **ikon chat**
   (`/chat`), dan **ikon aplikasi** (launcher).
   DoD: uji manual lebar 360/414/768 px — bilah tetap terlihat saat scroll, tidak menutupi
   tombol aksi halaman, tidak ikut tercetak (print). Desktop ≥1024 px tidak memuat bilah.
-- [ ] **NAV-02 — Launcher aplikasi.** Mengetuk ikon aplikasi membuka lembar (sheet) berisi
+- [x] **NAV-02 — Launcher aplikasi.** Mengetuk ikon aplikasi membuka lembar (sheet) berisi
   grid ikon semua aplikasi yang tersedia bagi pengguna: Tree, Chat, Kerja, Aktivitas,
   Ibadah, Market, Koperasi, dst — mengikuti status aktif masing-masing aplikasi (yang belum
   aktif tidak ditampilkan atau ditampilkan abu-abu "segera", mengikuti pola dasbor).
   DoD: grid terbuka di atas bilah, tertutup dengan ketuk di luar/tombol tutup; setiap ikon
   membawa label (bukan ikon saja); urutan konsisten dengan dasbor.
-- [ ] **NAV-03 — Indikator aplikasi aktif & aksesibilitas.** Ikon aplikasi yang sedang dibuka
+- [x] **NAV-03 — Indikator aplikasi aktif & aksesibilitas.** Ikon aplikasi yang sedang dibuka
   diberi penanda aktif; semua target sentuh ≥44px, label aria lengkap.
   DoD: lint web bersih; navigasi dapat dioperasikan keyboard (focus trap di sheet).
 

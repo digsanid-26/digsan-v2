@@ -55,6 +55,14 @@ manusia, dikelompokkan per halaman/fitur.
 ```
 
 
+
+### 2026-12-29 — Navigasi mobile web: bottom menu (NAV-01..03)
+
+- **Bilah navigasi bawah tetap** untuk layar <1024px (`BottomNav`, dipasang di layout dasbor): hamburger (menu lengkap), ikon tree (silsilah), ikon chat, dan ikon aplikasi (launcher). Sadar safe-area (`env(safe-area-inset-bottom)`), tidak ikut tercetak (`print:hidden`), konten halaman diberi padding bawah `pb-24` agar tidak tertutup bilah. Desktop tidak memuatnya (`lg:hidden`).
+- **Launcher aplikasi**: lembar grid 7 aplikasi aktif (Tree, Chat, Kerja, Market, Aktivitas, Ibadah, Koperasi) dengan ikon + label, urutan mengikuti dasbor; menu hamburger memuat tautan utama + semua aplikasi. Keduanya tertutup dengan Escape/ketuk luar/tombol tutup, dan tertutup otomatis saat berpindah halaman.
+- **Aksesibilitas**: target sentuh ≥44px (min-h 48px di bilah), aria-label/aria-current/role=tab lengkap, fokus masuk ke lembar saat dibuka, aplikasi yang sedang dibuka diberi penanda aktif di bilah maupun grid.
+- Typecheck web bersih; kompilasi dev `/dashboard` (1916 modul) sukses. Catatan jujur: lint eslint di mesin ini rusak untuk SEMUA berkas (konfigurasi circular, bukan dari perubahan ini) — dan perilaku interaktif (buka/tutup lembar, safe-area di perangkat notched) perlu verifikasi fisik di HP setelah deploy.
+
 ### 2026-12-29 — Persemayaman Tahap 2: editor web, foto, pin peta (PS-04..06)
 
 - **Tab "Persemayaman" di PersonPanel** editor `/tree` — hanya tampil untuk orang wafat non-placeholder (orang hidup tidak melihatnya). Form lengkap: identitas makam (jenis tempat, TPU, blok/baris/petak, alamat, petunjuk arah), tanggal pemakaman + presisi + opsi Hijriah, epitaf, preset doa per agama (pilihan keluarga), visibilitas lokasi. Peran PROPOSAL melihat tombol "Usulkan perubahan"; 409 memuat ulang data terbaru dengan pesan jujur; konflik sengketa dilaporkan apa adanya.
