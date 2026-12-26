@@ -126,6 +126,15 @@ manusia, dikelompokkan per halaman/fitur.
 - **Alasan:** syarat membuka MK-13 (lingkaran Market terbuka) dan Koperasi KP-03 — sesuai persetujuan pengguna, irisan MB-01 (tabel tier/referral/komisi menyusul di Keanggotaan tahap 1).
 - **Catatan:** **wajib memasang env `VERIFICATION_MASTER_KEY` (64 hex chars) di server produksi** — tanpa itu API menolak berjalan di produksi. Panel peninjauan admin di `/admin/verification`. Penolakan wajib bercatatan agar pemohon tahu perbaikannya. Migrasi `20261227130000` + `20261227131000` wajib di-deploy.
 
+## Halaman Koperasi (`/koperasi`) — baru
+
+### 2026-12-27 — KSU Digsan hadir: register anggota & buku simpanan (KP-01..05)
+- **Sebelum:** tidak ada fitur koperasi; investasi masih berkonsep saham/PT.
+- **Sesudah:** entri baru di navigasi. Anggota dapat mengajukan permohonan koperasi (syarat: identitas terverifikasi + pernyataan WNI + data ahli waris opsional), pengurus menyetujui dan nomor anggota terbit (`KSD-tahun-urut`). Anggota mencatat simpanan pokok/wajib/sukarela dengan unggah bukti transfer; bendahara mengonfirmasi — **saldo hanya berhitung setelah dua mata**. Kartu anggota digital dan riwayat buku simpanan tampil di halaman yang sama; panel pengurus (permohonan + konfirmasi) terpasang di halaman yang sama bagi yang berhak.
+- **Pagar ruh yang dijaga kode, teruji e2e:** simpanan pokok sekali seumur keanggotaan; pokok & wajib tidak dapat ditarik selama menjadi anggota; satu wajib per bulan; bendahara tidak dapat mengonfirmasi entri miliknya sendiri; aplikasi mencatat dan **tidak mengalirkan dana** — tertulis di layar beranda.
+- **Alasan:** keputusan pemilik 2026-12-26 — koperasi sebagai satu-satunya rumah usaha (dokumen `build-fitur-investasi-kekeluarga.md`).
+- **Catatan:** selama pengurus pertama belum ditetapkan (KP-07), admin/super_admin bertindak sebagai pengurus interim — dicatat jujur di jejak audit `coop_events`. Nominal pokok/wajib tersimpan sebagai parameter `coop_settings` (bukan hardcode) menunggu keputusan AD. Migrasi `20261227150000_coop_tahap1` (11 tabel, aditif) wajib di-deploy. Fitur ini belum boleh dipakai resmi sebelum badan hukum koperasi berdiri.
+
 ---
 
 *Catatan pengelolaan: entri di atas adalah contoh pengisian pertama yang diambil

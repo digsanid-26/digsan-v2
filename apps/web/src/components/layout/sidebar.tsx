@@ -21,6 +21,7 @@ import {
   Store,
   ShieldCheck,
   ShieldAlert,
+  Home,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -35,6 +36,7 @@ const navItems = [
   { href: '/ibadah', label: 'Ibadah', icon: HeartHandshake },
   { href: '/market', label: 'Market', icon: Store },
   { href: '/verifikasi', label: 'Verifikasi', icon: ShieldCheck },
+  { href: '/koperasi', label: 'Koperasi', icon: Home },
   { href: '/notifications', label: 'Notifikasi', icon: Bell },
 ];
 

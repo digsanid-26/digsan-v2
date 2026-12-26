@@ -118,6 +118,7 @@ model User {
   marketDealsRequested MarketDeal[]   @relation("MarketDealsRequested")
   marketDealsOwned    MarketDeal[]    @relation("MarketDealsOwned")
   marketReportsFiled    MarketReport[] @relation("MarketReportsFiled")
+  coopMembership       CoopMember?    @relation("CoopMembership")
   marketPaymentMethods MarketPaymentMethod[]
   ledgerCreditor      FamilyLedger[]  @relation("LedgerCreditor")
   ledgerDebtor        FamilyLedger[]  @relation("LedgerDebtor")
@@ -2639,4 +2640,180 @@ model FamilyLedger {
   @@index([creditorId, status])
   @@index([debtorId, status])
   @@map("family_ledgers")
+}
+
+// ═══ Koperasi (KSU Digsan) — KP-01. Aplikasi MENCATAT, tidak mengalirkan dana.
+// Setoran/penarikan terjadi di rekening resmi koperasi; di sini dua-mata:
+// anggota mengunggah bukti, bendahara mengonfirmasi.
+
+model CoopMember {
+  id            String    @id @default(cuid())
+  memberNo      String?   @unique @map("member_no") // terbit saat disetujui, mis. KSD-2026-0007
+  userId        String    @unique @map("user_id")
+  user          User      @relation("CoopMembership", fields: [userId], references: [id], onDelete: Cascade)
+  roleGroup     String    @default("KONSUMEN") // PENDIRI | PEKERJA | KONSUMEN | INVESTOR | PENDAMPING
+  status        String    @default("CALON") // CALON | ANGGOTA | BERHENTI | WAFAT | DITOLAK
+  declaredWni   Boolean   @default(false) @map("declared_wni") // pernyataan WNI saat mendaftar
+  heirName      String?   @map("heir_name")
+  heirRelation  String?   @map("heir_relation")
+  heirPhone     String?   @map("heir_phone")
+  joinedAt      DateTime? @map("joined_at") // tanggal disetujui menjadi anggota
+  approvedById  String?   @map("approved_by_id")
+  stoppedAt     DateTime? @map("stopped_at")
+  stopReason    String?   @map("stop_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  savings       CoopSavingEntry[]
+  roles         CoopRole[]
+  participations CoopParticipation[]
+  votes         CoopVote[]
+
+  @@index([status])
+  @@map("coop_members")
+}
+
+model CoopSavingEntry {
+  id            String    @id @default(cuid())
+  memberId      String    @map("member_id")
+  member        CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  kind          String    // POKOK | WAJIB | SUKARELA
+  direction     String    // SETOR | TARIK
+  amount        Decimal   @db.Decimal(16, 2)
+  proofUrl      String?   @map("proof_url") // bukti transfer — re-encode, tanpa EXIF
+  note          String?
+  period        String?   // untuk WAJIB: "2026-12" — satu wajib per bulan
+  status        String    @default("MENUNGGU") // MENUNGGU | DIKONFIRMASI | DITOLAK
+  confirmedById String?   @map("confirmed_by_id") // bendahara — dua mata
+  confirmedAt   DateTime? @map("confirmed_at")
+  rejectNote    String?   @map("reject_note")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([memberId, kind])
+  @@index([status])
+  @@map("coop_saving_entries")
+}
+
+model CoopUnit {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  status      String   @default("AKTIF") // AKTIF | TUTUP
+  legalDocUrl String?  @map("legal_doc_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  participations CoopParticipation[]
+
+  @@map("coop_units")
+}
+
+model CoopRole {
+  id          String    @id @default(cuid())
+  memberId    String    @map("member_id")
+  member      CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role        String    // KETUA | SEKRETARIS | BENDAHARA | PENGAWAS | PELINDUNG
+  periodStart DateTime  @map("period_start")
+  periodEnd   DateTime? @map("period_end") // null = masih menjabat
+  skUrl       String?   @map("sk_url") // SK/penetapan terunggah
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([role, periodEnd])
+  @@map("coop_roles")
+}
+
+model CoopMeeting {
+  id            String   @id @default(cuid())
+  kind          String   @default("RAT") // RAT | RAPAT_ANGGOTA | LUAR_BIASA
+  title         String
+  scheduledAt   DateTime @map("scheduled_at")
+  agenda        Json     @default("[]")
+  status        String   @default("DIJADWALKAN") // DIJADWALKAN | BERLANGSUNG | SELESAI
+  quorumPercent Int      @default(50) @map("quorum_percent") // snapshot saat rapat dibuka
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  resolutions   CoopResolution[]
+
+  @@map("coop_meetings")
+}
+
+model CoopResolution {
+  id            String   @id @default(cuid())
+  meetingId     String   @map("meeting_id")
+  meeting       CoopMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  title         String
+  body          String?
+  status        String   @default("DIBUKA") // DIBUKA | DITUTUP
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  votes         CoopVote[]
+
+  @@map("coop_resolutions")
+}
+
+model CoopVote {
+  id           String         @id @default(cuid())
+  resolutionId String         @map("resolution_id")
+  resolution   CoopResolution @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  memberId     String         @map("member_id")
+  member       CoopMember     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  choice       String         // SETUJU | TOLAK | ABSTAIN — SATU ANGGOTA SATU SUARA
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  @@unique([resolutionId, memberId]) // suara ganda mustahil secara skema
+  @@map("coop_votes")
+}
+
+model CoopParticipation {
+  id            String    @id @default(cuid())
+  unitId        String    @map("unit_id")
+  unit          CoopUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  memberId      String    @map("member_id")
+  member        CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  amount        Decimal   @db.Decimal(16, 2) // nilai penyertaan
+  nisbahPercent Decimal   @db.Decimal(5, 2) @map("nisbah_percent") // bagi hasil, bukan kepemilikan
+  akadDate      DateTime  @map("akad_date")
+  akadDocUrl    String?   @map("akad_doc_url")
+  status        String    @default("AKTIF") // AKTIF | BERAKHIR | DIALIHKAN | DIWARISKAN
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([unitId, status])
+  @@map("coop_participations")
+}
+
+model CoopDistribution {
+  id            String    @id @default(cuid())
+  memberId      String    @map("member_id")
+  unitId        String?   @map("unit_id") // null = SHU koperasi
+  kind          String    // SHU | BAGI_HASIL
+  period        String    // "2026" untuk SHU, "2026-Q1" untuk bagi hasil
+  amount        Decimal   @db.Decimal(16, 2)
+  confirmedById String?   @map("confirmed_by_id")
+  note          String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([memberId, period])
+  @@map("coop_distributions")
+}
+
+model CoopEvent {
+  id        String   @id @default(cuid())
+  actorId   String?  @map("actor_id")
+  kind      String   // APPLY | APPROVE | REJECT | SETOR | TARIK | KONFIRMASI | ROLE | UNIT | AKAD | MEETING | VOTE | SHU | WARIS
+  data      Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([kind, createdAt])
+  @@map("coop_events")
+}
+
+// Parameter koperasi — nominal diputuskan AD, bukan di-hardcode (KP-00)
+model CoopSetting {
+  id            String  @id @default("main")
+  pokokAmount   Decimal @default(100000) @db.Decimal(16, 2) @map("pokok_amount")
+  wajibAmount   Decimal @default(50000) @db.Decimal(16, 2) @map("wajib_amount")
+  quorumPercent Int     @default(50) @map("quorum_percent")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("coop_settings")
 }

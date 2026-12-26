@@ -276,7 +276,7 @@ export class MarketModerationService {
     if (existing) throw new BadRequestException(`Slug "${slug}" sudah dipakai.`);
     return this.prisma.marketCategory.create({
       data: {
-        slug, name: input.name.trim(),
+        slug, name: (input.name as string).trim(), // lolos validasi wajib-nama di atas
         forbidden: input.forbidden ?? false,
         sortOrder: input.sortOrder ?? 99,
       },

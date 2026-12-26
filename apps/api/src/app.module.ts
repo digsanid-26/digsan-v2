@@ -24,12 +24,14 @@ import { MarketModule } from './modules/market/market.module';
 import { IbadahModule } from './modules/ibadah/ibadah.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { VerificationModule } from './modules/verification/verification.module';
+import { CoopModule } from './modules/coop/coop.module';
 
 @Module({
   imports: [
     IbadahModule,
     ActivityModule,
     VerificationModule,
+    CoopModule,
     MarketModule,
     // Config
     ConfigModule.forRoot({
