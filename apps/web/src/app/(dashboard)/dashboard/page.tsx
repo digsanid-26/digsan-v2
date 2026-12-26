@@ -22,6 +22,7 @@ import {
   Users,
   LogIn,
   Briefcase,
+  Store,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -182,6 +183,16 @@ export default function DashboardPage() {
               description="Marketplace jasa & pekerja untuk keluarga"
               active
               icon={Briefcase}
+            />
+          </Link>
+
+          {/* Market — Active */}
+          <Link href="/market" className="block">
+            <StatusBox
+              label="Aplikasi Market"
+              description="Pasar kekeluargaan — berbagi, menjual, dan bertukar antar kerabat"
+              active
+              icon={Store}
             />
           </Link>
 
