@@ -11,6 +11,8 @@ import CoopGovernance from '@/components/coop-governance';
 import CoopUnits from '@/components/coop-units';
 import CoopHasil from '@/components/coop-hasil';
 import CoopWaris from '@/components/coop-waris';
+import CoopPohon from '@/components/coop-pohon';
+import CoopPanel from '@/components/coop-panel';
 import {
   Home, Loader2, Upload, CheckCircle2, Clock, XCircle, Landmark, Users, BadgeCheck,
 } from 'lucide-react';
@@ -320,6 +322,10 @@ export default function KoperasiPage() {
       <CoopHasil request={request} />
 
       <CoopWaris request={request} />
+
+      <CoopPohon request={request} />
+
+      <CoopPanel request={request} />
 
       <CoopGovernance request={request} isAnggota={isAnggota} myMemberId={m?.id ?? null} />
 

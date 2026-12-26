@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Body, Param, UseGuards, UseInterceptors, UploadedFile,
+  Controller, Get, Post, Body, Param, Res, UseGuards, UseInterceptors, UploadedFile,
   BadRequestException, ForbiddenException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -17,6 +17,7 @@ import { CoopGovernanceService } from './coop-governance.service';
 import { CoopUnitsService } from './coop-units.service';
 import { CoopShuService } from './coop-shu.service';
 import { CoopInheritanceService } from './coop-inheritance.service';
+import { CoopPanelService } from './coop-panel.service';
 import type { SavingKind, Direction } from './coop-rules.util';
 
 const proofUpload = FileInterceptor('file', {
@@ -62,6 +63,7 @@ export class CoopController {
     private readonly shu: CoopShuService,
     private readonly prisma: PrismaService,
     private readonly inheritance: CoopInheritanceService,
+    private readonly panel: CoopPanelService,
   ) {}
 
   @Get('me')
@@ -462,4 +464,63 @@ export class CoopController {
     await assertPengurus(this.prisma, userId);
     return this.inheritance.settlePayout(userId, id, body?.note || '');
   }
+
+  // ── KP-13/14 Pohon Keluarga Usaha + Panel Pengurus ─────────────────────────
+
+  @Get('pohon')
+  @ApiOperation({ summary: 'Pohon Keluarga Usaha — nominal sensitif hanya bagi pengurus/pengawas/admin' })
+  async pohon(@CurrentUser('id') userId: string) {
+    const member = await this.prisma.coopMember.findUnique({ where: { userId } });
+    const roles = member
+      ? await this.prisma.coopRole.findMany({ where: { memberId: member.id, periodEnd: null } })
+      : [];
+    const isOfficer = roles.some((r) => ['KETUA', 'SEKRETARIS', 'BENDAHARA', 'PENGAWAS'].includes(r.role));
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId }, include: { userRoles: { include: { role: true } } },
+    });
+    const isAdmin = user?.userRoles.some((ur) => ['admin', 'super_admin'].includes(ur.role.name)) ?? false;
+    return this.panel.pohonUntukMember(isOfficer || isAdmin);
+  }
+
+  @Get('pengurus/dashboard')
+  @ApiOperation({ summary: 'Dasbor pengurus: persetujuan, tunggakan, agenda, laporan unit (pengurus)' })
+  async dashboard(@CurrentUser('id') userId: string) {
+    await assertPengurus(this.prisma, userId);
+    return this.panel.dashboard();
+  }
+
+  @Get('pengurus/export/savings.csv')
+  @ApiOperation({ summary: 'Ekspor pembukuan simpanan (CSV) untuk akuntan/konsultan' })
+  async exportSavings(@CurrentUser('id') userId: string, @Res() res: any) {
+    await assertPengurus(this.prisma, userId);
+    // ditulis langsung — interceptor pembungkus {data,timestamp} tidak boleh menyentuh CSV
+    const csv = await this.panel.exportSavingsCsv();
+    res.set({ 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="simpanan-koperasi.csv"' });
+    res.send(csv);
+  }
+
+  @Get('pengurus/export/distributions.csv')
+  @ApiOperation({ summary: 'Ekspor distribusi SHU/bagi hasil (CSV) untuk akuntan/konsultan' })
+  async exportDistributions(@CurrentUser('id') userId: string, @Res() res: any) {
+    await assertPengurus(this.prisma, userId);
+    const csv = await this.panel.exportDistributionsCsv();
+    res.set({ 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="distribusi-koperasi.csv"' });
+    res.send(csv);
+  }
 }
+
+// ─── PUBLIC COOP ENDPOINTS ──────────────────────────────────────
+// Versi publik Pohon Keluarga Usaha: struktur saja — tanpa nominal, tanpa nama.
+
+@ApiTags('Public Coop')
+@Controller('public/coop')
+export class CoopPublicController {
+  constructor(private readonly panel: CoopPanelService) {}
+
+  @Get('pohon')
+  @ApiOperation({ summary: 'Pohon Keluarga Usaha versi publik — tanpa nominal, tanpa nama orang' })
+  pohonPublik() {
+    return this.panel.pohonPublik();
+  }
+}
+

@@ -5,12 +5,13 @@ import { CoopGovernanceService } from './coop-governance.service';
 import { CoopUnitsService } from './coop-units.service';
 import { CoopShuService } from './coop-shu.service';
 import { CoopInheritanceService } from './coop-inheritance.service';
-import { CoopController } from './coop.controller';
+import { CoopPanelService } from './coop-panel.service';
+import { CoopController, CoopPublicController } from './coop.controller';
 
 @Module({
   imports: [NotificationModule],
-  providers: [CoopService, CoopGovernanceService, CoopUnitsService, CoopShuService, CoopInheritanceService],
-  controllers: [CoopController],
+  providers: [CoopService, CoopGovernanceService, CoopUnitsService, CoopShuService, CoopInheritanceService, CoopPanelService],
+  controllers: [CoopController, CoopPublicController],
   exports: [CoopService],
 })
 export class CoopModule {}

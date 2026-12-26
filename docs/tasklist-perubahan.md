@@ -1,4 +1,12 @@
 
+## 2026-12-26 — Koperasi: Pohon Keluarga Usaha + panel pengurus (KP-13/14)
+
+- **Pohon Keluarga Usaha (KP-13)**: transparansi hidup dalam bahasa silsilah — KSU Digsan sebagai pusat, Majelis Pelindung sebagai kakek-nenek, pengurus/pengawas sebagai ayah-ibu/kakak-adik, kelompok peran sebagai kerabat (investor tercap "menyokong, tidak memiliki"), unit usaha sebagai anak-anak. Struktur **dihitung murni dari register** — bukan gambar tempelan yang bisa basi.
+- **Privasi berlapis yang teruji**: anggota biasa menerima struktur tanpa nominal; hanya pengurus/pengawas/admin yang menerima angka sensitif (total simpanan, penyertaan, SHU tahun berjalan); versi publik `/pohon-usaha` terbaca tanpa autentikasi **tanpa nominal dan tanpa nama orang sama sekali**.
+- **Panel pengurus (KP-14)**: permohonan menunggu persetujuan, entri menunggu konfirmasi bendahara, tunggakan wajib bulan berjalan (anggota baru bulan ini tidak dituduh menunggak), agenda rapat, laporan per anak usaha, saldo pembukuan per jenis. Semua angka dihitung langsung dari buku — **teruji cocok dengan kueri manual**, bukan tabel ringkasan yang bisa menyimpang.
+- **Ekspor CSV pembukuan** (simpanan + distribusi) untuk akuntan/konsultan — escaping koma/kutip benar, jumlah baris cocok kueri manual, non-pengurus ditolak.
+- Verifikasi: e2e live **19/19 PASS** (`verify-coop6.js`), unit pohon 4/4, typecheck API+web bersih.
+
 ## 2026-12-26 — Koperasi: pewarisan (KP-12)
 
 - **Hak tidak hilang diam-diam**: saat pengurus mencatat wafatnya anggota, hak ekonominya (simpanan per jenis + penyertaan akad aktif) **dibekukan dalam snapshot permanen** saat itu juga — hanya entri terkonfirmasi dua mata yang berhitung. Pencatatan wafat wajib bercatatan memadai; status WAFAT satu arah, tidak dapat dibuka kembali (teruji).
