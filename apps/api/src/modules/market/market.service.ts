@@ -37,6 +37,21 @@ export class MarketService {
    * Hitung relasi penonton→pemilik: langkah graf + label Indonesia + serumah tangga.
    * Pasangan dihitung 1 langkah & serumah tangga. Orang tua↔anak (1 langkah) juga.
    */
+  /**
+   * MK-13 — lingkaran terbuka (VERIFIED/PUBLIK) hanya untuk akun yang
+   * identitasnya terverifikasi. Alasan: tawaran yang terlihat seluruh anggota
+   * memikul tanggung jawab lebih besar; identitas terverifikasi membuat
+   * pertanggungjawaban itu nyata (rancangan MK-13).
+   */
+  private async requireIdentityVerified(userId: string): Promise<void> {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { identityVerifiedAt: true } });
+    if (!u?.identityVerifiedAt) {
+      throw new ForbiddenException(
+        'Lingkaran terbuka hanya untuk anggota terverifikasi identitas. Verifikasi sekali di halaman Verifikasi — gratis dan berkas Anda dijaga.',
+      );
+    }
+  }
+
   async relationBetween(viewerUserId: string, ownerUserId: string): Promise<ViewerRelation & { label: string | null }> {
     if (viewerUserId === ownerUserId) {
       return { isOwner: true, sameHousehold: true, kinSteps: 0, isVerified: false, label: 'Diri sendiri' };
@@ -44,9 +59,9 @@ export class MarketService {
     const [egoId, otherId, viewer] = await Promise.all([
       this.personOf(viewerUserId),
       this.personOf(ownerUserId),
-      this.prisma.user.findUnique({ where: { id: viewerUserId }, select: { phoneVerified: true } }),
+      this.prisma.user.findUnique({ where: { id: viewerUserId }, select: { identityVerifiedAt: true } }),
     ]);
-    const isVerified = !!viewer?.phoneVerified; // interim — verifikasi penuh menunggu MB-05
+    const isVerified = !!viewer?.identityVerifiedAt; // MB-05 — verifikasi identitas (KTP), bukan lagi interim HP
     if (!egoId || !otherId) {
       return { isOwner: false, sameHousehold: false, kinSteps: null, isVerified, label: null };
     }
@@ -96,6 +111,9 @@ export class MarketService {
     if (circle === 'KERABAT_N' && (!body.circleDepth || body.circleDepth < 1)) {
       throw new BadRequestException('Pilih kedalaman kerabat (berapa langkah).');
     }
+    if (circle === 'VERIFIED' || circle === 'PUBLIK') {
+      await this.requireIdentityVerified(ownerId); // MK-13
+    }
     return this.prisma.marketListing.create({
       data: {
         ownerId, mode: body.mode, objectKind,
@@ -122,6 +140,9 @@ export class MarketService {
     if (listing.ownerId !== userId) throw new ForbiddenException('Hanya pemilik yang dapat mengubah tawaran.');
     if (['SELESAI', 'DITUTUP', 'DIBEKUKAN'].includes(listing.status)) {
       throw new BadRequestException('Tawaran yang sudah berakhir tidak dapat diubah.');
+    }
+    if ((body.circle === 'VERIFIED' || body.circle === 'PUBLIK') && listing.circle !== body.circle) {
+      await this.requireIdentityVerified(userId); // MK-13
     }
     return this.prisma.marketListing.update({
       where: { id },

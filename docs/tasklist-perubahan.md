@@ -68,6 +68,13 @@ manusia, dikelompokkan per halaman/fitur.
 
 ## Halaman Market (`/market`)
 
+### 2026-12-27 — Lingkaran terbuka (VERIFIED/PUBLIK) digerbang verifikasi identitas (MK-13)
+- **Sebelum:** siapa pun dapat memasang tawaran ke lingkaran mana pun, termasuk "semua anggota"; definisi "terverifikasi" interim memakai konfirmasi HP.
+- **Sesudah:** memasang (atau mengubah tawaran) ke lingkaran VERIFIED/PUBLIK mensyaratkan identitas terverifikasi (MB-05) — server menolak dengan pesan yang mengarahkan ke halaman Verifikasi. Lingkaran keluarga (INTI/BESAR/KERABAT_N) tetap bebas tanpa verifikasi. Definisi "terverifikasi" kini verifikasi identitas sungguhan, bukan lagi interim HP.
+- **Alasan:** tawaran yang terlihat seluruh anggota memikul tanggung jawab lebih besar — identitas terverifikasi membuat pertanggungjawaban itu nyata.
+- **Catatan:** terverifikasi atau tidak, penonton non-terverifikasi memang tidak dapat melihat tawaran VERIFIED (itu definisi lingkarannya) — tawaran PUBLIK tetap terlihat semua anggota.
+
+
 ### 2026-12-26 — Pembayaran manual tercatat: rekening bank & QRIS statis (`434056d`)
 - **Sebelum:** kesepakatan berharga tidak punya jejak pembayaran sama sekali — selesai begitu barang diserahkan, entah sudah dibayar atau belum.
 - **Sesudah:**
@@ -97,6 +104,15 @@ manusia, dikelompokkan per halaman/fitur.
   - Foto kondisi barang dapat dilampirkan saat serah maupun kembali (SEWA/PINJAM).
 - **Alasan:** rancangan `build-fitur-market.md` tahap 2 (MK-07 s.d. MK-12).
 - **Catatan:** notifikasi "catatan baru"/"klaim lunas" memakai tipe `LEDGER_NOTICE` terpisah dari `LEDGER_REMINDER` — awalnya sama, dan uji e2e menangkapnya (cooldown pengingat aktif sejak pembuatan). Migrasi enum `20261227110000_ledger_notice` wajib di-deploy.
+
+## Halaman Verifikasi (`/verifikasi`) — baru
+
+### 2026-12-27 — Verifikasi identitas (KTP) untuk kepercayaan bersama (MB-05)
+- **Sebelum:** tidak ada verifikasi identitas; yang ada hanya konfirmasi nomor HP saat registrasi.
+- **Sesudah:** anggota dapat mengajukan verifikasi sekali: unggah foto KTP + swafoto memegang KTP, konfirmasi kode OTP WhatsApp, lalu ditinjau admin. Lencana terverifikasi membuka lingkaran Market terbuka (dan kelak keanggotaan Koperasi).
+- **Janji privasi yang dijaga mesin, bukan tulisan:** berkas disimpan terenkripsi AES-256-GCM di luar jangkauan URL statis (folder `private/`); hanya admin peninjau yang membuka lewat endpoint ber-autentikasi (didekripsi di memori, `Cache-Control: no-store`); berkas **dimusnahkan otomatis** begitu ditolak/kedaluwarsa — yang tersimpan permanen hanya keputusannya. NIK tidak disimpan utuh: hanya 4 digit terakhir.
+- **Alasan:** syarat membuka MK-13 (lingkaran Market terbuka) dan Koperasi KP-03 — sesuai persetujuan pengguna, irisan MB-01 (tabel tier/referral/komisi menyusul di Keanggotaan tahap 1).
+- **Catatan:** **wajib memasang env `VERIFICATION_MASTER_KEY` (64 hex chars) di server produksi** — tanpa itu API menolak berjalan di produksi. Panel peninjauan admin di `/admin/verification`. Penolakan wajib bercatatan agar pemohon tahu perbaikannya. Migrasi `20261227130000` + `20261227131000` wajib di-deploy.
 
 ---
 

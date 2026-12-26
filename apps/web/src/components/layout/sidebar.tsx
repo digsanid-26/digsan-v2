@@ -19,6 +19,7 @@ import {
   Bot,
   HeartHandshake,
   Store,
+  ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -32,6 +33,7 @@ const navItems = [
   { href: '/asisten', label: 'Asisten', icon: Bot },
   { href: '/ibadah', label: 'Ibadah', icon: HeartHandshake },
   { href: '/market', label: 'Market', icon: Store },
+  { href: '/verifikasi', label: 'Verifikasi', icon: ShieldCheck },
   { href: '/notifications', label: 'Notifikasi', icon: Bell },
 ];
 
@@ -39,6 +41,7 @@ const adminItems = [
   { href: '/admin', label: 'Admin Panel', icon: Shield },
   { href: '/admin/notifications', label: 'Notifikasi', icon: Bell },
   { href: '/admin/gamification', label: 'Gamification', icon: Award },
+  { href: '/admin/verification', label: 'Verifikasi KTP', icon: ShieldCheck },
 ];
 
 export function Sidebar() {

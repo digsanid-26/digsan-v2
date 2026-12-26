@@ -23,11 +23,13 @@ import { MobileConfigController } from './modules/mobile-config/mobile-config.co
 import { MarketModule } from './modules/market/market.module';
 import { IbadahModule } from './modules/ibadah/ibadah.module';
 import { ActivityModule } from './modules/activity/activity.module';
+import { VerificationModule } from './modules/verification/verification.module';
 
 @Module({
   imports: [
     IbadahModule,
     ActivityModule,
+    VerificationModule,
     MarketModule,
     // Config
     ConfigModule.forRoot({

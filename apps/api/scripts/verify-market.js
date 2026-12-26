@@ -49,7 +49,11 @@ async function mkUser(name, phoneVerified = true) {
   const user = await prisma.user.create({
     data: {
       email, name, passwordHash: await bcrypt.hash(password, 4), status: 'ACTIVE',
-      emailVerified: new Date(), phone: `+628${stamp.slice(-8)}${name.length}${Math.floor(Math.random() * 9)}`,
+      emailVerified: new Date(),
+      // suite market menguji market, bukan verifikasi — semua pemain dianggap
+      // terverifikasi (gerbang MK-13 diuji terpisah di verify-mb05.js)
+      identityVerifiedAt: new Date(),
+      phone: `+628${stamp.slice(-8)}${name.length}${Math.floor(Math.random() * 9)}`,
       ...(phoneVerified ? { phoneVerified: new Date() } : {}),
     },
   });

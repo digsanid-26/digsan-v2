@@ -1,0 +1,1 @@
+ALTER TYPE "VerificationType" ADD VALUE 'WHATSAPP_VERIF';

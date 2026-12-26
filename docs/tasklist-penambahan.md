@@ -381,7 +381,7 @@ Rancangan lengkap: `docs/build-fitur-market.md`. Enam cara berbagi nilai antaran
 
 #### Tahap 3 — Terbuka & aman
 
-- [ ] **MK-13 — Lingkaran terbuka.** KERABAT_N / VERIFIED / PUBLIK, wajib akun terverifikasi (MB-05). **DoD:** akun belum terverifikasi tidak bisa memasang ke lingkaran terbuka.
+- [x] **MK-13 — Lingkaran terbuka.** KERABAT_N / VERIFIED / PUBLIK, wajib akun terverifikasi (MB-05). **DoD:** akun belum terverifikasi tidak bisa memasang ke lingkaran terbuka.
 - [ ] **MK-14 — Moderasi.** Laporan pengguna, antrean admin, bekukan tawaran/akun, daftar kategori terlarang dapat dikelola. **DoD:** tawaran yang dibekukan hilang dari pencarian dalam ≤ 1 menit.
 - [ ] **MK-15 — Gamifikasi Market.** Rule `market_deal_done` (produktivitas) dan `market_give` (pengabdian) dengan anti-kecurangan (beda rumah tangga, cooldown per pasangan, batas harian). **DoD:** uji unit anti-kecurangan. `GAMIFICATION-RULES.md` diperbarui.
 - [ ] **MK-16 — Mobile Market.** Daftar, pasang dengan kamera, kesepakatan, serah-terima dengan foto. **DoD:** `flutter analyze` + test bersih.
@@ -476,7 +476,7 @@ Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: *
 
 #### Tahap 2 — Verifikasi & Agen
 
-- [ ] **MB-05 — Verifikasi identitas.** Unggah KTP + swafoto (tersimpan terenkripsi di luar `public/`), WA OTP, antrean tinjauan admin, berkas dihapus otomatis bila ditolak/kedaluwarsa. Lencana "Terverifikasi". **DoD:** berkas tidak dapat diakses lewat URL statis. Hanya admin peninjau yang bisa membuka.
+- [x] **MB-05 — Verifikasi identitas.** Unggah KTP + swafoto (tersimpan terenkripsi di luar `public/`), WA OTP, antrean tinjauan admin, berkas dihapus otomatis bila ditolak/kedaluwarsa. Lencana "Terverifikasi". **DoD:** berkas tidak dapat diakses lewat URL statis. Hanya admin peninjau yang bisa membuka.
 - [ ] **MB-06 — Pengajuan Agen.** Kode etik + modul onboarding singkat → aktif setelah verifikasi. Jalur cepat berbayar (biaya proses) opsional. **DoD:** user terverifikasi bisa menjadi Agen dalam ≤ 3 langkah.
 - [ ] **MB-07 — Referal.** Kode/tautan referal per Agen, atribusi saat registrasi, kualifikasi "aktif 30 hari". Akun early-access tidak dihitung sampai diklaim dan aktif. Penanda anti-kecurangan (perangkat/IP/rekening sama). **DoD:** uji unit kualifikasi + flag kecurangan.
 - [ ] **MB-08 — UI keanggotaan.** Halaman `/keanggotaan` berisi perbandingan tier, status saya, progres KPI menuju tier berikut, tautan referal. Panel admin tier & antrean verifikasi. **DoD:** typecheck + eslint bersih. Progres KPI sesuai snapshot.
