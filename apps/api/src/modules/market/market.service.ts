@@ -200,6 +200,8 @@ export class MarketService {
     const where: Record<string, unknown> = {
       status: 'AKTIF',
       ownerId: { not: userId }, // tawaran sendiri tampil di myListings
+      // MK-14 — akun yang ditangguhkan/diblokir tidak tampil di pasar sama sekali
+      owner: { status: { notIn: ['SUSPENDED', 'BANNED', 'DELETED'] } },
       ...(q.mode && { mode: q.mode }),
       ...(q.categoryId && { categoryId: q.categoryId }),
       ...(q.district && { district: { contains: q.district, mode: 'insensitive' } }),

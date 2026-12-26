@@ -6,10 +6,12 @@ import { MarketController } from './market.controller';
 import { FamilyLedgerService } from './family-ledger.service';
 import { FamilyLedgerController } from './family-ledger.controller';
 import { MarketReminderScheduler } from './market-reminder.scheduler';
+import { MarketModerationService } from './market-moderation.service';
+import { MarketModerationController, AdminMarketModerationController } from './market-moderation.controller';
 
 @Module({
   imports: [GenealogyModule, NotificationModule],
-  providers: [MarketService, FamilyLedgerService, MarketReminderScheduler],
-  controllers: [MarketController, FamilyLedgerController],
+  providers: [MarketService, FamilyLedgerService, MarketReminderScheduler, MarketModerationService],
+  controllers: [MarketController, FamilyLedgerController, MarketModerationController, AdminMarketModerationController],
 })
 export class MarketModule {}

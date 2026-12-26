@@ -117,6 +117,7 @@ model User {
   marketListingsOwned MarketListing[] @relation("MarketListingsOwned")
   marketDealsRequested MarketDeal[]   @relation("MarketDealsRequested")
   marketDealsOwned    MarketDeal[]    @relation("MarketDealsOwned")
+  marketReportsFiled    MarketReport[] @relation("MarketReportsFiled")
   marketPaymentMethods MarketPaymentMethod[]
   ledgerCreditor      FamilyLedger[]  @relation("LedgerCreditor")
   ledgerDebtor        FamilyLedger[]  @relation("LedgerDebtor")
@@ -2442,10 +2443,30 @@ model MarketListing {
   photos      MarketPhoto[]
   deals       MarketDeal[]
   swapDeals   MarketDeal[]  @relation("SwapTarget")
+  reports     MarketReport[]
 
   @@index([status, mode, circle])
   @@index([ownerId])
   @@map("market_listings")
+}
+
+model MarketReport {
+  id          String   @id @default(cuid())
+  listingId   String   @map("listing_id")
+  listing     MarketListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reporterId  String   @map("reporter_id")
+  reporter    User     @relation("MarketReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason      String   // TERLARANG | PENIPUAN | SPAM | TIDAK_PANTAS | LAINNYA
+  note        String?
+  status      String   @default("MENUNGGU") // MENUNGGU | DITINDAK | DITOLAK
+  reviewerId  String?  @map("reviewer_id")
+  reviewNote  String?  @map("review_note")
+  createdAt   DateTime @default(now()) @map("created_at")
+  reviewedAt  DateTime? @map("reviewed_at")
+
+  @@unique([listingId, reporterId]) // satu pelapor per tawaran — anti banjir laporan
+  @@index([status, createdAt])
+  @@map("market_reports")
 }
 
 model MarketPhoto {
@@ -2577,19 +2598,6 @@ model MarketPayment {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("market_payments")
-}
-
-model MarketReport {
-  id         String   @id @default(cuid())
-  targetKind String   @map("target_kind") // LISTING | DEAL | USER
-  targetId   String   @map("target_id")
-  reporterId String   @map("reporter_id")
-  reason     String
-  status     String   @default("BARU") // BARU | DIPROSES | SELESAI | DITOLAK
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  @@index([status])
-  @@map("market_reports")
 }
 
 

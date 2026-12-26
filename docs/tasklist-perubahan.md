@@ -68,6 +68,18 @@ manusia, dikelompokkan per halaman/fitur.
 
 ## Halaman Market (`/market`)
 
+### 2026-12-27 — Laporan & moderasi Market (MK-14)
+- **Sebelum:** tidak ada cara melaporkan tawaran bermasalah; kategori terlarang hanya bisa diubah lewat database.
+- **Sesudah:**
+  - Setiap tawaran orang lain punya tautan «Laporkan tawaran ini» (sengaja tidak mencolok) dengan alasan baku — satu laporan per orang per tawaran, laporan sendiri dilarang, dan **laporan tidak menyembunyikan tawaran** (laporan bukan sensor; hanya keputusan admin yang berakibat).
+  - Panel admin baru **Moderasi Market**: antrean laporan dengan konteks (jumlah laporan senada, status pemilik), tindakan bercatatan wajib — bekukan tawaran, tolak laporan sebagai tidak terbukti, atau tangguhkan akun pemilik.
+  - Tawaran dibekukan **hilang dari pencarian saat itu juga**; pemilik dan pelapor sama-sama dinotifikasi beserta alasannya. Pemulihan satu klik dari tab «Dibekukan».
+  - Penangguhan akun menyembunyikan SEMUA tawarannya dari pasar meski statusnya masih aktif — dan pulih bersamaan saat penangguhan dicabut. Akun admin tidak dapat ditangguhkan lewat alat ini.
+  - Daftar kategori kini dapat dikelola admin: tambah kategori, menandai/mencabut status TERLARANG — pemasangan di kategori terlarang ditolak server.
+- **Alasan:** syarat tahap 3 Market — lingkaran terbuka (MK-13) baru aman bila jalur moderasi ada.
+- **Catatan:** migrasi `20261227140000_market_moderation` membentuk ulang tabel `market_reports` (placeholder lama yang kosong dan tak terpakai) menjadi laporan ber-FK ke tawaran. Aman karena tabel lama kosong.
+
+
 ### 2026-12-27 — Lingkaran terbuka (VERIFIED/PUBLIK) digerbang verifikasi identitas (MK-13)
 - **Sebelum:** siapa pun dapat memasang tawaran ke lingkaran mana pun, termasuk "semua anggota"; definisi "terverifikasi" interim memakai konfirmasi HP.
 - **Sesudah:** memasang (atau mengubah tawaran) ke lingkaran VERIFIED/PUBLIK mensyaratkan identitas terverifikasi (MB-05) — server menolak dengan pesan yang mengarahkan ke halaman Verifikasi. Lingkaran keluarga (INTI/BESAR/KERABAT_N) tetap bebas tanpa verifikasi. Definisi "terverifikasi" kini verifikasi identitas sungguhan, bukan lagi interim HP.

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuthApi } from '@/lib/hooks';
+import { MarketReportButton } from '@/components/market-report-button';
 import {
   ChevronLeft, Loader2, MapPin, Package, Handshake, HeartHandshake,
   ChevronRight as ChevronRIcon,
@@ -255,6 +256,7 @@ export default function TawaranDetailPage() {
               Kelola tawaran Anda dari tab «Tawaran Saya» di beranda Market.
             </p>
           )}
+          {!l.isOwner && <MarketReportButton listingId={l.id} />}
         </div>
       </div>
 

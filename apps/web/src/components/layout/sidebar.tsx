@@ -20,6 +20,7 @@ import {
   HeartHandshake,
   Store,
   ShieldCheck,
+  ShieldAlert,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
@@ -42,6 +43,7 @@ const adminItems = [
   { href: '/admin/notifications', label: 'Notifikasi', icon: Bell },
   { href: '/admin/gamification', label: 'Gamification', icon: Award },
   { href: '/admin/verification', label: 'Verifikasi KTP', icon: ShieldCheck },
+  { href: '/admin/market', label: 'Moderasi Market', icon: ShieldAlert },
 ];
 
 export function Sidebar() {
