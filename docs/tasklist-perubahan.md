@@ -54,6 +54,14 @@ manusia, dikelompokkan per halaman/fitur.
 
 ```
 
+
+### 2026-12-29 — Persemayaman Tahap 2: editor web, foto, pin peta (PS-04..06)
+
+- **Tab "Persemayaman" di PersonPanel** editor `/tree` — hanya tampil untuk orang wafat non-placeholder (orang hidup tidak melihatnya). Form lengkap: identitas makam (jenis tempat, TPU, blok/baris/petak, alamat, petunjuk arah), tanggal pemakaman + presisi + opsi Hijriah, epitaf, preset doa per agama (pilihan keluarga), visibilitas lokasi. Peran PROPOSAL melihat tombol "Usulkan perubahan"; 409 memuat ulang data terbaru dengan pesan jujur; konflik sengketa dilaporkan apa adanya.
+- **Unggah foto makam** (e2e 15/15): kompresi klien (maks. 1600px, JPEG 80%) sebelum unggah, server re-encode sharp — **EXIF/GPS kamera hilang total, terbukti membaca berkas hasil dari disk** (termasuk string rahasia uji). Maks. 5MB/berkas, 10 foto/makam, non-gambar ditolak. Foto pertama otomatis utama; utama tunggal terjaga (mengangkat utama baru melepas yang lama; menghapus utama memindahkan ke foto tertua); cucu/PROPOSAL tidak dapat mengunggah.
+- **Pin lokasi Leaflet + OpenStreetMap** (PS-06): peta dimuat dinamis (`next/dynamic`, `ssr:false`) sehingga halaman lain tidak ikut memuat Leaflet. Ketuk peta/geser pin untuk menaruh koordinat 6 desimal, tampil ulang persis saat dimuat kembali.
+- Typecheck API (`tsc`) + web (`node node_modules/typescript/bin/tsc`) bersih; regresi e2e PS-01..03 tetap hijau.
+
 ### 2026-12-29 — Persemayaman Tahap 1: fondasi data & wewenang (PS-01..03)
 
 - **Model baru** (migrasi `burial_tahap1`, aditif murni): `burials` (1:1 per Person wafat — identitas makam, blok/petak, koordinat 6 desimal, visibilitas lokasi, tanggal pemakaman + presisi, epitaf, preset doa, kode QR publik), `burial_photos`, `burial_code_aliases` (kode pensiun tidak pernah dipakai ulang), `burial_revisions` (riwayat append-only), `burial_proposals` (jalur usulan kerabat).

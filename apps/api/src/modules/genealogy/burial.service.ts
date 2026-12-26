@@ -4,9 +4,10 @@ import { NotificationService } from '../notification/notification.service';
 import type { Db } from './graph.repository';
 import { PermissionService } from './permission.service';
 import type { Actor } from './permissions.util';
-import { burialConflicts, diffBurial, pickEditable, validateBurial, type BurialInput, type BurialRevisionRow } from './burial.util';
+import { BURIAL_PHOTO_KINDS, burialConflicts, diffBurial, pickEditable, validateBurial, type BurialInput, type BurialRevisionRow } from './burial.util';
 
 const PROPOSAL_EXPIRES_DAYS = 30;
+const MAX_PHOTOS = 10;
 
 /**
  * PS-03 — burial (persemayaman) data of a deceased Person.
@@ -251,5 +252,88 @@ export class BurialService {
       title: approved ? 'Usulan persemayaman disetujui' : 'Usulan persemayaman ditolak',
       message: msg, data: { kind: 'BURIAL_PROPOSAL_RESULT', proposalId, status: p.status },
     }).catch(() => undefined);
+  }
+  // ─── PS-05 — foto makam ─────────────────────────────────────
+
+  private async burialForWrite(actor: Actor, personId: string) {
+    await this.personOrThrow(personId);
+    const burial = await this.prisma.burial.findUnique({ where: { personId } });
+    if (!burial) throw new BadRequestException('Catat data makam dulu sebelum mengunggah foto');
+    const decision = await this.permissions.can(actor, 'burial.edit', personId);
+    if (decision.decision !== 'DIRECT') throw new ForbiddenException('Foto makam hanya dapat diunggah pengelola dan kerabat terdekat');
+    return burial;
+  }
+
+  /** Register an uploaded photo (file already re-encoded + stored by the controller). */
+  async addPhoto(actor: Actor, personId: string, url: string, kind: string, caption?: string) {
+    const burial = await this.burialForWrite(actor, personId);
+    if (!BURIAL_PHOTO_KINDS.includes(kind as never)) throw new BadRequestException('Jenis foto tidak dikenal');
+    const count = await this.prisma.burialPhoto.count({ where: { burialId: burial.id } });
+    if (count >= MAX_PHOTOS) throw new BadRequestException(`Maksimal ${MAX_PHOTOS} foto per makam`);
+    const maxOrder = await this.prisma.burialPhoto.aggregate({ where: { burialId: burial.id }, _max: { sortOrder: true } });
+    const photo = await this.prisma.burialPhoto.create({
+      data: {
+        burialId: burial.id, url, kind: kind as never,
+        caption: caption?.slice(0, 200) ?? null,
+        sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,
+        isPrimary: count === 0, // foto pertama otomatis menjadi utama
+        uploadedById: actor.userId,
+      },
+    });
+    await this.prisma.burialRevision.create({
+      data: { burialId: burial.id, actorId: actor.userId, fields: {}, note: `Foto ditambahkan (${kind.toLowerCase()})` },
+    });
+    return photo;
+  }
+
+  /** Edit caption/kind/order/primary. Setting primary unsets the others (single primary per burial). */
+  async updatePhoto(actor: Actor, photoId: string, patch: { caption?: string | null; kind?: string; sortOrder?: number; isPrimary?: boolean }) {
+    const photo = await this.prisma.burialPhoto.findUnique({ where: { id: photoId }, include: { burial: true } });
+    if (!photo) throw new NotFoundException('Foto tidak ditemukan');
+    const decision = await this.permissions.can(actor, 'burial.edit', photo.burial.personId);
+    if (decision.decision !== 'DIRECT') throw new ForbiddenException('Hanya pengelola dan kerabat terdekat');
+    const data: Record<string, unknown> = {};
+    if (patch.caption !== undefined) data.caption = patch.caption?.slice(0, 200) ?? null;
+    if (patch.kind) {
+      if (!BURIAL_PHOTO_KINDS.includes(patch.kind as never)) throw new BadRequestException('Jenis foto tidak dikenal');
+      data.kind = patch.kind;
+    }
+    if (patch.sortOrder !== undefined) {
+      if (!Number.isInteger(patch.sortOrder) || patch.sortOrder < 0 || patch.sortOrder > 999) throw new BadRequestException('Urutan tidak sah');
+      data.sortOrder = patch.sortOrder;
+    }
+    if (!Object.keys(data).length && patch.isPrimary === undefined) throw new BadRequestException('Tidak ada perubahan');
+    return this.prisma.$transaction(async (tx) => {
+      if (patch.isPrimary) {
+        await tx.burialPhoto.updateMany({ where: { burialId: photo.burialId, isPrimary: true }, data: { isPrimary: false } });
+        data.isPrimary = true;
+      } else if (patch.isPrimary === false && photo.isPrimary) {
+        throw new BadRequestException('Foto utama tidak dapat dilepas — pilih foto lain sebagai utama');
+      }
+      const updated = await tx.burialPhoto.update({ where: { id: photoId }, data: data as never });
+      await tx.burialRevision.create({
+        data: { burialId: photo.burialId, actorId: actor.userId, fields: {}, note: `Foto diubah${patch.isPrimary ? ' — dijadikan utama' : ''}` },
+      });
+      return updated;
+    });
+  }
+
+  /** Remove a photo. When the primary goes away, the oldest remaining photo takes over. */
+  async removePhoto(actor: Actor, photoId: string) {
+    const photo = await this.prisma.burialPhoto.findUnique({ where: { id: photoId }, include: { burial: true } });
+    if (!photo) throw new NotFoundException('Foto tidak ditemukan');
+    const decision = await this.permissions.can(actor, 'burial.edit', photo.burial.personId);
+    if (decision.decision !== 'DIRECT') throw new ForbiddenException('Hanya pengelola dan kerabat terdekat');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.burialPhoto.delete({ where: { id: photoId } });
+      if (photo.isPrimary) {
+        const next = await tx.burialPhoto.findFirst({ where: { burialId: photo.burialId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
+        if (next) await tx.burialPhoto.update({ where: { id: next.id }, data: { isPrimary: true } });
+      }
+      await tx.burialRevision.create({
+        data: { burialId: photo.burialId, actorId: actor.userId, fields: {}, note: 'Foto dihapus' },
+      });
+    });
+    return { removed: true, url: photo.url };
   }
 }

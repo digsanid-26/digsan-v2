@@ -855,6 +855,65 @@ export function clearPendingClaim() {
 }
 
 // ─── Graph editor API (F3-08b) ───────────────────────────────
+
+// ─── PS-01 — persemayaman ───────────────────────────────────
+
+export interface BurialPhoto {
+  id: string;
+  url: string;
+  kind: 'GRAVE' | 'HEADSTONE' | 'SURROUNDING';
+  caption: string | null;
+  sortOrder: number;
+  isPrimary: boolean;
+}
+
+export interface Burial {
+  id: string;
+  personId: string;
+  placeKind: string;
+  cemeteryName: string | null;
+  address: string | null;
+  region: string | null;
+  block: string | null;
+  plotRow: string | null;
+  plotNumber: string | null;
+  directions: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
+  accuracyM: number | null;
+  locationVisibility: 'PUBLIC' | 'FAMILY' | 'PRIVATE';
+  burialDate: string | null;
+  burialDatePrecision: string;
+  showHijri: boolean;
+  epitaph: string | null;
+  prayerPreset: string | null;
+  showNasab: boolean;
+  allowIndexing: boolean;
+  publicCode: string | null;
+  version: number;
+  locationHidden?: boolean;
+  photos: BurialPhoto[];
+}
+
+export interface BurialEditorData {
+  person: { id: string; displayName: string; vitalStatus: string };
+  burial: Burial | null;
+  permission: {
+    edit: { decision: 'DIRECT' | 'PROPOSAL' | 'DENY'; reason: string };
+    qr: { decision: 'DIRECT' | 'PROPOSAL' | 'DENY'; reason: string };
+  };
+}
+
+export interface BurialProposal {
+  id: string;
+  personId: string;
+  proposerId: string;
+  payload: Record<string, unknown>;
+  note: string | null;
+  status: string;
+  createdAt: string;
+}
+
 export const graphApi = {
   getEditor: () =>
     authRequest<GraphEditorData>('/genealogy/me/editor'),
@@ -908,6 +967,43 @@ export const graphApi = {
   },
   removeName: (personId: string, nameId: string) =>
     authRequest<{ removed: boolean }>(`/genealogy/persons/${encodeURIComponent(personId)}/names/${encodeURIComponent(nameId)}`, { method: 'DELETE' }),
+
+  // ─── PS-03/05 — persemayaman ────────────────────────────────
+
+  getBurial: (personId: string) =>
+    authRequest<BurialEditorData>(`/genealogy/persons/${encodeURIComponent(personId)}/burial`),
+
+  putBurial: (personId: string, payload: Record<string, unknown>) =>
+    authRequest<{ proposed?: boolean; proposalId?: string; burial?: Burial; conflicts?: Record<string, unknown> }>(
+      `/genealogy/persons/${encodeURIComponent(personId)}/burial`, { method: 'PUT', body: JSON.stringify(payload) }),
+
+  uploadBurialPhoto: async (personId: string, file: File, kind: string, caption?: string): Promise<BurialPhoto> => {
+    const tokens = getTokens();
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('kind', kind);
+    if (caption) fd.append('caption', caption);
+    const res = await fetch(`${API_URL}/genealogy/persons/${encodeURIComponent(personId)}/burial/photos`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokens?.accessToken ?? ''}` },
+      body: fd,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((json as { message?: string }).message ?? 'Gagal mengunggah foto');
+    return ((json as { data?: BurialPhoto }).data ?? json) as BurialPhoto;
+  },
+
+  updateBurialPhoto: (photoId: string, patch: { caption?: string | null; kind?: string; sortOrder?: number; isPrimary?: boolean }) =>
+    authRequest<BurialPhoto>(`/genealogy/burial-photos/${encodeURIComponent(photoId)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+
+  removeBurialPhoto: (photoId: string) =>
+    authRequest<{ removed: boolean }>(`/genealogy/burial-photos/${encodeURIComponent(photoId)}`, { method: 'DELETE' }),
+
+  burialProposals: (box: 'incoming' | 'outgoing') =>
+    authRequest<BurialProposal[]>(`/genealogy/burial-proposals?box=${box}`),
+
+  decideBurialProposal: (id: string, approve: boolean, note?: string) =>
+    authRequest<{ status: string }>(`/genealogy/burial-proposals/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ approve, note }) }),
 
   /** Applied at once with DIRECT authority, otherwise sent as a proposal. */
   changePerson: (personId: string, changes: Record<string, unknown>, note?: string) =>

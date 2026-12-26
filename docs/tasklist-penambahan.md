@@ -56,9 +56,9 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 2 — Editor web
 
-- [ ] **PS-04 — Tab "Persemayaman" di `PersonPanel`** (editor `/tree`), hanya untuk orang wafat. Form identitas makam, tanggal (+ Hijriah), epitaf, preset doa, visibilitas lokasi.
+- [x] **PS-04 — Tab "Persemayaman" di `PersonPanel`** (editor `/tree`), hanya untuk orang wafat. Form identitas makam, tanggal (+ Hijriah), epitaf, preset doa, visibilitas lokasi.
   DoD: typecheck + lint web bersih. Orang hidup tidak melihat tab. Peran PROPOSAL melihat tombol "Usulkan".
-- [ ] **PS-05 — Unggah foto makam.**
+- [x] **PS-05 — Unggah foto makam.**
   - kompresi klien (sisi maks. 1600px, ±80%)
   - multer disk ke `uploads/burials/`
   - validasi MIME/ukuran (5 MB, maks. 10 foto)
@@ -66,7 +66,7 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
   - urutan, foto utama, caption, hapus
 
   DoD: e2e unggah → foto tampil. File ber-EXIF-GPS terbukti bersih setelah disimpan. File non-gambar ditolak.
-- [ ] **PS-06 — Pin lokasi di peta (web).** Leaflet + OpenStreetMap, dimuat dinamis (`ssr:false`): klik/geser pin, tampilkan akurasi, cari alamat (opsional).
+- [x] **PS-06 — Pin lokasi di peta (web).** Leaflet + OpenStreetMap, dimuat dinamis (`ssr:false`): klik/geser pin, tampilkan akurasi, cari alamat (opsional).
   DoD: koordinat tersimpan dan tampil ulang dengan benar. Halaman lain tidak ikut memuat Leaflet (cek ukuran bundle).
 
 #### Tahap 3 — QR & halaman publik (fitur siap dipakai)
@@ -130,6 +130,39 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 - [ ] **Cetak plakat:** apakah digsan.id akan memfasilitasi/menjual cetak plakat QR (kerja sama vendor grafir), atau cukup unduhan mandiri?
 
 ---
+
+
+## Fitur Navigasi Mobile Web (bottom menu app.digsan.id)
+
+> Permintaan pemilik produk 2026-12-29. Di ponsel dan layar sempit (termasuk tablet
+> horisontal), aplikasi-aplikasi Digsan (Tree, Chat, Kerja, Aktivitas, Ibadah, Market, …)
+> tidak terjangkau karena menu sidebar/ header terpotong. Butuh navigasi bawah tetap (fixed)
+> ala aplikasi mobile.
+
+### Latar
+
+- Di mobile view, header hanya memuat sedikit ikon; aplikasi lain tidak punya jalan masuk.
+- Web (`app.digsan.id`) adalah satu shell untuk banyak "aplikasi" — navigasi harus
+  mencerminkan itu, bukan sekadar daftar tautan halaman.
+
+### Tasklist
+
+- [ ] **NAV-01 — Bottom menu fixed untuk layar sempit.** Bilah navigasi tetap di bawah layar
+  (safe-area aware, tidak menutup konten — konten diberi padding bawah), hanya tampil di
+  breakpoint mobile/tablet sempit, hilang di desktop. Isi bilah (kiri→kanan): hamburger
+  (menu lengkap seperti sekarang), **ikon tree** (aplikasi silsilah `/tree`), **ikon chat**
+  (`/chat`), dan **ikon aplikasi** (launcher).
+  DoD: uji manual lebar 360/414/768 px — bilah tetap terlihat saat scroll, tidak menutupi
+  tombol aksi halaman, tidak ikut tercetak (print). Desktop ≥1024 px tidak memuat bilah.
+- [ ] **NAV-02 — Launcher aplikasi.** Mengetuk ikon aplikasi membuka lembar (sheet) berisi
+  grid ikon semua aplikasi yang tersedia bagi pengguna: Tree, Chat, Kerja, Aktivitas,
+  Ibadah, Market, Koperasi, dst — mengikuti status aktif masing-masing aplikasi (yang belum
+  aktif tidak ditampilkan atau ditampilkan abu-abu "segera", mengikuti pola dasbor).
+  DoD: grid terbuka di atas bilah, tertutup dengan ketuk di luar/tombol tutup; setiap ikon
+  membawa label (bukan ikon saja); urutan konsisten dengan dasbor.
+- [ ] **NAV-03 — Indikator aplikasi aktif & aksesibilitas.** Ikon aplikasi yang sedang dibuka
+  diberi penanda aktif; semua target sentuh ≥44px, label aria lengkap.
+  DoD: lint web bersih; navigasi dapat dioperasikan keyboard (focus trap di sheet).
 
 ## Fitur CMS (Homepage Dinamis)
 

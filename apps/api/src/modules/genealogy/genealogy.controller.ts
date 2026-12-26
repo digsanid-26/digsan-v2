@@ -18,6 +18,8 @@ import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
+import * as sharp from 'sharp';
+import { mkdirSync, writeFileSync } from 'fs';
 import { extname, join } from 'path';
 
 class ResolveDisputeDto {
@@ -479,6 +481,52 @@ export class GenealogyController {
     @Body() dto: BurialProposalDecisionDto,
   ) {
     return this.burials.decideProposal({ userId, roles: roles ?? [] }, id, dto.approve, dto.note);
+  }
+
+  @Post('persons/:personId/burial/photos')
+  @ApiOperation({ summary: 'Upload a burial photo (image max 5MB) — EXIF/GPS stripped by sharp re-encode, max 10 per grave (PS-05)' })
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const ok = ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype);
+      cb(ok ? null : new BadRequestException('Hanya gambar JPEG/PNG/WebP') as never, ok);
+    },
+  }))
+  async uploadBurialPhoto(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('personId') personId: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: { kind?: string; caption?: string },
+  ) {
+    if (!file) throw new BadRequestException('Berkas tidak diterima');
+    // Re-encode: EXIF (GPS kamera, perangkat) hilang — hanya piksel yang tersimpan.
+    // Sisi maksimal 1600px supaya tulisan nisan tetap terbaca tanpa membengkakkan berkas.
+    const buf = await sharp(file.buffer).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer()
+      .catch(() => null);
+    if (!buf) throw new BadRequestException('Berkas bukan gambar yang sah');
+    const dir = join(process.cwd(), 'public', 'uploads', 'burials');
+    mkdirSync(dir, { recursive: true });
+    const name = `${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
+    writeFileSync(join(dir, name), buf);
+    return this.burials.addPhoto({ userId, roles: roles ?? [] }, personId, `/api/uploads/burials/${name}`, body?.kind ?? 'GRAVE', body?.caption);
+  }
+
+  @Patch('burial-photos/:photoId')
+  @ApiOperation({ summary: 'Edit a burial photo: caption, kind, order, primary (DIRECT parties only) (PS-05)' })
+  async updateBurialPhoto(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('photoId') photoId: string,
+    @Body() body: { caption?: string | null; kind?: string; sortOrder?: number; isPrimary?: boolean },
+  ) {
+    return this.burials.updatePhoto({ userId, roles: roles ?? [] }, photoId, body ?? {});
+  }
+
+  @Delete('burial-photos/:photoId')
+  @ApiOperation({ summary: 'Remove a burial photo; the oldest remaining one becomes primary (DIRECT parties only) (PS-05)' })
+  async removeBurialPhoto(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('photoId') photoId: string) {
+    return this.burials.removePhoto({ userId, roles: roles ?? [] }, photoId);
   }
 
   @Get('persons/:personId/permissions')

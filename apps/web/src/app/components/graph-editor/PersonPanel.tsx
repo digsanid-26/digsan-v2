@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Pencil, Trash2, Link2Off, Camera, Shield, KeyRound, MailPlus } from 'lucide-react';
 import { graphApi, type GraphEditorData, type EditorPerson, type PersonPrivacy } from '@/lib/tree';
+import BurialPanel from './BurialPanel';
 import { getUser } from '@/lib/auth';
 
 /**
@@ -47,6 +48,7 @@ const toInputDate = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, flash }: Props) {
   const person = data.persons.find((p) => p.id === personId);
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<'profil' | 'persemayaman'>('profil');
   const [showEarlyAccess, setShowEarlyAccess] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [editUnion, setEditUnion] = useState<string | null>(null);
@@ -107,6 +109,28 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
         <button type="button" onClick={onClose} aria-label="Tutup" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10"><X size={18} /></button>
       </div>
 
+      {person.vitalStatus === 'DECEASED' && !person.isPlaceholder && (
+        <div className="flex border-b border-white/10" role="tablist" aria-label="Panel orang">
+          {(['profil', 'persemayaman'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`flex-1 px-3 py-2 text-xs font-medium transition ${tab === t ? 'text-white border-b-2 border-blue-400 bg-white/5' : 'text-white/45 hover:text-white/70'}`}
+            >
+              {t === 'profil' ? 'Profil' : 'Persemayaman'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'persemayaman' && person.vitalStatus === 'DECEASED' && !person.isPlaceholder ? (
+        <div className="flex-1 overflow-y-auto">
+          <BurialPanel personId={person.id} flash={flash} />
+        </div>
+      ) : (
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {editing ? (
           <EditForm
@@ -324,6 +348,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
           </>
         )}
       </div>
+      )}
     </div>
   );
 }
