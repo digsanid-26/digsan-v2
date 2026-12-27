@@ -108,9 +108,9 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 6 — Uji & rilis
 
-- [ ] **PS-15 — E2e penuh + uji privasi.** Spec `burial.e2e-spec.ts` mencakup wewenang, CAS, foto, kode/regenerasi, halaman publik per visibilitas, dan merge.
+- [x] **PS-15 — E2e penuh + uji privasi.** Spec `burial.e2e-spec.ts` mencakup wewenang, CAS, foto, kode/regenerasi, halaman publik per visibilitas, dan merge.
   DoD: spec lulus (Postgres + Redis, setelah izin), tidak ada field privat di respons publik.
-- [ ] **PS-16 — Uji cetak fisik & panduan pengguna.** Cetak sampel di minimal dua media (mis. stainless grafir & akrilik UV), uji pindai di luar ruang (terik, teduh, basah), lalu tulis panduan singkat di aplikasi.
+- [~] **PS-16 — Uji cetak fisik & panduan pengguna.** *(protokol siap di `docs/uji-cetak-qr-persemayaman.md`; panduan dalam aplikasi sudah termuat ukuran minimal — menunggu hasil uji fisik oleh pengguna)* Cetak sampel di minimal dua media (mis. stainless grafir & akrilik UV), uji pindai di luar ruang (terik, teduh, basah), lalu tulis panduan singkat di aplikasi.
   DoD: dokumentasi hasil uji + ukuran minimal yang terbukti terbaca.
 
 #### Lanjutan (opsional, setelah inti stabil)

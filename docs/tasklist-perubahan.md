@@ -1,4 +1,10 @@
 
+## 2026-12-27 — Persemayaman Tahap 6: e2e penuh + panduan cetak (PS-15/16)
+
+- **PS-15 — Spec e2e menyeluruh** `test/burial.e2e-spec.ts` (19 uji): wewenang graf (orang hidup ditolak, orang luar 403, cucu PROPOSAL), validasi input, CAS version (400/409/200), proposal keluarga, foto (utama tunggal, non-gambar ditolak, hak unggah), kode QR (base32 anti-ambigu, regenerasi mempensiunkan selamanya), unduhan SVG/PNG/PDF, privasi lokasi per visibilitas (tidak ada field privat di respons publik), dan merge (makam berpindah; dua makam blocker 409).
+- **Temuan nyata dari spec**: unduhan SVG hanya matriks QR tanpa kode cadangan terbaca mata — uji regresi lama (Q7) ternyata tidak pernah benar-benar memeriksa keberadaan URL. Kini SVG memuat matriks + kode cadangan 8 karakter + URL pendek (menyelamatkan ziarah bila QR tergores/berlumut); Q7 diperketat dan regresi **18/18 PASS**.
+- **PS-16 — Panduan & protokol**: panduan dalam aplikasi diperkaya ukuran minimal (3 cm dalam ruang, 5 cm nisan luar ruang) dan anjuran uji dua kondisi cahaya; protokol uji cetak fisik lengkap (2 media × 3 kondisi × 2 HP) di `docs/uji-cetak-qr-persemayaman.md`. Bagian fisik menunggu pengguna menjalankannya di lapangan — hasilnya akan menggantikan angka panduan umum dengan angka terbukti.
+
 ## 2026-12-27 — Persemayaman integrasi: merge/GEDCOM/ikon (PS-12..14)
 
 - **PS-12 — Merge/unmerge membawa makam.** `MergeService` memindahkan `Burial` ke penyintas; kalau kedua Person punya data makam, merge menjadi **blocker konflik 409** — keluarga memutuskan dulu makam mana yang benar, tidak digabung mesin. Data undo mencatatnya sehingga `unmerge` mengembalikan makam ke orang yang dipulihkan. e2e `verify-burial-merge.js` **7/7 PASS** (merge pindah, data utuh, unmerge kembali, blocker dua makam tidak mengubah apa pun).

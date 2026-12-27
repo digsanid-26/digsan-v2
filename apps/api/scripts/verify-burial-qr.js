@@ -126,7 +126,7 @@ async function main() {
   // Q7 — unduhan SVG
   const q7res = await call('GET', `/genealogy/persons/${deceased.id}/burial/qr?format=svg`, { token: S.token, raw: true });
   const svg = await q7res.text();
-  check('Q7 SVG 200 + memuat URL /m/<kode>', q7res.status === 200 && svg.includes('<svg') && svg.length > 500, `got ${q7res.status} len=${svg.length}`);
+  check('Q7 SVG 200 + memuat URL /m/<kode>', q7res.status === 200 && svg.includes('<svg') && svg.includes(`/m/${code2}`) && svg.includes(code2), `got ${q7res.status} len=${svg.length}`);
 
   // Q8 — unduhan PNG
   const q8res = await call('GET', `/genealogy/persons/${deceased.id}/burial/qr?format=png`, { token: S.token, raw: true });

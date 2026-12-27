@@ -421,7 +421,8 @@ export default function BurialPanel({ personId, flash }: Props) {
                     <li>Selalu gelap di atas terang — jangan pernah dibalik (QR putih di atas hitam sulit terbaca).</li>
                     <li>Untuk nisan/plakat: minta pembuat plakat menggrafir atau mencetak UV dari berkas SVG — tidak memudar seperti stiker.</li>
                     <li>Untuk cetak sendiri: gunakan kertas foto/laminasi doff, atau akrilik bening minimal 2 mm di atasnya.</li>
-                    <li>Uji pindai hasil cetak dengan dua HP berbeda dari ±20 cm sebelum dipasang permanen.</li>
+                    <li>Ukuran minimal QR: 3 cm untuk dalam ruang, 5 cm untuk nisan luar ruang — makin besar makin mudah terbaca dari jongkok/berdiri.</li>
+                    <li>Uji pindai hasil cetak dengan dua HP berbeda dari ±20 cm sebelum dipasang permanen — coba juga di bawah terik matahari dan saat teduh.</li>
                   </ul>
                 </details>
               </div>

@@ -46,7 +46,13 @@ export class BurialQrService {
     const years = `${person.birthDate ? person.birthDate.getFullYear() : '????'} – ${person.deathDate ? person.deathDate.getFullYear() : '????'}`;
 
     if (format === 'svg') {
-      const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'H', margin: 4 });
+      const matrix = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'H', margin: 4 });
+      // Matriks saja tidak cukup untuk plakat: kode cadangan terbaca mata menyelamatkan
+      // ziarah bila QR tergores/berlumut, dan URL pendek memandu pengetikan manual.
+      // Keduanya bagian dari ukiran — pembuat plakat boleh menghapusnya bila diminta.
+      const inner = matrix.replace('<svg ', '<svg x="2" y="0" width="41" height="41" ');
+      const code = burial.publicCode!;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 51" font-family="monospace">${inner}<text x="22.5" y="46" text-anchor="middle" font-size="3.4" font-weight="bold" fill="#000000">${code}</text><text x="22.5" y="49.6" text-anchor="middle" font-size="1.7" fill="#000000">${url}</text></svg>`;
       return { mime: 'image/svg+xml', filename: `qr-${safeName}.svg`, body: svg };
     }
 
