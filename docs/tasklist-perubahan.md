@@ -1,4 +1,13 @@
 
+## 2026-12-27 — Persemayaman lanjutan: pengingat haul (PS-17)
+
+- **Pengingat peringatan wafat yang dapat dipilih keluarga** — tradisi tiap keluarga berbeda: hitungan hari (3/7/40/100/1000), haul tahunan Masehi, dan/atau haul tahunan Hijriah. Dihitung dari tanggal **wafat** (bukan pemakaman); tanggal wafat tidak lengkap tidak menghasilkan apa pun — lebih baik diam daripada mengingatkan pada hari yang salah.
+- **Idempoten teruji**: kunci terkirim (`d40`, `masehi-2027`, `hijri-1448`) tersimpan per makam — scan berulang/boot ulang tidak pernah mengirim dua kali. Pemindai berjalan tiap 12 jam (bukan 24) supaya pergeseran zona waktu tidak melewatkan hari; endpoint admin untuk picu manual.
+- **Privasi layar kunci terjaga** (F5-14): notifikasi in-app membawa nama dan doa; push hanya «Peringatan wafat keluarga» tanpa nama.
+- Penerima hanya kerabat dalam lingkup makam (pengelola, orang tua, anak, pasangan yang berakun) — pola PS-14. Konfigurasi disanitasi di server (nilai janggal dibuang, bukan 500) dan `null` mematikan semua pengingat.
+- UI: pemilih chips 3/7/40/100/1000 hari + dua checkbox haul di tab Persemayaman editor `/tree`.
+- Verifikasi: unit aturan murni **9/9 PASS** (termasuk hijriah, tahun unik, hari tepat), e2e live **8/8 PASS** (`verify-burial-haul.js`), typecheck API+web bersih. Migrasi `burial_haul` aditif (2 kolom JSONB).
+
 ## 2026-12-27 — Persemayaman Tahap 6: e2e penuh + panduan cetak (PS-15/16)
 
 - **PS-15 — Spec e2e menyeluruh** `test/burial.e2e-spec.ts` (19 uji): wewenang graf (orang hidup ditolak, orang luar 403, cucu PROPOSAL), validasi input, CAS version (400/409/200), proposal keluarga, foto (utama tunggal, non-gambar ditolak, hak unggah), kode QR (base32 anti-ambigu, regenerasi mempensiunkan selamanya), unduhan SVG/PNG/PDF, privasi lokasi per visibilitas (tidak ada field privat di respons publik), dan merge (makam berpindah; dua makam blocker 409).

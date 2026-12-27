@@ -15,12 +15,13 @@ import { GraphWriteService } from './graph-write.service';
 import { InviteService } from './invite.service';
 import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
+import { BurialHaulScheduler } from './burial-haul.scheduler';
 import { BurialQrService } from './burial-qr.service';
 
 @Module({
   imports: [NotificationModule],
   controllers: [GenealogyController, BurialPublicController],
-  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService, BurialService, BurialQrService],
+  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService, BurialService, BurialQrService, BurialHaulScheduler],
   exports: [BurialService, GraphSyncService, FamilyUnitService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
 })
 export class GenealogyModule {}

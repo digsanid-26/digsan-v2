@@ -5,7 +5,9 @@ import type { Db } from './graph.repository';
 import { PermissionService } from './permission.service';
 import type { Actor } from './permissions.util';
 import { BURIAL_PHOTO_KINDS, burialConflicts, diffBurial, generateCode, pickEditable, validateBurial, type BurialInput, type BurialRevisionRow } from './burial.util';
+import { Prisma } from '@prisma/client';
 import { randomInt } from 'crypto';
+import { dueHaulReminders, haulLabel, sanitizeHaulConfig, type HijriDate } from './burial-haul.util';
 
 const PROPOSAL_EXPIRES_DAYS = 30;
 const MAX_PHOTOS = 10;
@@ -73,6 +75,11 @@ export class BurialService {
     const errors = validateBurial(input);
     if (errors.length) throw new BadRequestException(errors.join('; '));
     const fields = pickEditable(input);
+    // PS-17 — preferensi pengingat haul: konfigurasi keluarga, bukan data sengketa;
+    // null mematikan semua pengingat. Disanitasi — nilai janggal dibuang, bukan 500.
+    if ((input as { haulReminders?: unknown }).haulReminders !== undefined) {
+      fields.haulReminders = sanitizeHaulConfig((input as { haulReminders?: unknown }).haulReminders);
+    }
     if (!Object.keys(fields).length) throw new BadRequestException('Tidak ada perubahan');
 
     const decision = await this.permissions.can(actor, 'burial.edit', personId);
@@ -244,7 +251,77 @@ export class BurialService {
    * dan kerabat tingkat pertama yang ber-akun (orang tua, anak, pasangan) —
    * tidak pernah ke pihak di luar graf. Pelaku perubahan tidak diberi tahu.
    */
-  private async notifyRelatives(personId: string, actorUserId: string, title: string, message: string) {
+  // ─── PS-17 — pemindai pengingat haul harian ──────────────────────────
+
+  private hijriOf(date: Date): HijriDate | null {
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-islamic', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'Asia/Jakarta' }).formatToParts(date);
+      const num = (t: string) => Number(parts.find((x) => x.type === t)?.value);
+      const d = { day: num('day'), month: num('month'), year: num('year') };
+      return d.day && d.month && d.year ? d : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * PS-17 — pemindaian pengingat haul. Untuk setiap makam yang keluarganya
+   * memasang pengingat, kirim yang jatuh tempo hari ini kepada kerabat dalam
+   * lingkup (pola PS-14). Idempoten lewat kunci tersimpan di haulRemindersSent —
+   * aman diulang, aman bertumpuk dengan boot ulang. Hitungan selalu dari tanggal
+   * WAFAT; tanggal yang tidak lengkap (bukan EXACT) tidak menghasilkan apa pun
+   * — lebih baik diam daripada mengingatkan pada hari yang salah.
+   */
+  async scanHaulReminders(now: Date = new Date()): Promise<{ scanned: number; sent: number }> {
+    const burials = await this.prisma.burial.findMany({
+      where: { haulReminders: { not: Prisma.DbNull } },
+      select: { id: true, personId: true, haulReminders: true, haulRemindersSent: true },
+    });
+    let sent = 0;
+    const todayHijri = this.hijriOf(now);
+    for (const b of burials) {
+      const config = sanitizeHaulConfig(b.haulReminders);
+      if (!config) continue;
+      const person = await this.prisma.person.findUnique({
+        where: { id: b.personId },
+        select: { displayName: true, deathDate: true, deathDatePrecision: true, vitalStatus: true, mergedIntoId: true },
+      });
+      if (!person?.deathDate || person.mergedIntoId || person.vitalStatus !== 'DECEASED') continue;
+      if (person.deathDatePrecision !== 'EXACT') continue;
+      const sentKeys = Array.isArray(b.haulRemindersSent) ? (b.haulRemindersSent as string[]) : [];
+      const due = dueHaulReminders({
+        deathDate: person.deathDate,
+        config,
+        sentKeys,
+        today: now,
+        deathHijri: this.hijriOf(person.deathDate),
+        todayHijri,
+      });
+      if (!due.length) continue;
+
+      const labels = due.map(haulLabel).join(' & ');
+      await this.notifyRelatives(
+        b.personId, '',
+        `Peringatan wafat: ${labels}`,
+        `Hari ini tepat ${labels} wafatnya ${person.displayName}. Semoga doa terbaik menyertai almarhum/ah.`,
+      );
+      // F5-14 — push tampil di layar kunci: tanpa nama, detail menunggu di dalam aplikasi.
+      const kerabat = await this.relativeUserIds(b.personId);
+      for (const uid of kerabat) {
+        this.notifications.sendPushSafe(uid, 'Peringatan wafat keluarga', 'Hari ini ada peringatan wafat dalam keluarga Anda — buka Digsan.').catch(() => undefined);
+      }
+
+      await this.prisma.burial.update({
+        where: { id: b.id },
+        data: { haulRemindersSent: [...sentKeys, ...due] as never },
+      });
+      sent += due.length;
+    }
+    return { scanned: burials.length, sent };
+  }
+
+  /** userId kerabat dalam lingkup makam — dipakai scan haul untuk push (in-app memakai notifyRelatives). */
+  private async relativeUserIds(personId: string): Promise<string[]> {
     const [stewards, asParent, asChild, asPartner] = await Promise.all([
       this.prisma.personSteward.findMany({ where: { personId }, select: { userId: true } }),
       this.prisma.parentage.findMany({ where: { childId: personId, status: { notIn: ['REJECTED', 'RETRACTED'] } }, select: { parent: { select: { userId: true } } } }),
@@ -252,13 +329,19 @@ export class BurialService {
       this.prisma.union.findMany({ where: { OR: [{ partnerAId: personId }, { partnerBId: personId }] }, select: { partnerA: { select: { userId: true } }, partnerB: { select: { userId: true } } } }),
     ]);
     const users = new Set<string>();
-    for (const s of stewards) users.add(s.userId);
-    for (const p of asParent) if (p.parent.userId) users.add(p.parent.userId);
-    for (const c of asChild) if (c.child.userId) users.add(c.child.userId);
+    for (const st of stewards) users.add(st.userId);
+    for (const x of asParent) if (x.parent.userId) users.add(x.parent.userId);
+    for (const x of asChild) if (x.child.userId) users.add(x.child.userId);
     for (const u of asPartner) {
       if (u.partnerA.userId) users.add(u.partnerA.userId);
       if (u.partnerB?.userId) users.add(u.partnerB.userId);
     }
+    users.delete('');
+    return [...users];
+  }
+
+  private async notifyRelatives(personId: string, actorUserId: string, title: string, message: string) {
+    const users = new Set(await this.relativeUserIds(personId));
     users.delete(actorUserId);
     for (const userId of users) {
       await this.notifications.create({

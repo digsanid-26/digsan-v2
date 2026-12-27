@@ -91,6 +91,7 @@ export default function BurialPanel({ personId, flash }: Props) {
         accuracyM: b.accuracyM ?? null, locationVisibility: b.locationVisibility,
         burialDate: b.burialDate ? b.burialDate.slice(0, 10) : '', burialDatePrecision: b.burialDatePrecision,
         showHijri: b.showHijri, epitaph: b.epitaph ?? '', prayerPreset: b.prayerPreset ?? '', showNasab: b.showNasab, allowIndexing: b.allowIndexing,
+        haulReminders: b.haulReminders ?? undefined,
       } : {
         placeKind: 'PUBLIC_CEMETERY', locationVisibility: 'PUBLIC', burialDatePrecision: 'EXACT', showHijri: false, showNasab: true, allowIndexing: false,
       });
@@ -282,6 +283,49 @@ export default function BurialPanel({ personId, flash }: Props) {
           <input type="checkbox" checked={!!form.showNasab} disabled={readOnly || busy} onChange={(e) => set('showNasab', e.target.checked)} />
           Tampilkan nasab bin/binti di halaman ziarah
         </label>
+        <div className="rounded-lg border border-white/10 p-3">
+          <p className="text-xs font-medium text-white/70">Pengingat peringatan wafat untuk kerabat</p>
+          <p className="mt-0.5 text-[11px] leading-snug text-white/40">Tradisi tiap keluarga berbeda — pilih yang sesuai. Dihitung dari tanggal wafat; hanya kerabat yang menerima.</p>
+          {(() => {
+            const cfg = (form.haulReminders ?? null) as { days?: number[]; annualMasehi?: boolean; annualHijri?: boolean } | null;
+            const days = new Set(cfg?.days ?? []);
+            const put = (next: { days?: number[]; annualMasehi?: boolean; annualHijri?: boolean }) => {
+              const merged = { days: [...days].sort((a, b) => a - b), annualMasehi: cfg?.annualMasehi === true, annualHijri: cfg?.annualHijri === true, ...next };
+              const empty = !merged.days.length && !merged.annualMasehi && !merged.annualHijri;
+              set('haulReminders', empty ? null : merged);
+            };
+            const toggleDay = (d: number) => {
+              const nd = new Set(days);
+              if (nd.has(d)) nd.delete(d); else nd.add(d);
+              put({ days: [...nd].sort((a, b) => a - b) });
+            };
+            return (
+              <>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[3, 7, 40, 100, 1000].map((d) => (
+                    <button
+                      key={d} type="button" disabled={readOnly || busy} onClick={() => toggleDay(d)}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] ${days.has(d) ? 'border-blue-400 bg-blue-500/20 text-blue-200' : 'border-white/15 text-white/45 hover:bg-white/5'} disabled:opacity-50`}
+                    >
+                      {d} hari
+                    </button>
+                  ))}
+                </div>
+                <label className="mt-2 flex items-center gap-2 text-xs text-white/60">
+                  <input type="checkbox" checked={cfg?.annualMasehi === true} disabled={readOnly || busy} onChange={(e) => put({ annualMasehi: e.target.checked })} />
+                  Haul tahunan (Masehi)
+                </label>
+                <label className="mt-1 flex items-center gap-2 text-xs text-white/60">
+                  <input type="checkbox" checked={cfg?.annualHijri === true} disabled={readOnly || busy} onChange={(e) => put({ annualHijri: e.target.checked })} />
+                  Haul tahunan (Hijriah)
+                </label>
+                {(!cfg || (!cfg.days?.length && !cfg.annualMasehi && !cfg.annualHijri)) && (
+                  <p className="mt-1.5 text-[11px] text-white/30">Tidak ada pengingat aktif.</p>
+                )}
+              </>
+            );
+          })()}
+        </div>
       </div>
 
       {err && <p className="text-xs text-red-300">{err}</p>}

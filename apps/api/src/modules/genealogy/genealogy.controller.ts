@@ -692,7 +692,14 @@ export class GenealogyController {
     res.send(out.body);
   }
 
-  @Post('admin/backfill')
+    @Post('admin/burial-haul-scan')
+  @ApiOperation({ summary: 'Picu pemindaian pengingat haul secara manual (admin) — idempoten (PS-17)' })
+  async burialHaulScan(@CurrentUser('roles') roles?: string[]) {
+    requireAdmin(roles);
+    return this.burials.scanHaulReminders();
+  }
+
+@Post('admin/backfill')
   @ApiOperation({ summary: 'Project all legacy trees into the graph (admin). Dry-run unless ?apply=true' })
   @ApiQuery({ name: 'apply', required: false, type: Boolean })
   async backfill(@CurrentUser('roles') roles?: string[], @Query('apply') apply?: string) {

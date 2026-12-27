@@ -2992,6 +2992,8 @@ model Burial {
   prayerPreset        String?         @map("prayer_preset")
   showNasab           Boolean         @default(true) @map("show_nasab")
   allowIndexing       Boolean         @default(false) @map("allow_indexing")
+  haulReminders       Json?           @map("haul_reminders")
+  haulRemindersSent   Json?           @map("haul_reminders_sent")
   publicCode          String?         @unique @map("public_code")
   qrInstalledAt       DateTime?       @map("qr_installed_at")
   createdById         String          @map("created_by_id")

@@ -891,6 +891,8 @@ export interface Burial {
   showHijri: boolean;
   epitaph: string | null;
   prayerPreset: string | null;
+  /** PS-17 — preferensi pengingat haul keluarga; null = tidak ada pengingat. */
+  haulReminders?: { days?: number[]; annualMasehi?: boolean; annualHijri?: boolean } | null;
   showNasab: boolean;
   allowIndexing: boolean;
   publicCode: string | null;
