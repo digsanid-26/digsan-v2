@@ -62,3 +62,4 @@ docker/data/
 apps/api/prisma/graph-backfill-report*.json
 apps/api/public/uploads/
 .ai23-jest.txt
+apps/api/prisma/.old.prisma
