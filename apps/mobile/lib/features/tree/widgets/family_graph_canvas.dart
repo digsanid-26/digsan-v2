@@ -226,6 +226,18 @@ class _PersonNode extends StatelessWidget {
               PersonAvatar(person: person),
               if (person.hasAccount)
                 const Positioned(right: -2, bottom: -2, child: Icon(Icons.verified, size: 18, color: AppColors.secondary)),
+              if (person.isDeceased && person.hasBurial)
+                Positioned(
+                  left: -3, bottom: -3,
+                  child: Tooltip(
+                    message: 'Ada data persemayaman',
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(color: Color(0xFF7C3AED), shape: BoxShape.circle),
+                      child: const Icon(Icons.local_florist, size: 12, color: Colors.white),
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 4),

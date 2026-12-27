@@ -98,6 +98,7 @@ export class GraphWriteService {
           id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, privacy: true,
           birthDate: true, deathDate: true, birthPlace: true, birthDatePrecision: true, deathDatePrecision: true, userId: true, createdById: true, mergedIntoId: true,
           stewards: { select: { userId: true, role: true } }, user: { select: { status: true, createdById: true } },
+          burial: { select: { id: true } },
           names: { select: { id: true, kind: true, value: true } },
         },
       }),
@@ -118,7 +119,7 @@ export class GraphWriteService {
 
     return {
       egoId,
-      persons: persons.map(({ userId, createdById, mergedIntoId, stewards, user, ...p }) => {
+      persons: persons.map(({ userId, createdById, mergedIntoId, stewards, user, burial, ...p }) => {
         const target: PersonContext = {
           personId: p.id, accountUserId: userId, accountStatus: user?.status ?? null, accountCreatedById: user?.createdById ?? null,
           vitalStatus: p.vitalStatus as 'LIVING' | 'DECEASED' | 'UNKNOWN', mergedIntoId,
@@ -128,7 +129,7 @@ export class GraphWriteService {
         const edit = decide(actor, 'person.edit', target);
         const manage = decide(actor, 'person.manageStewards', target);
         // The editor is the writing tool: care relations (foster/guardian) get their labels too, so include their kinds.
-        return { ...p, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']),
+        return { ...p, hasBurial: !!burial, hasAccount: !!userId, isMe: p.id === egoId, edit: edit.decision, manage: manage.decision, relation: relationOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']),
           // F5-12 — all applicable kinship layers (e.g. a cousin one marries is both).
           relations: relationsOf(g, egoId, p.id, ['BIOLOGICAL', 'ADOPTIVE', 'FOSTER', 'GUARDIAN']).map((k) => ({ code: k.code, label: k.label })),
         };

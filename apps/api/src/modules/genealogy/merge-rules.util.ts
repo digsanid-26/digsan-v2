@@ -16,6 +16,8 @@ export interface MergePerson extends GPerson {
   createdAt?: Date;
   /** F5-10 — recorded name variants (PersonName values), if loaded. */
   nameVariants?: string[];
+  /** PS-12 — person ini punya data makam. Dua makam tidak pernah digabung mesin. */
+  hasBurial?: boolean;
 }
 
 /** Best name similarity of two people across their display names and every recorded variant (F5-10). */
@@ -118,6 +120,7 @@ export function mergeBlocker(g: Graph, persons: Map<string, MergePerson>, aId: s
     return seen;
   };
   if (ancestorsOf(aId).has(bId) || ancestorsOf(bId).has(aId)) return 'Salah satu adalah leluhur/keturunan yang lain';
+  if (a.hasBurial && b.hasBurial) return 'Keduanya memiliki data makam — keluarga harus memutuskan dulu makam mana yang benar, tidak digabung mesin';
   return null;
 }
 

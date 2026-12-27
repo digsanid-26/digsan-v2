@@ -97,7 +97,22 @@ export class BurialService {
       return { proposed: true, proposalId: id };
     }
 
-    return this.applyDirect(actor, personId, fields, input);
+    const result = await this.applyDirect(actor, personId, fields, input);
+    // PS-14 — pencatatan awal makam dikabarkan ke kerabat (tidak menunggu, tidak ke luar graf).
+    if ((result as { created?: boolean }).created) {
+      void (async () => {
+        const [person, actorUser] = await Promise.all([
+          this.prisma.person.findUnique({ where: { id: personId }, select: { displayName: true } }),
+          this.prisma.user.findUnique({ where: { id: actor.userId }, select: { name: true } }),
+        ]);
+        await this.notifyRelatives(
+          personId, actor.userId,
+          'Makam tercatat',
+          `${actorUser?.name ?? 'Kerabat'} mencatat persemayaman ${person?.displayName ?? 'keluarga'} — kini keluarga dapat menziarahinya.`,
+        );
+      })().catch((e) => this.logger.warn(`notifikasi pencatatan makam: ${e.message}`));
+    }
+    return result;
   }
 
   /** DIRECT write with CAS + dispute screening + audit. Used by upsert and by proposal approval. */
@@ -114,7 +129,7 @@ export class BurialService {
         await tx.burialRevision.create({
           data: { burialId: created.id, actorId: actor.userId, fields: diffBurial(null, fields) as never, note: input.note?.slice(0, 500) ?? 'Pencatatan awal' },
         });
-        return { proposed: false, burial: created, conflicts: {} };
+        return { proposed: false, burial: created, conflicts: {}, created: true };
       }
 
       // Update: compare-and-swap.
@@ -224,6 +239,35 @@ export class BurialService {
     return { status: 'APPROVED', ...result };
   }
 
+  /**
+   * PS-14/F5-14 — kabar perubahan makam hanya untuk kerabat: pengelola (steward)
+   * dan kerabat tingkat pertama yang ber-akun (orang tua, anak, pasangan) —
+   * tidak pernah ke pihak di luar graf. Pelaku perubahan tidak diberi tahu.
+   */
+  private async notifyRelatives(personId: string, actorUserId: string, title: string, message: string) {
+    const [stewards, asParent, asChild, asPartner] = await Promise.all([
+      this.prisma.personSteward.findMany({ where: { personId }, select: { userId: true } }),
+      this.prisma.parentage.findMany({ where: { childId: personId, status: { notIn: ['REJECTED', 'RETRACTED'] } }, select: { parent: { select: { userId: true } } } }),
+      this.prisma.parentage.findMany({ where: { parentId: personId, status: { notIn: ['REJECTED', 'RETRACTED'] } }, select: { child: { select: { userId: true } } } }),
+      this.prisma.union.findMany({ where: { OR: [{ partnerAId: personId }, { partnerBId: personId }] }, select: { partnerA: { select: { userId: true } }, partnerB: { select: { userId: true } } } }),
+    ]);
+    const users = new Set<string>();
+    for (const s of stewards) users.add(s.userId);
+    for (const p of asParent) if (p.parent.userId) users.add(p.parent.userId);
+    for (const c of asChild) if (c.child.userId) users.add(c.child.userId);
+    for (const u of asPartner) {
+      if (u.partnerA.userId) users.add(u.partnerA.userId);
+      if (u.partnerB?.userId) users.add(u.partnerB.userId);
+    }
+    users.delete(actorUserId);
+    for (const userId of users) {
+      await this.notifications.create({
+        userId, type: 'SYSTEM' as never, title, message,
+        data: { kind: 'BURIAL_UPDATE', personId },
+      }).catch(() => undefined);
+    }
+  }
+
   private async notifyProposalCreated(proposalId: string) {
     const p = await this.prisma.burialProposal.findUnique({ where: { id: proposalId } });
     if (!p) return;
@@ -284,6 +328,18 @@ export class BurialService {
     await this.prisma.burialRevision.create({
       data: { burialId: burial.id, actorId: actor.userId, fields: {}, note: `Foto ditambahkan (${kind.toLowerCase()})` },
     });
+    // PS-14 — kabar ke kerabat saja, tidak pernah ke luar graf; tidak menunggu.
+    void (async () => {
+      const [person, actorUser] = await Promise.all([
+        this.prisma.person.findUnique({ where: { id: personId }, select: { displayName: true } }),
+        this.prisma.user.findUnique({ where: { id: actor.userId }, select: { name: true } }),
+      ]);
+      await this.notifyRelatives(
+        personId, actor.userId,
+        'Foto makam baru',
+        `${actorUser?.name ?? 'Kerabat'} menambahkan foto makam ${person?.displayName ?? 'keluarga'}.`,
+      );
+    })().catch((e) => this.logger.warn(`notifikasi foto makam: ${e.message}`));
     return photo;
   }
 

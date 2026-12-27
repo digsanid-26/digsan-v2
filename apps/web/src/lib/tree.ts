@@ -89,6 +89,8 @@ export interface UnitViewPerson {
   privacy: PersonPrivacy;
   private?: boolean;
   hasAccount: boolean;
+  /** PS-14 — almarhum/ah yang memiliki data makam. */
+  hasBurial?: boolean;
   /** Family viewers only: guardian-created account not yet activated. */
   earlyAccess?: boolean;
   /** For the profile page (/id/:username); null when hidden or without account. */
@@ -128,6 +130,8 @@ export interface EditorPerson {
   deathDatePrecision?: string;
   hasAccount: boolean;
   isMe: boolean;
+  /** PS-14 — orang wafat yang sudah memiliki data makam mendapat penanda di kanvas. */
+  hasBurial?: boolean;
   /** F5-10 — recorded name variants (alias/nickname/married name), used by search & duplicate detection. */
   names?: { id: string; kind: string; value: string }[];
   /** DIRECT = edit applies at once, PROPOSAL = edit becomes a proposal, DENY = read-only. */

@@ -213,7 +213,24 @@ export class GenealogyService {
         select: { id: true, partnerAId: true, partnerBId: true, status: true, startDate: true, endDate: true },
       }),
     ]);
-    return exportGedcom({ persons, parentages, unions });
+    // PS-13 — makam dalam scope. Lokasi PRIVAT tidak diekspor sama sekali
+    // (tanpa PLAC/MAP); yang lain mengekspor koordinat bila keluarga mencatatnya.
+    const burialRows = await this.prisma.burial.findMany({
+      where: { personId: { in: ids } },
+      select: { personId: true, burialDate: true, burialDatePrecision: true, cemeteryName: true, region: true, latitude: true, longitude: true, locationVisibility: true },
+    });
+    const burials = burialRows.map((b) => {
+      const priv = b.locationVisibility === 'PRIVATE';
+      return {
+        personId: b.personId,
+        burialDate: b.burialDate,
+        burialDatePrecision: b.burialDatePrecision,
+        place: priv ? null : [b.cemeteryName, b.region].filter(Boolean).join(', ') || null,
+        latitude: priv || b.latitude == null ? null : Number(b.latitude),
+        longitude: priv || b.longitude == null ? null : Number(b.longitude),
+      };
+    });
+    return exportGedcom({ persons, parentages, unions, burials });
   }
 
   /**

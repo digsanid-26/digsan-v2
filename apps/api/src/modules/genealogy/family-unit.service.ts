@@ -261,7 +261,7 @@ export class FamilyUnitService {
         where: { id: { in: ids }, mergedIntoId: null },
         select: {
           id: true, displayName: true, sex: true, vitalStatus: true, photo: true, isPlaceholder: true, userId: true, privacy: true, birthDate: true, deathDate: true,
-          user: { select: { username: true, status: true } },
+          user: { select: { username: true, status: true } }, burial: { select: { id: true } },
         },
       }),
       viewerId ? this.prisma.person.findUnique({ where: { userId: viewerId }, select: { id: true } }) : null,
@@ -302,7 +302,7 @@ export class FamilyUnitService {
       egoId,
       viewerIsFamily,
       mode: VIEW_MODES[mode] ? mode : 'hukum',
-      persons: filtered.persons.map(({ userId, user, birthDate: _bd, deathDate: _dd, ...p }) => {
+      persons: filtered.persons.map(({ userId, user, burial, birthDate: _bd, deathDate: _dd, ...p }) => {
         // F5-08 — born >110 years ago without a death date counts as deceased: privacy is for the living.
         // F5-13 — living minors are anonymized for non-family viewers whatever the
         // privacy setting; PRIVATE adults only while plausibly alive (F5-08).
@@ -313,6 +313,8 @@ export class FamilyUnitService {
           ...p,
           ...(hidden ? { displayName: ANONYMOUS, photo: null, private: true } : {}),
           hasAccount: !!userId,
+          /** PS-14 — almarhum/ah dengan data makam mendapat penanda di halaman keluarga. */
+          hasBurial: !!burial,
           /** Family viewers only: whether the account is guardian-created and not yet activated. */
           earlyAccess: viewerIsFamily && user?.status === 'EARLY_ACCESS' ? true : undefined,
           username: hidden ? null : (user?.username ?? null),

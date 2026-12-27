@@ -217,6 +217,11 @@ export default function GraphFamilyCanvas({ view, onPersonClick, className }: Pr
                   <text y={R + 18} textAnchor="middle" fill="rgba(255,255,255,0.88)" fontSize={12} fontWeight={600}>
                     {p.displayName.length > 20 ? `${p.displayName.slice(0, 19)}…` : p.displayName}{deceased ? ' †' : ''}
                   </text>
+                  {deceased && p.hasBurial && (
+                    <text x={R - 2} y={-R + 12} textAnchor="middle" fontSize={12}>
+                      <title>Memiliki data makam — buka profilnya untuk ziarah digital</title>🪦
+                    </text>
+                  )}
                   {label && <text y={R + 33} textAnchor="middle" fill="rgba(255,255,255,0.5)" fontSize={10.5}>{label}</text>}
                 </g>
                 {/* Bubbles: hidden relatives of this person, one click opens the branch */}

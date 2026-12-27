@@ -99,6 +99,56 @@ describe('exportGedcom', () => {
     expect(out).not.toContain('1 NAME A@yi');
   });
 
+  it('PS-13 — exports burial with date, place and coordinates', () => {
+    const input: GedcomInput = {
+      persons: [{ id: 'x', displayName: 'Almarhum', sex: 'MALE', vitalStatus: 'DECEASED' }],
+      parentages: [],
+      unions: [],
+      burials: [{
+        personId: 'x',
+        burialDate: '2024-01-15T00:00:00.000Z',
+        burialDatePrecision: 'EXACT',
+        place: 'TPU Karet Bivak, Jakarta Pusat',
+        latitude: -6.2,
+        longitude: 106.8,
+      }],
+    };
+    const out = exportGedcom(input);
+    expect(out).toContain('1 BURI');
+    expect(out).toContain('2 DATE 15 JAN 2024');
+    expect(out).toContain('2 PLAC TPU Karet Bivak, Jakarta Pusat');
+    expect(out).toContain('3 MAP');
+    expect(out).toContain('4 LATI S6.2');
+    expect(out).toContain('4 LONG E106.8');
+  });
+
+  it('PS-13 — burial tanpa koordinat tidak menulis MAP', () => {
+    const input: GedcomInput = {
+      persons: [{ id: 'x', displayName: 'Almarhum', sex: 'MALE', vitalStatus: 'DECEASED' }],
+      parentages: [],
+      unions: [],
+      burials: [{ personId: 'x', place: 'Makam keluarga' }],
+    };
+    const out = exportGedcom(input);
+    expect(out).toContain('1 BURI');
+    expect(out).toContain('2 PLAC Makam keluarga');
+    expect(out).not.toContain('3 MAP');
+  });
+
+  it('PS-13 — lokasi PRIVAT sudah disaring pemanggil: tidak ada PLAC/MAP', () => {
+    const input: GedcomInput = {
+      persons: [{ id: 'x', displayName: 'Almarhum', sex: 'MALE', vitalStatus: 'DECEASED' }],
+      parentages: [],
+      unions: [],
+      burials: [{ personId: 'x', burialDate: '2024-01-15T00:00:00.000Z', burialDatePrecision: 'EXACT' }],
+    };
+    const out = exportGedcom(input);
+    expect(out).toContain('1 BURI');
+    expect(out).toContain('2 DATE 15 JAN 2024');
+    expect(out).not.toContain('2 PLAC');
+    expect(out).not.toContain('3 MAP');
+  });
+
   it('keeps deterministic xref ordering', () => {
     const a = exportGedcom(fixture());
     const b = exportGedcom(fixture());

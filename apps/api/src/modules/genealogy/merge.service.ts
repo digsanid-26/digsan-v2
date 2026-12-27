@@ -20,6 +20,7 @@ const PERSON_SELECT = {
   id: true, displayName: true, sex: true, isPlaceholder: true, userId: true, photo: true, vitalStatus: true,
   birthDate: true, birthPlace: true, deathDate: true, mergedIntoId: true, createdAt: true,
   names: { select: { value: true } },
+  burial: { select: { id: true } },
 } as const;
 
 /**
@@ -53,7 +54,7 @@ export class MergeService {
   private async loadPersons(db: Db) {
     const persons = await db.person.findMany({ select: PERSON_SELECT });
     return new Map<string, MergePerson & Record<string, any>>(
-      persons.map((p) => [p.id, { ...p, nameVariants: p.names.map((n) => n.value) }]),
+      persons.map((p) => [p.id, { ...p, hasBurial: !!(p as { burial?: unknown }).burial, nameVariants: p.names.map((n) => n.value) }]),
     );
   }
 
@@ -330,11 +331,17 @@ export class MergeService {
         // F3-08 — relations asserted directly by users have no tree to rebuild them from.
         direct: await this.directRelationsOf(tx, drop.id),
         keepDirect: await this.directRelationsOf(tx, keep.id),
+        // PS-12 — makam ikut berpindah; dua makam tidak pernah digabung mesin (blocker).
+        burialId: (await tx.burial.findUnique({ where: { personId: drop.id }, select: { id: true } }))?.id ?? null,
       };
+      if (undo.burialId && (await tx.burial.findUnique({ where: { personId: keep.id }, select: { id: true } }))) {
+        throw new ConflictException('Keduanya memiliki data makam — keluarga harus memutuskan dulu makam mana yang benar');
+      }
       const namesBefore = new Set((await tx.personName.findMany({ where: { personId: keep.id }, select: { id: true } })).map((n) => n.id));
       const filled = await this.fillProfile(tx, keep, drop);
       undo.alias = (await tx.personName.findFirst({ where: { personId: keep.id, id: { notIn: [...namesBefore, ...undo.names] } }, select: { id: true } }))?.id ?? null;
       await this.rewire(tx, keep.id, drop.id);
+      if (undo.burialId) await tx.burial.update({ where: { id: undo.burialId }, data: { personId: keep.id } });
 
       await tx.person.update({ where: { id: drop.id }, data: { mergedIntoId: keep.id, version: { increment: 1 } } });
       // The survivor may be an account the merged relations never asked: recompute (F2-03).
@@ -415,6 +422,12 @@ export class MergeService {
       }
       if (Object.keys(revert).length) await tx.person.update({ where: { id: keepId }, data: { ...revert, version: { increment: 1 } } as any });
       for (const rel of undo.direct ?? []) await this.restoreDirectRelation(tx, rel, keepId, dropId, undo.keepDirect ?? []);
+
+      // PS-12 — makam yang ikut berpindah kembali ke orang yang dipulihkan.
+      const undoBurialId = (diff.undo as { burialId?: string | null }).burialId;
+      if (undoBurialId) {
+        await tx.burial.updateMany({ where: { id: undoBurialId, personId: keepId }, data: { personId: dropId } });
+      }
 
       await tx.mergeCandidate.update({ where: { id: candidateId }, data: { status: 'REJECTED', resolvedAt: new Date() } });
       await tx.personRevision.create({ data: { personId: dropId, actorId: actor.userId, source: 'MERGE', diff: { unmerged: true, from: keepId } as any } });

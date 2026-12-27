@@ -40,10 +40,21 @@ export interface GedcomUnion {
   endDate?: Date | string | null;
 }
 
+export interface GedcomBurial {
+  personId: string;
+  burialDate?: Date | string | null;
+  burialDatePrecision?: string | null;
+  /** Sudah disaring pemanggil: lokasi PRIVAT tidak pernah masuk ke sini. */
+  place?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
 export interface GedcomInput {
   persons: GedcomPerson[];
   parentages: GedcomParentage[];
   unions: GedcomUnion[];
+  burials?: GedcomBurial[];
 }
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -73,6 +84,14 @@ function gedcomDate(value: Date | string | null | undefined, precision?: string 
     default:
       return `${day} ${mon} ${year}`;
   }
+}
+
+/** GEDCOM 5.5.1: LATI/LONG berawalan arah (N/S, E/W) diikuti derajat desimal. */
+function gedcomLat(v: number): string {
+  return `${v >= 0 ? 'N' : 'S'}${Math.abs(v)}`;
+}
+function gedcomLong(v: number): string {
+  return `${v >= 0 ? 'E' : 'W'}${Math.abs(v)}`;
 }
 
 function sanitize(value: string): string {
@@ -190,6 +209,8 @@ export function exportGedcom(input: GedcomInput): string {
     for (const pid of extra.parentIds) registerPartner(pid, extra.xref);
   }
 
+  const burialByPerson = new Map((input.burials ?? []).map((b) => [b.personId, b]));
+
   for (const p of input.persons) {
     const xref = indiXref.get(p.id)!;
     push(0, 'INDI', null, xref);
@@ -205,6 +226,19 @@ export function exportGedcom(input: GedcomInput): string {
     if (death || p.vitalStatus === 'DECEASED') {
       push(1, 'DEAT');
       if (death) push(2, 'DATE', death);
+    }
+    // PS-13 — persemayaman: 1 BURI / 2 DATE / 2 PLAC / 3 MAP / 4 LATI / 4 LONG.
+    const burial = burialByPerson.get(p.id);
+    if (burial) {
+      const bdate = gedcomDate(burial.burialDate, burial.burialDatePrecision);
+      push(1, 'BURI');
+      if (bdate) push(2, 'DATE', bdate);
+      if (burial.place) push(2, 'PLAC', sanitize(burial.place));
+      if (burial.latitude != null && burial.longitude != null) {
+        push(3, 'MAP');
+        push(4, 'LATI', gedcomLat(burial.latitude));
+        push(4, 'LONG', gedcomLong(burial.longitude));
+      }
     }
     for (const fam of famsOf.get(p.id) ?? []) push(1, 'FAMS', fam);
     const childLink = childLinks.get(p.id);

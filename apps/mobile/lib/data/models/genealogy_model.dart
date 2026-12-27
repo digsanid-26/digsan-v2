@@ -17,6 +17,8 @@ class GraphPerson {
   final DateTime? deathDate;
   final String? birthPlace;
   final bool hasAccount;
+  /// PS-14 — orang wafat yang sudah punya data makam mendapat penanda di kanvas.
+  final bool hasBurial;
   final bool isMe;
 
   /// `DIRECT` (may edit), `PROPOSAL` (may propose a change) or `DENY`.
@@ -39,6 +41,7 @@ class GraphPerson {
     this.deathDate,
     this.birthPlace,
     this.hasAccount = false,
+    this.hasBurial = false,
     this.isMe = false,
     this.edit = 'DENY',
     this.manage,
@@ -62,6 +65,7 @@ class GraphPerson {
       deathDate: _date(json['deathDate']),
       birthPlace: json['birthPlace'] as String?,
       hasAccount: json['hasAccount'] as bool? ?? false,
+      hasBurial: json['hasBurial'] as bool? ?? false,
       isMe: json['isMe'] as bool? ?? false,
       edit: json['edit'] as String? ?? 'DENY',
       manage: json['manage'] as String?,

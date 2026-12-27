@@ -513,6 +513,13 @@ function EditorCanvas({ data, onPersonClick, busy }: { data: GraphEditorData; on
                       <text textAnchor="middle" dominantBaseline="central" fill="white" fontSize={9} fontWeight={800}>✓</text>
                     </g>
                   )}
+                  {deceased && p.hasBurial && (
+                    <g transform={`translate(${-R + 8}, ${R - 10})`}>
+                      <circle r={7} fill="#7c3aed" />
+                      <text textAnchor="middle" dominantBaseline="central" fill="white" fontSize={9}>✿</text>
+                      <title>Ada data persemayaman — buka detail orang ini</title>
+                    </g>
+                  )}
                   <text y={R + 18} textAnchor="middle" fill="rgba(255,255,255,0.88)" fontSize={12} fontWeight={600}>
                     {p.displayName.length > 20 ? `${p.displayName.slice(0, 19)}…` : p.displayName}{deceased ? ' †' : ''}
                   </text>

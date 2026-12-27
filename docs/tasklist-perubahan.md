@@ -1,4 +1,11 @@
 
+## 2026-12-27 — Persemayaman integrasi: merge/GEDCOM/ikon (PS-12..14)
+
+- **PS-12 — Merge/unmerge membawa makam.** `MergeService` memindahkan `Burial` ke penyintas; kalau kedua Person punya data makam, merge menjadi **blocker konflik 409** — keluarga memutuskan dulu makam mana yang benar, tidak digabung mesin. Data undo mencatatnya sehingga `unmerge` mengembalikan makam ke orang yang dipulihkan. e2e `verify-burial-merge.js` **7/7 PASS** (merge pindah, data utuh, unmerge kembali, blocker dua makam tidak mengubah apa pun).
+- **PS-13 — GEDCOM `BURI`.** Export menambah `1 BURI / 2 DATE / 2 PLAC / 3 MAP / 4 LATI / 4 LONG` per orang wafat bermakam; lokasi PRIVAT tidak diekspor (steril koordinat). Uji unit `gedcom.util` untuk record dengan dan tanpa koordinat — **21/21 PASS** bersama merge-rules.
+- **PS-14 — Ikon & notifikasi.** Payload editor graf dan halaman keluarga publik membawa `hasBurial`; orang wafat bermakam mendapat penanda di kanvas editor `/tree` (web), kanvas halaman keluarga publik, dan kanvas silsilah mobile. Notifikasi perubahan makam (pencatatan awal, foto baru) hanya ke kerabat dalam lingkup — mengikuti pola F5-14, tanpa poin gamification per pindaian.
+- Verifikasi: typecheck API+web bersih, `flutter analyze` bersih, `flutter test` **123/123 PASS**, regresi e2e burial dasar **22/22 PASS**.
+
 ## 2026-12-26 — Koperasi: Pohon Keluarga Usaha + panel pengurus (KP-13/14)
 
 - **Pohon Keluarga Usaha (KP-13)**: transparansi hidup dalam bahasa silsilah — KSU Digsan sebagai pusat, Majelis Pelindung sebagai kakek-nenek, pengurus/pengawas sebagai ayah-ibu/kakak-adik, kelompok peran sebagai kerabat (investor tercap "menyokong, tidak memiliki"), unit usaha sebagai anak-anak. Struktur **dihitung murni dari register** — bukan gambar tempelan yang bisa basi.
