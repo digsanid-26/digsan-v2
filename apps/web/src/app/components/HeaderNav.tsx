@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, TreePine, LogOut, ChevronDown, User, Crown, Network, ClipboardCheck, Inbox } from 'lucide-react';
+import { LayoutDashboard, TreePine, LogOut, ChevronDown, User, Crown, ShieldCheck, Network, ClipboardCheck, Inbox } from 'lucide-react';
 import { getUser, clearAuth } from '@/lib/auth';
 import UpgradeSuperUserModal from './UpgradeSuperUserModal';
 
@@ -142,12 +142,12 @@ export default function HeaderNav() {
               Permintaan Keluarga
             </a>
             <a
-              href="/dashboard"
+              href="/akun"
               onClick={() => setOpen(false)}
               className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/5"
             >
-              <User size={15} className="text-slate-400" />
-              Profil Saya
+              <User size={15} className="text-emerald-500 dark:text-emerald-400" />
+              Atur Akun
             </a>
             {user.roles?.includes('super_user') && (
               <a
@@ -167,6 +167,16 @@ export default function HeaderNav() {
               >
                 <ClipboardCheck size={15} className="text-amber-500 dark:text-amber-400" />
                 Klaim Node
+              </a>
+            )}
+            {(user.roles?.includes('admin') || user.roles?.includes('super_admin')) && (
+              <a
+                href="/admin"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/5"
+              >
+                <ShieldCheck size={15} className="text-red-500 dark:text-red-400" />
+                Dasbor Admin
               </a>
             )}
             {!user.roles?.includes('super_user') && !user.roles?.includes('super_admin') && (

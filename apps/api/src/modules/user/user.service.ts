@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { anonymizedUserData, BLOCKER_MESSAGES, BLOCKING_ORDER_STATUSES, deletionBlockers } from './account-deletion.util';
+import { completenessOf } from './account-completeness.util';
 
 @Injectable()
 export class UserService {
@@ -47,10 +48,14 @@ export class UserService {
       throw new NotFoundException('User tidak ditemukan');
     }
 
+    // AKUN-03 — skor kelengkapan: apakah akun terhubung ke Person dalam graf.
+    const graphPerson = await this.prisma.person.findUnique({ where: { userId }, select: { id: true } });
+
     return {
       ...user,
       roles: user.userRoles.map((ur: any) => ur.role.name),
       userRoles: undefined,
+      completeness: completenessOf({ ...user, hasGraphPerson: !!graphPerson }),
     };
   }
 

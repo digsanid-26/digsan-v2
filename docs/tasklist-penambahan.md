@@ -188,11 +188,11 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 1 — Jalan masuk & kerangka (fondasi, tanpa migrasi)
 
-- [ ] **AKUN-01 — Perbaiki dropdown pengguna.** «Profil Saya» menunjuk ke `/akun` (bukan `/dashboard`); tambah «Atur Akun»; bagi pemegang peran admin/super_admin tambahkan «Dasbor Admin». Rapi: entri duplikat/ambigu dibereskan.
+- [x] **AKUN-01 — Perbaiki dropdown pengguna.** «Profil Saya» menunjuk ke `/akun` (bukan `/dashboard`); tambah «Atur Akun»; bagi pemegang peran admin/super_admin tambahkan «Dasbor Admin». Rapi: entri duplikat/ambigu dibereskan.
   DoD: typecheck bersih; tautan terbukti menuju halaman yang benar.
-- [ ] **AKUN-02 — Halaman `/akun` dengan struktur tab.** Tab: **Umum** (info akun, status & level keanggotaan, peran), **Profil** (form lengkap — memindahkan/menyatukan `/profile` lama), **Poin & Pencapaian** (mengambil `/gamification`), **Rekening & QRIS** (AKUN-04), **Aplikasi** (AKUN-05). Kolom progress kelengkapan akun selalu terlihat di atas.
+- [x] **AKUN-02 — Halaman `/akun` dengan struktur tab.** Tab: **Umum** (info akun, status & level keanggotaan, peran), **Profil** (form lengkap — memindahkan/menyatukan `/profile` lama), **Poin & Pencapaian** (mengambil `/gamification`), **Rekening & QRIS** (AKUN-04), **Aplikasi** (AKUN-05). Kolom progress kelengkapan akun selalu terlihat di atas.
   DoD: halaman lama `/profile` mengalihkan ke `/akun` (tidak ada dua sumber kebenaran); typecheck bersih.
-- [ ] **AKUN-03 — Skor kelengkapan akun.** Aturan murni teruji unit: field apa saja yang berbobot (nama, foto, tanggal & tempat lahir, pekerjaan, bio, verifikasi email/telepon, data kekerabatan terisi). Persentase ditampilkan jujur dengan daftar apa yang kurang — bukan angka dekoratif.
+- [x] **AKUN-03 — Skor kelengkapan akun.** Aturan murni teruji unit: field apa saja yang berbobot (nama, foto, tanggal & tempat lahir, pekerjaan, bio, verifikasi email/telepon, data kekerabatan terisi). Persentase ditampilkan jujur dengan daftar apa yang kurang — bukan angka dekoratif.
   DoD: uji unit aturan bobot; skor benar untuk user minimal vs lengkap.
 
 #### Tahap 2 — Pemusatan rekening & aplikasi (ada migrasi)
@@ -205,9 +205,9 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 ### Keputusan yang perlu dikonfirmasi pemilik produk
 
-- [ ] Aplikasi mana saja yang boleh dimatikan? Usulan: semua kecuali tree — tetapi apakah ibadah juga wajib selalu aktif?
-- [ ] Apakah skor kelengkapan memengaruhi apa pun (mis. syarat tier/verifikasi) atau murni panduan bagi pengguna?
-- [ ] QRIS: cukup unggah gambar statis, atau perlu validasi format QRIS EMV?
+- [x] Aplikasi mana saja yang boleh dimatikan? **Diputuskan (2026-12-30): ibadah boleh dimatikan — hanya tree yang selalu aktif.**
+- [x] Apakah skor kelengkapan memengaruhi apa pun? **Diputuskan: ya — syarat badge kelengkapan dan syarat verifikasi.** (Implementasi pengaitannya: Tahap 2/verifikasi.)
+- [x] QRIS: **Diputuskan: unggah gambar statis dulu; validasi format EMV sebagai peningkatan alternatif lanjutan.**
 
 ---
 

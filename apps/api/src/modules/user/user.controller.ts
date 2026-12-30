@@ -1,4 +1,10 @@
-import { Controller, Get, Put, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Body, Param, Query, UseGuards, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { randomBytes } from 'crypto';
+import { writeFileSync, mkdirSync } from 'fs';
+import { join } from 'path';
+import * as sharp from 'sharp';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -48,6 +54,20 @@ export class UserController {
     @Body() body: { currentPassword: string; newPassword: string },
   ) {
     return this.userService.changePassword(userId, body.currentPassword, body.newPassword);
+  }
+
+  @Post('me/avatar')
+  @ApiOperation({ summary: 'Upload profile photo — EXIF stripped by sharp re-encode, 512px square crop (AKUN-02)' })
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }))
+  async uploadAvatar(@CurrentUser('id') userId: string, @UploadedFile() file: { buffer: Buffer; mimetype: string }) {
+    if (!file) throw new BadRequestException('Berkas wajib');
+    const dir = join(process.cwd(), 'public', 'uploads', 'avatars');
+    mkdirSync(dir, { recursive: true });
+    // re-encode: EXIF (lokasi GPS, perangkat) hilang — hanya piksel yang tersimpan
+    const buf = await sharp(file.buffer).rotate().resize(512, 512, { fit: 'cover' }).jpeg({ quality: 85 }).toBuffer();
+    const name = `${userId}-${Date.now()}-${randomBytes(4).toString('hex')}.jpg`;
+    writeFileSync(join(dir, name), buf);
+    return this.userService.updateProfile(userId, { avatar: `/api/uploads/avatars/${name}` });
   }
 
   @Post('me/request-super-user')
