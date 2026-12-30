@@ -197,11 +197,11 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 #### Tahap 2 — Pemusatan rekening & aplikasi (ada migrasi)
 
-- [ ] **AKUN-04 — Rekening bank & QRIS terpusat.** `user_payout_methods` per pengguna: bank (nama bank, nomor, atas nama) dan QRIS statis (unggah gambar, EXIF dibuang). Market/kerja membaca dari sini sebagai default — data per-fitur lama menjadi penimpa opsional, bukan duplikat wajib. Migrasi data: salin metode market yang sudah ada.
+- [x] **AKUN-04 — Rekening bank & QRIS terpusat.** Keputusan arsitektur (2026-12-31): **tidak membuat tabel duplikat** — `market_payment_methods` yang sudah ada memang per-user dan menjadi penyimpanan pusat; tab «Rekening & QRIS» di `/akun` mengelolanya. BANK (nama bank, nomor 5–30 digit, atas nama — divalidasi server) dan QRIS statis (unggah gambar, EXIF dibuang, re-encode jpeg). Validasi format EMV dicatat sebagai peningkatan lanjutan. Kerja/`bankAccount` worker tetap mandiri untuk saat ini — konvergensi dicatat di backlog.
   DoD: migrasi aditif + backfill teruji; e2e unggah QRIS EXIF hilang; market memakai default pusat.
-- [ ] **AKUN-05 — Aktif/nonaktif aplikasi per pengguna.** `user_app_preferences`: setiap aplikasi (market, kerja, ibadah, invest, koperasi, ziarah, …) dapat dimatikan dari menu/beranda — **kecuali pohon silsilah yang selalu aktif** (prinsip: silsilah adalah identitas, bukan fitur opsional). Data tidak pernah dihapus — hanya disembunyikan dari navigasi.
+- [x] **AKUN-05 — Aktif/nonaktif aplikasi per pengguna.** `user_app_preferences`: setiap aplikasi (market, kerja, ibadah, invest, koperasi, ziarah, …) dapat dimatikan dari menu/beranda — **kecuali pohon silsilah yang selalu aktif** (prinsip: silsilah adalah identitas, bukan fitur opsional). Data tidak pernah dihapus — hanya disembunyikan dari navigasi.
   DoD: migrasi aditif; tree tidak dapat dimatikan bahkan lewat API langsung (uji e2e); aplikasi yang dimatikan tidak tampil di navigasi namun data tetap utuh saat dinyalakan lagi.
-- [ ] **AKUN-06 — Tautan profil publik.** Dari tab Umum: pratinjau & salin tautan `/id/[username]`, penjelasan jujur apa yang tampil publik vs tidak. (Migrasi/penataan ulang isi profil publik itu sendiri adalah pekerjaan terpisah bila dikehendaki.)
+- [x] **AKUN-06 — Tautan profil publik.** Dari tab Umum: pratinjau & salin tautan `/id/[username]`, penjelasan jujur apa yang tampil publik vs tidak. (Migrasi/penataan ulang isi profil publik itu sendiri adalah pekerjaan terpisah bila dikehendaki.)
 
 ### Keputusan yang perlu dikonfirmasi pemilik produk
 

@@ -5,6 +5,7 @@ import { NotificationService } from '../notification/notification.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { anonymizedUserData, BLOCKER_MESSAGES, BLOCKING_ORDER_STATUSES, deletionBlockers } from './account-deletion.util';
 import { completenessOf } from './account-completeness.util';
+import { canDisable, isKnownApp, mergePreferences } from './app-preference.util';
 
 @Injectable()
 export class UserService {
@@ -278,7 +279,35 @@ export class UserService {
     return { users };
   }
 
-  async submitFeedback(userId: string, category: string, message: string) {
+    /** AKUN-05 — preferensi aplikasi digabung default: tidak ada baris = aktif. */
+  async getAppPreferences(userId: string) {
+    const stored = await this.prisma.userAppPreference.findMany({ where: { userId } });
+    return mergePreferences(stored.map((p) => ({ appKey: p.appKey, enabled: p.enabled })));
+  }
+
+  /**
+   * AKUN-05 — nyalakan/matikan aplikasi. Pagar dijaga server:
+   * tree tidak dapat dimatikan bahkan lewat API langsung; kunci tak dikenal ditolak.
+   * Menyalakan kembali menghapus baris — default aktif, tidak ada sisa.
+   */
+  async setAppPreference(userId: string, appKey: string, enabled: boolean) {
+    if (!isKnownApp(appKey)) throw new BadRequestException('Aplikasi tidak dikenal');
+    if (!canDisable(appKey) && enabled === false) {
+      throw new BadRequestException('Pohon silsilah adalah identitas keluarga — tidak dapat dimatikan');
+    }
+    if (enabled) {
+      await this.prisma.userAppPreference.deleteMany({ where: { userId, appKey } });
+    } else {
+      await this.prisma.userAppPreference.upsert({
+        where: { userId_appKey: { userId, appKey } },
+        create: { userId, appKey, enabled: false },
+        update: { enabled: false },
+      });
+    }
+    return this.getAppPreferences(userId);
+  }
+
+async submitFeedback(userId: string, category: string, message: string) {
     if (!message?.trim()) throw new BadRequestException('Pesan tidak boleh kosong');
     const valid = ['saran', 'bug', 'pertanyaan'];
     if (!valid.includes(category)) throw new BadRequestException('Kategori tidak valid');

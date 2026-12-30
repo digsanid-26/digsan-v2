@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAppPreferences, appEnabled } from '@/lib/appPreferences';
 import {
   Activity, Bell, Briefcase, Flame, HeartHandshake, Home, Info, LayoutGrid,
   Menu, MessageCircle, Store, TreePine, User, X, BadgeCheck, MapPin, Flower2 } from 'lucide-react';
@@ -42,13 +43,14 @@ const MENU_LINKS = [
   { href: '/dashboard', label: 'Home', icon: Home },
   { href: '/about', label: 'About', icon: Info },
   { href: '/notifications', label: 'Notifikasi', icon: Bell },
-  { href: '/profile', label: 'Profil saya', icon: User },
+  { href: '/akun', label: 'Atur Akun', icon: User },
 ];
 
 type Sheet = 'menu' | 'apps' | null;
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const prefs = useAppPreferences();
   const [sheet, setSheet] = useState<Sheet>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -73,6 +75,10 @@ export default function BottomNav() {
   }, [sheet]);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
+
+  // AKUN-05 — aplikasi yang dimatikan pengguna disembunyikan dari navigasi;
+  // data tidak pernah dihapus. Key diturunkan dari segmen pertama href.
+  const visibleApps = APPS.filter((a) => appEnabled(prefs, a.href.slice(1).split('/')[0]));
 
   const barBtn = 'flex flex-col items-center justify-center gap-0.5 min-w-[56px] min-h-[48px] rounded-lg px-2 py-1 transition-colors';
   const idle = 'text-slate-500 hover:text-slate-800 dark:text-white/50 dark:hover:text-white';
@@ -111,7 +117,7 @@ export default function BottomNav() {
                       </Link>
                     </li>
                   ))}
-                  {APPS.map((a) => (
+                  {visibleApps.map((a) => (
                     <li key={a.href}>
                       <Link href={a.href} className="flex items-center gap-3 px-3 py-3 text-sm text-slate-700 dark:text-white/80 hover:bg-slate-50 dark:hover:bg-white/5 rounded-lg min-h-[44px]">
                         <a.icon size={17} className="text-slate-400 dark:text-white/40" />
@@ -123,7 +129,7 @@ export default function BottomNav() {
               </nav>
             ) : (
               <div className="grid grid-cols-4 gap-1 px-3 pb-3">
-                {APPS.map((a) => {
+                {visibleApps.map((a) => {
                   const activeNow = isActive(a.href);
                   return (
                     <Link
@@ -164,10 +170,12 @@ export default function BottomNav() {
             <TreePine size={22} />
             <span className="text-[10px] font-medium">Tree</span>
           </Link>
+          {appEnabled(prefs, 'chat') && (
           <Link href="/chat" aria-label="Buka aplikasi chat" aria-current={isActive('/chat') ? 'page' : undefined} className={`${barBtn} ${isActive('/chat') ? on : idle}`}>
             <MessageCircle size={22} />
             <span className="text-[10px] font-medium">Chat</span>
           </Link>
+          )}
           <button type="button" aria-label="Buka peluncur aplikasi" onClick={() => setSheet(sheet === 'apps' ? null : 'apps')} className={`${barBtn} ${sheet === 'apps' ? on : idle}`}>
             <LayoutGrid size={22} />
             <span className="text-[10px] font-medium">Aplikasi</span>

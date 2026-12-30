@@ -11,6 +11,8 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { authedJson } from '@/lib/session';
+import TabRekening from '@/app/components/akun/TabRekening';
+import TabAplikasi from '@/app/components/akun/TabAplikasi';
 import { getTokens } from '@/lib/auth';
 import {
   User, Mail, Camera, Check, ShieldCheck, Crown, Link2, Trophy, Medal,
@@ -99,8 +101,8 @@ function AkunPageInner() {
       {tab === 'umum' && <TabUmum me={me} membership={membership} />}
       {tab === 'profil' && <TabProfil me={me} onSaved={reload} />}
       {tab === 'poin' && <TabPoin />}
-      {tab === 'rekening' && <TabSegera icon={<CreditCard size={28} />} teks="Pemusatan rekening bank & QRIS sedang dibangun (Tahap 2). Nantinya satu data dipakai semua fitur — tidak lagi mengisi berulang di tiap aplikasi." />}
-      {tab === 'aplikasi' && <TabSegera icon={<LayoutGrid size={28} />} teks="Pengaturan aktif/nonaktif aplikasi sedang dibangun (Tahap 2). Pohon silsilah akan selalu aktif — ia identitas keluarga Anda, bukan fitur opsional." />}
+      {tab === 'rekening' && <TabRekening />}
+      {tab === 'aplikasi' && <TabAplikasi />}
     </div>
   );
 }
@@ -402,16 +404,6 @@ function TabPoin() {
       <a href="/gamification" className="inline-flex items-center gap-x-1.5 text-xs text-emerald-400 underline underline-offset-2">
         Lihat riwayat & papan peringkat lengkap
       </a>
-    </div>
-  );
-}
-
-/* ─── Placeholder Tahap 2 — jujur, bukan tombol mati ─── */
-function TabSegera({ icon, teks }: { icon: React.ReactNode; teks: string }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-[var(--border)] p-10 text-center space-y-3">
-      <div className="text-[var(--muted-foreground)] flex justify-center">{icon}</div>
-      <p className="text-sm text-[var(--muted-foreground)] max-w-md mx-auto leading-relaxed">{teks}</p>
     </div>
   );
 }

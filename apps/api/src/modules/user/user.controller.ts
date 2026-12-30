@@ -56,6 +56,19 @@ export class UserController {
     return this.userService.changePassword(userId, body.currentPassword, body.newPassword);
   }
 
+  @Get('me/app-preferences')
+  @ApiOperation({ summary: 'List apps with enabled state merged with defaults — no row means enabled (AKUN-05)' })
+  async getAppPreferences(@CurrentUser('id') userId: string) {
+    return this.userService.getAppPreferences(userId);
+  }
+
+  @Put('me/app-preferences')
+  @ApiOperation({ summary: 'Enable/disable an app. Tree can never be disabled — enforced server-side. Data is never deleted, only hidden from navigation (AKUN-05)' })
+  async setAppPreference(@CurrentUser('id') userId: string, @Body() body: { appKey?: string; enabled?: boolean }) {
+    if (!body?.appKey || typeof body.enabled !== 'boolean') throw new BadRequestException('appKey dan enabled wajib');
+    return this.userService.setAppPreference(userId, body.appKey, body.enabled);
+  }
+
   @Post('me/avatar')
   @ApiOperation({ summary: 'Upload profile photo — EXIF stripped by sharp re-encode, 512px square crop (AKUN-02)' })
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }))

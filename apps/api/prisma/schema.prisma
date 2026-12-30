@@ -113,6 +113,7 @@ model User {
   cemeteryClarifications CemeteryClarification[]
   cemeteryAreaPhotos    CemeteryAreaPhoto[]
   pilgrimagePlans      PilgrimagePlan[]
+  appPreferences       UserAppPreference[]
   cemeteryPlots        CemeteryPlot[]
   plotIdentProposals   PlotIdentification[] @relation("IdentProposer")
   plotIdentConfirms    PlotIdentification[] @relation("IdentConfirmer")
@@ -3410,4 +3411,20 @@ model PilgrimagePlan {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("pilgrimage_plans")
+}
+
+/// AKUN-05 — preferensi aktif/nonaktif aplikasi per pengguna.
+/// Tidak ada baris = aplikasi aktif (default). Data fitur tidak pernah
+/// dihapus — preferensi hanya menyembunyikan dari navigasi.
+/// Pohon silsilah (tree) tidak pernah punya baris nonaktif — dijaga server.
+model UserAppPreference {
+  userId    String  @map("user_id")
+  appKey    String  @map("app_key")
+  enabled   Boolean @default(true)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, appKey])
+  @@map("user_app_preferences")
 }
