@@ -112,6 +112,7 @@ model User {
   cemeteryAreasReviewed CemeteryArea[]       @relation("AreaReviewer")
   cemeteryClarifications CemeteryClarification[]
   cemeteryAreaPhotos    CemeteryAreaPhoto[]
+  pilgrimagePlans      PilgrimagePlan[]
   cemeteryPlots        CemeteryPlot[]
   plotIdentProposals   PlotIdentification[] @relation("IdentProposer")
   plotIdentConfirms    PlotIdentification[] @relation("IdentConfirmer")
@@ -3392,4 +3393,21 @@ model AgentApplication {
   updatedAt             DateTime @updatedAt @map("updated_at")
 
   @@map("agent_applications")
+}
+
+/// PS-18k — rencana rute ziarah: urutan kunjungan antar-plot/antar-area,
+/// tersimpan per pengguna, dapat dibagikan ke kerabat lewat token tautan.
+model PilgrimagePlan {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  name       String
+  /// urutan perhentian: [{ burialId, note? }] — urutan array adalah urutan ziarah
+  stops      Json
+  shareToken String?  @unique @map("share_token")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("pilgrimage_plans")
 }

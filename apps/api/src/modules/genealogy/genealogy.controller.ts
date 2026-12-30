@@ -19,6 +19,7 @@ import { BurialService } from './burial.service';
 import { BurialQrService } from './burial-qr.service';
 import { CemeteryAreaService } from './cemetery-area.service';
 import { CemeteryPlotService } from './cemetery-plot.service';
+import { ZiarahService } from './ziarah.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as sharp from 'sharp';
@@ -226,6 +227,7 @@ export class GenealogyController {
     private readonly burialQr: BurialQrService,
     private readonly cemeteryAreas: CemeteryAreaService,
     private readonly cemeteryPlots: CemeteryPlotService,
+    private readonly ziarah: ZiarahService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -655,6 +657,56 @@ export class GenealogyController {
     @Param('burialId') burialId: string,
   ) {
     return this.cemeteryPlots.unlinkBurial({ userId, roles: roles ?? [] }, plotId, burialId);
+  }
+
+  // ─── PS-18i/k — peta makam keluarga & rute ziarah ───
+
+  @Get('me/family-graves')
+  @ApiOperation({ summary: 'All graves of relatives in scope, grouped per cemetery area, with precise plot positions where blueprinted. PRIVATE locations never leave (PS-18i)' })
+  async familyGraves(@CurrentUser('id') userId: string) {
+    return this.ziarah.familyGraves(userId);
+  }
+
+  @Get('me/pilgrimage-plans')
+  @ApiOperation({ summary: 'List my pilgrimage route plans (PS-18k)' })
+  async listPlans(@CurrentUser('id') userId: string) {
+    return this.ziarah.listPlans(userId);
+  }
+
+  @Post('me/pilgrimage-plans')
+  @ApiOperation({ summary: 'Create a pilgrimage route plan — stops must be graves within your kinship scope (PS-18k)' })
+  async createPlan(@CurrentUser('id') userId: string, @Body() dto: { name: string; stops: { burialId: string; note?: string }[] }) {
+    return this.ziarah.createPlan(userId, dto);
+  }
+
+  @Patch('me/pilgrimage-plans/:planId')
+  @ApiOperation({ summary: 'Rename/reorder a pilgrimage plan (PS-18k)' })
+  async updatePlan(@CurrentUser('id') userId: string, @Param('planId') planId: string, @Body() dto: { name?: string; stops?: { burialId: string; note?: string }[] }) {
+    return this.ziarah.updatePlan(userId, planId, dto);
+  }
+
+  @Delete('me/pilgrimage-plans/:planId')
+  @ApiOperation({ summary: 'Delete a pilgrimage plan (PS-18k)' })
+  async deletePlan(@CurrentUser('id') userId: string, @Param('planId') planId: string) {
+    return this.ziarah.deletePlan(userId, planId);
+  }
+
+  @Post('me/pilgrimage-plans/:planId/share')
+  @ApiOperation({ summary: 'Enable/disable shareable link — token revocable any time (PS-18k)' })
+  async sharePlan(@CurrentUser('id') userId: string, @Param('planId') planId: string, @Body() body: { enable?: boolean }) {
+    return this.ziarah.sharePlan(userId, planId, body?.enable !== false);
+  }
+
+  @Get('pilgrimage-plans/shared/:token')
+  @ApiOperation({ summary: 'Read-only view of a shared pilgrimage plan — reveals nothing beyond what the owner may see (PS-18k)' })
+  async getSharedPlan(@Param('token') token: string) {
+    return this.ziarah.getShared(token);
+  }
+
+  @Post('pilgrimage-plans/shared/:token/copy')
+  @ApiOperation({ summary: 'Copy a shared plan into your own account — out-of-scope stops honestly dropped (PS-18k)' })
+  async copySharedPlan(@CurrentUser('id') userId: string, @Param('token') token: string) {
+    return this.ziarah.copyShared(userId, token);
   }
 
   @Patch('cemetery-area-photos/:photoId')

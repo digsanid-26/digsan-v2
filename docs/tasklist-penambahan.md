@@ -145,11 +145,11 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 ##### Tahap 7d — Penemuan presisi & ziarah (cakupan PS-18 asli)
 
-- [ ] **PS-18i — Peta makam keluarga.** Semua makam leluhur/kerabat yang boleh dilihat pengguna dalam satu peta, dikelompokkan per area persemayaman. Bila area punya blueprint: masuk mode blueprint — makam tampil di kijingnya yang sebenarnya, bukan sekadar pin acak.
+- [x] **PS-18i — Peta makam keluarga.** Semua makam leluhur/kerabat yang boleh dilihat pengguna dalam satu peta, dikelompokkan per area persemayaman. Bila area punya blueprint: masuk mode blueprint — makam tampil di kijingnya yang sebenarnya, bukan sekadar pin acak.
   DoD: privasi per-visibilitas dihormati (PRIVATE/FAMILY tidak bocor); typecheck bersih.
-- [ ] **PS-18j — "Temukan makam ini".** Dari halaman makam/peta: highlight plot tujuan di blueprint, posisi pengguna (GPS) tampil di atas blueprint yang sama, jarak & arah ke plot. Mode ini harus tetap berguna di bawah teduhan pohon di mana GPS memburuk — tampilkan radius akurasi dengan jujur.
+- [x] **PS-18j — "Temukan makam ini".** Dari halaman makam/peta: highlight plot tujuan di blueprint, posisi pengguna (GPS) tampil di atas blueprint yang sama, jarak & arah ke plot. Mode ini harus tetap berguna di bawah teduhan pohon di mana GPS memburuk — tampilkan radius akurasi dengan jujur.
   DoD: uji manual di perangkat nyata di lokasi (seperti PS-10); flutter analyze bersih bila mobile ikut.
-- [ ] **PS-18k — Rencana rute ziarah + integrasi Doa Arwah.** Urutan kunjungan antar-plot dalam satu area dan antar-area (mis. Ndukuh → Bakung) + tautan ke fitur Doa Arwah (`FUTURE-FEATURES.md`).
+- [x] **PS-18k — Rencana rute ziarah + integrasi Doa Arwah.** Urutan kunjungan antar-plot dalam satu area dan antar-area (mis. Ndukuh → Bakung) + tautan ke fitur Doa Arwah (`FUTURE-FEATURES.md`).
   DoD: rute tersimpan per pengguna; dapat dibagikan ke kerabat.
 
 ##### Catatan desain PS-18 (disepakati saat penulisan tasklist)
