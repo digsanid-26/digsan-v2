@@ -397,6 +397,28 @@ multi-hop yang beragam.
 
 ---
 
+## Fitur Sesi Lintas Subdomain & Pengalaman Masuk (digsan.id ↔ app.digsan.id)
+
+Ditambahkan 2026-12-30 dari temuan pengguna di perangkat nyata: bilah biru custom-tab dengan tanda silang membingungkan — menutupnya kembali ke digsan.id dan «sesi terasa hilang». Kajian kode: token sudah berumur panjang (access 7 hari, refresh 30 hari), tetapi disimpan di `localStorage` yang terpisah per-origin — `digsan.id` secara teknis mustahil melihat sesi `app.digsan.id`, dan landing tidak punya deteksi login sama sekali.
+
+### Prinsip keamanan yang dijaga
+
+1. **Token tidak pernah melintasi URL** — tidak ada access/refresh token di query string, fragment, atau redirect (risiko pencurian lewat log server, riwayat peramban, header Referer).
+2. Penyeberangan identitas antar-subdomain memakai **cookie penanda non-sensitif** (hanya flag «pernah masuk», bukan token) di domain induk `.digsan.id` — `Secure`, `SameSite=Lax`, bukan HttpOnly agar landing dapat membacanya, tetapi isinya tidak berguna untuk disalahgunakan.
+3. Bila nanti dibutuhkan login silang yang sesungguhnya (perangkat/peramban baru), wajib pola **kode-waktu-sekali-pakai** (OAuth-style: kode acak berumur ≤ 60 detik, satu kali pakai, diikat ke client) yang ditukar di server — bukan token langsung.
+4. Cookie penanda dihapus saat logout; hint yang basi tidak boleh mengunci siapa pun — degradasi selalu jatuh ke layar login biasa, bukan loop redirect.
+
+### Butir tugas
+
+- [ ] **SES-01 — Cookie penanda sesi di domain induk.** Saat login/refresh berhasil di app.digsan.id, set cookie `digsan_session_hint` di `.digsan.id` (Secure, SameSite=Lax, umur mengikuti refresh token 30 hari, isi: timestamp + HMAC server agar tidak dapat dipalsukan klien). Hapus saat logout. **DoD:** cookie terpasang di domain induk; logout menghapusnya; tidak ada token di dalamnya (uji statis).
+- [ ] **SES-02 — Deteksi login di landing digsan.id.** Landing membaca hint: bila ada → tombol «Masuk» berubah menjadi «Buka Aplikasi» + banner kecil «Anda sudah masuk sebagai …» (nama tidak disimpan di cookie — diambil setelah kembali ke app). **DoD:** uji manual dua alur: sudah login vs belum; tidak ada kebocoran nama/email di cookie.
+- [ ] **SES-03 — Auto-redirect cerdas digsan.id → app.digsan.id.** Bila hint valid dan pengguna membuka beranda digsan.id di perangkat yang sama, tawarkan/arahkan ke app.digsan.id (dengan pilihan «tetap di situs» yang diingat — jangan pernah loop redirect). **DoD:** tidak ada loop redirect dalam kondisi apa pun (uji hint basi: cookie ada tapi sesi app sudah logout → landing tetap menawarkan, bukan memaksa).
+- [ ] **SES-04 — Mitigasi bilah custom-tab.** Kurangi kebingungan bilah biru: (a) prompt «Tambahkan ke layar utama»/instal PWA di momen yang tepat sehingga aplikasi terbuka fullscreen tanpa chrome peramban; (b) tautan digsan.id → app.digsan.id memakai navigasi tab yang sama (bukan konteks custom-tab) di mana memungkinkan. **DoD:** alur terdokumentasi per-browser (Chrome Android, Safari iOS); pengguna yang memasang PWA tidak pernah melihat bilah itu lagi.
+- [ ] **SES-05 — Konfigurasi durasi sesi yang tertera jelas.** Durasi token (saat ini access 7 hari, refresh 30 hari) dijadikan konfigurasi terdokumentasi + dicantumkan jujur di halaman keamanan/privasi. Kaji «remember me» opsional: sesi lebih pendek bila pengguna tidak mencentangnya. **DoD:** nilai dapat diubah lewat env tanpa deploy kode; dokumentasi keamanan diperbarui.
+- [ ] **SES-06 — Audit keamanan alur lintas subdomain.** Uji tertulis: penyerang dengan cookie hint curian tidak mendapat apa pun (hint bukan kredensial); redirect tidak dapat dipakai open-redirect ke domain jahat (whitelist ketat `*.digsan.id`); SameSite=Lax mencegah CSRF lintas situs. **DoD:** hasil audit terdokumentasi di changelog.
+
+---
+
 ## Urutan pembangunan lintas fitur baru (Market · Keanggotaan · Spot Iklan · Permodalan · Ibadah · Mobile · AI)
 
 > Tujuh fitur berikut saling bergantung. Urutan yang disarankan agar tiap rilis berdiri sendiri:
