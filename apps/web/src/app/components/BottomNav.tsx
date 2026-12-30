@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity, Bell, Briefcase, Flame, HeartHandshake, Home, Info, LayoutGrid,
-  Menu, MessageCircle, Store, TreePine, User, X, BadgeCheck } from 'lucide-react';
+  Menu, MessageCircle, Store, TreePine, User, X, BadgeCheck, MapPin } from 'lucide-react';
 
 interface AppItem {
   href: string;
@@ -34,6 +34,7 @@ const APPS: AppItem[] = [
   { href: '/ibadah', label: 'Ibadah', description: 'Muhasabah pribadi', icon: Flame, active: true },
   { href: '/koperasi', label: 'Koperasi', description: 'KSU Digsan', icon: HeartHandshake, active: true },
   { href: '/keanggotaan', label: 'Keanggotaan', description: 'Tier & referal', icon: BadgeCheck, active: true },
+  { href: '/persemayaman', label: 'Persemayaman', description: 'Pemetaan area makam', icon: MapPin, active: true },
 ];
 
 const MENU_LINKS = [

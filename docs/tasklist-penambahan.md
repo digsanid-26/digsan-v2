@@ -129,9 +129,9 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 ##### Tahap 7b — Blueprint & geo-referensi
 
-- [ ] **PS-18d — Penetapan blueprint + titik kontrol.** Satu foto aerial yang memperlihatkan tata letak kijing dengan jelas ditetapkan sebagai **blueprint** peta detail. Geo-referensi lewat minimal **2 titik kontrol** (idealnya 3+): peninjau menandai titik yang sama di foto dan di peta (mis. sudut pagar, pohon besar, mushola) → sistem menghitung transformasi (posisi, skala, rotasi). Dokumentasikan dengan jujur di UI bahwa akurasi bergantung kualitas titik kontrol — bukan survei geodesi.
+- [x] **PS-18d — Penetapan blueprint + titik kontrol.** Satu foto aerial yang memperlihatkan tata letak kijing dengan jelas ditetapkan sebagai **blueprint** peta detail. Geo-referensi lewat minimal **2 titik kontrol** (idealnya 3+): peninjau menandai titik yang sama di foto dan di peta (mis. sudut pagar, pohon besar, mushola) → sistem menghitung transformasi (posisi, skala, rotasi). Dokumentasikan dengan jujur di UI bahwa akurasi bergantung kualitas titik kontrol — bukan survei geodesi.
   DoD: uji unit murni transformasi (2 titik = fit persis; 3+ titik = least-squares + residu error ditampilkan ke peninjau).
-- [ ] **PS-18e — Overlay blueprint di peta interaktif.** Leaflet image-overlay dengan rotasi/opasitas; pengguna dapat membandingkan blueprint vs peta dasar OSM. Editor titik kontrol untuk menyempurnakan alignment (geser titik → transformasi dihitung ulang).
+- [x] **PS-18e — Overlay blueprint di peta interaktif.** Leaflet image-overlay dengan rotasi/opasitas; pengguna dapat membandingkan blueprint vs peta dasar OSM. Editor titik kontrol untuk menyempurnakan alignment (geser titik → transformasi dihitung ulang).
   DoD: typecheck web bersih; overlay tampil benar pada kasus uji dengan transformasi tidak-trivial (rotasi ≠ 0).
 
 ##### Tahap 7c — Pemetaan kijing/plot

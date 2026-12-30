@@ -1,6 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
+import { Prisma } from '@prisma/client';
 import { MembershipService } from '../membership/membership.service';
+import { fitGeoref, serializeGeoref, type ControlPointInput } from './georef.util';
+import * as sharp from 'sharp';
+import { join } from 'path';
+import { existsSync } from 'fs';
 
 /**
  * PS-18a/b — kurasi area persemayaman (mis. «Pekuburan Kampung Ndukuh»).
@@ -124,8 +129,37 @@ export class CemeteryAreaService {
       throw new NotFoundException('Area tidak ditemukan');
     }
     // Klarifikasi bersifat internal — publik tidak berhak membaca negosiasi kurasi.
-    if (!involved) return { ...area, clarifications: [] };
-    return area;
+    const out = involved ? area : { ...area, clarifications: [] };
+    return { ...out, blueprint: this.blueprintOverlay(area) };
+  }
+
+  /**
+   * PS-18e — sudut-sudut overlay blueprint dalam koordinat bumi, dihitung
+   * server-side agar matematika geo-referensi tidak diduplikasi di klien.
+   * Klien cukup memasang gambar lewat 3 sudut (matrix CSS menangani sisanya).
+   */
+  private blueprintOverlay(area: {
+    blueprintPhotoId: string | null;
+    blueprintWidth: number | null;
+    blueprintHeight: number | null;
+    georef: unknown;
+    photos?: { id: string; filePath: string }[];
+  }) {
+    const g = area.georef as { points?: { px: number; py: number; lat: number; lng: number }[] } | null;
+    if (!area.blueprintPhotoId || !area.blueprintWidth || !area.blueprintHeight || !g?.points?.length) return null;
+    const fit = fitGeoref(g.points);
+    if (!fit) return null;
+    const photo = area.photos?.find((p) => p.id === area.blueprintPhotoId);
+    return {
+      width: area.blueprintWidth,
+      height: area.blueprintHeight,
+      photoUrl: photo?.filePath ?? null,
+      corners: {
+        nw: fit.pixelToGeo(0, 0),
+        ne: fit.pixelToGeo(area.blueprintWidth, 0),
+        sw: fit.pixelToGeo(0, area.blueprintHeight),
+      },
+    };
   }
 
   /** Klarifikasi bolak-balik — hanya pengusul dan peninjau; tercatat abadi. */
@@ -200,6 +234,74 @@ export class CemeteryAreaService {
       where: { id: photoId },
       data: { blueprintCandidate: candidate },
     });
+  }
+
+  /** PS-18d — tetapkan satu foto aerial sebagai blueprint; baca dimensinya dari disk. */
+  async setBlueprint(actor: Actor, areaId: string, photoId: string) {
+    const area = await this.prisma.cemeteryArea.findUnique({ where: { id: areaId } });
+    if (!area) throw new NotFoundException('Area tidak ditemukan');
+    if (!this.isAdmin(actor) && area.proposedById !== actor.userId) {
+      throw new ForbiddenException('Hanya pengusul dan peninjau');
+    }
+    const photo = await this.prisma.cemeteryAreaPhoto.findUnique({ where: { id: photoId } });
+    if (!photo || photo.areaId !== areaId) throw new BadRequestException('Foto bukan milik area ini');
+    // Dimensi dibaca dari berkas di disk — blueprint tidak berguna tanpa ukuran nyata.
+    const onDisk = join(process.cwd(), 'public', photo.filePath.replace(/^\/api\//, ''));
+    if (!existsSync(onDisk)) throw new BadRequestException('Berkas foto tidak ditemukan di server');
+    const meta = await sharp(onDisk).metadata();
+    if (!meta.width || !meta.height) throw new BadRequestException('Dimensi foto tidak terbaca');
+    // Blueprint baru meniadakan geo-referensi lama — titik kontrol tidak berlaku antar foto.
+    return this.prisma.cemeteryArea.update({
+      where: { id: areaId },
+      data: {
+        blueprintPhotoId: photoId,
+        blueprintWidth: meta.width,
+        blueprintHeight: meta.height,
+        georef: Prisma.DbNull,
+      },
+    });
+  }
+
+  /**
+   * PS-18d — tetapkan titik kontrol dan hitung transformasi.
+   * Minimal 2 titik; residu dikembalikan apa adanya — UI wajib menampilkannya
+   * jujur kepada peninjau (bukan survei geodesi).
+   */
+  async setControlPoints(actor: Actor, areaId: string, points: ControlPointInput[]) {
+    const area = await this.prisma.cemeteryArea.findUnique({ where: { id: areaId } });
+    if (!area) throw new NotFoundException('Area tidak ditemukan');
+    if (!this.isAdmin(actor) && area.proposedById !== actor.userId) {
+      throw new ForbiddenException('Hanya pengusul dan peninjau');
+    }
+    if (!area.blueprintPhotoId || !area.blueprintWidth || !area.blueprintHeight) {
+      throw new BadRequestException('Tetapkan foto blueprint lebih dulu');
+    }
+    if (!Array.isArray(points) || points.length < 2) {
+      throw new BadRequestException('Minimal 2 titik kontrol (idealnya 3 atau lebih agar kualitas terukur)');
+    }
+    if (points.length > 20) throw new BadRequestException('Maksimal 20 titik kontrol');
+    for (const p of points) {
+      if (!Number.isFinite(p.px) || !Number.isFinite(p.py) || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) {
+        throw new BadRequestException('Titik kontrol tidak lengkap');
+      }
+      if (p.px < 0 || p.px > area.blueprintWidth || p.py < 0 || p.py > area.blueprintHeight) {
+        throw new BadRequestException('Titik piksel di luar batas foto');
+      }
+      if (p.lat < -90 || p.lat > 90 || p.lng < -180 || p.lng > 180) {
+        throw new BadRequestException('Koordinat tidak sah');
+      }
+    }
+    const fit = fitGeoref(points);
+    if (!fit) {
+      throw new BadRequestException('Titik kontrol degenerate — titik foto tidak boleh berimpit');
+    }
+    const stored = serializeGeoref(points, fit);
+    await this.prisma.cemeteryArea.update({
+      where: { id: areaId },
+      data: { georef: stored as never },
+    });
+    // Kembalikan apa adanya — residu adalah kejujuran kualitas untuk peninjau.
+    return stored;
   }
 
   async removePhoto(actor: Actor, photoId: string) {

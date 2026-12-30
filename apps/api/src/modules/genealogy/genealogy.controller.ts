@@ -562,6 +562,29 @@ export class GenealogyController {
     return this.cemeteryAreas.addPhoto({ userId, roles: roles ?? [] }, id, `/api/uploads/cemetery-areas/${name}`, body?.caption);
   }
 
+  @Patch('cemetery-areas/:id/blueprint')
+  @ApiOperation({ summary: 'Designate one aerial photo as the blueprint; reads dimensions from disk, resets prior georeferencing (PS-18d)' })
+  async setBlueprint(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() body: { photoId?: string },
+  ) {
+    if (!body?.photoId) throw new BadRequestException('photoId wajib');
+    return this.cemeteryAreas.setBlueprint({ userId, roles: roles ?? [] }, id, body.photoId);
+  }
+
+  @Put('cemetery-areas/:id/control-points')
+  @ApiOperation({ summary: 'Set control points (min 2, ideally 3+) and compute the similarity transform — residuals returned honestly for the reviewer (PS-18d)' })
+  async setControlPoints(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() body: { points?: { px: number; py: number; lat: number; lng: number }[] },
+  ) {
+    return this.cemeteryAreas.setControlPoints({ userId, roles: roles ?? [] }, id, body?.points ?? []);
+  }
+
   @Patch('cemetery-area-photos/:photoId')
   @ApiOperation({ summary: 'Mark/unmark a photo as blueprint candidate (PS-18c)' })
   async markBlueprintCandidate(

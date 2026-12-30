@@ -3000,6 +3000,10 @@ model CemeteryArea {
   longitude    Decimal?           @db.Decimal(9, 6)
   boundary     Json?
   status       CemeteryAreaStatus @default(PROPOSED)
+  blueprintPhotoId String?          @unique @map("blueprint_photo_id")
+  blueprintWidth   Int?             @map("blueprint_width")
+  blueprintHeight  Int?             @map("blueprint_height")
+  georef           Json?
   proposedById String             @map("proposed_by_id")
   reviewedById String?            @map("reviewed_by_id")
   reviewNote   String?            @map("review_note")
@@ -3010,6 +3014,7 @@ model CemeteryArea {
   reviewedBy     User?                    @relation("AreaReviewer", fields: [reviewedById], references: [id])
   clarifications CemeteryClarification[]
   photos         CemeteryAreaPhoto[]
+  blueprintPhoto CemeteryAreaPhoto? @relation("BlueprintPhoto", fields: [blueprintPhotoId], references: [id])
   burials        Burial[]
 
   @@map("cemetery_areas")
@@ -3041,8 +3046,9 @@ model CemeteryAreaPhoto {
   sortOrder          Int      @default(0) @map("sort_order")
   createdAt          DateTime @default(now()) @map("created_at")
 
-  area       CemeteryArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
-  uploadedBy User         @relation(fields: [uploadedById], references: [id])
+  area           CemeteryArea  @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  uploadedBy     User          @relation(fields: [uploadedById], references: [id])
+  blueprintOf    CemeteryArea? @relation("BlueprintPhoto")
 
   @@map("cemetery_area_photos")
 }
