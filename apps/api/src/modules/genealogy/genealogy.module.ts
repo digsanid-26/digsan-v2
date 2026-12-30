@@ -18,12 +18,13 @@ import { BurialService } from './burial.service';
 import { BurialHaulScheduler } from './burial-haul.scheduler';
 import { BurialQrService } from './burial-qr.service';
 import { CemeteryAreaService } from './cemetery-area.service';
+import { CemeteryPlotService } from './cemetery-plot.service';
 import { MembershipModule } from '../membership/membership.module';
 
 @Module({
   imports: [NotificationModule, MembershipModule],
   controllers: [GenealogyController, BurialPublicController],
-  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService, BurialService, BurialQrService, BurialHaulScheduler, CemeteryAreaService],
-  exports: [BurialService, CemeteryAreaService, GraphSyncService, FamilyUnitService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
+  providers: [GraphRepository, GenealogyService, PermissionService, DisputeService, ProposalService, RelationService, HistoryService, MergeService, FamilyUnitService, GraphSyncService, GraphWriteService, InviteService, EvidenceService, BurialService, BurialQrService, BurialHaulScheduler, CemeteryAreaService, CemeteryPlotService],
+  exports: [BurialService, CemeteryAreaService, CemeteryPlotService, GraphSyncService, FamilyUnitService, GraphRepository, MergeService, GenealogyService, PermissionService, ProposalService, RelationService],
 })
 export class GenealogyModule {}

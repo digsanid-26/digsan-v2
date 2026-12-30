@@ -18,6 +18,7 @@ import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
 import { BurialQrService } from './burial-qr.service';
 import { CemeteryAreaService } from './cemetery-area.service';
+import { CemeteryPlotService } from './cemetery-plot.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as sharp from 'sharp';
@@ -224,6 +225,7 @@ export class GenealogyController {
     private readonly burials: BurialService,
     private readonly burialQr: BurialQrService,
     private readonly cemeteryAreas: CemeteryAreaService,
+    private readonly cemeteryPlots: CemeteryPlotService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -583,6 +585,76 @@ export class GenealogyController {
     @Body() body: { points?: { px: number; py: number; lat: number; lng: number }[] },
   ) {
     return this.cemeteryAreas.setControlPoints({ userId, roles: roles ?? [] }, id, body?.points ?? []);
+  }
+
+  // ─── PS-18f/g/h — plot kijing ───
+
+  @Post('cemetery-areas/:id/plots')
+  @ApiOperation({ summary: 'Draw a grave plot polygon on the blueprint (curator only) (PS-18f)' })
+  async createPlot(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() dto: { polygon: [number, number][]; label?: string },
+  ) {
+    return this.cemeteryPlots.create({ userId, roles: roles ?? [] }, id, dto);
+  }
+
+  @Get('cemetery-areas/:id/plots')
+  @ApiOperation({ summary: 'List plots with earth coordinates computed from the current georeferencing (PS-18f)' })
+  async listPlots(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('id') id: string) {
+    return this.cemeteryPlots.list({ userId, roles: roles ?? [] }, id);
+  }
+
+  @Patch('cemetery-plots/:plotId')
+  @ApiOperation({ summary: 'Edit a plot polygon/label (curator only) (PS-18f)' })
+  async updatePlot(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('plotId') plotId: string,
+    @Body() dto: { polygon?: [number, number][]; label?: string | null },
+  ) {
+    return this.cemeteryPlots.update({ userId, roles: roles ?? [] }, plotId, dto);
+  }
+
+  @Delete('cemetery-plots/:plotId')
+  @ApiOperation({ summary: 'Delete a plot — burial links detach automatically, no burial data lost (PS-18f)' })
+  async removePlot(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('plotId') plotId: string) {
+    return this.cemeteryPlots.remove({ userId, roles: roles ?? [] }, plotId);
+  }
+
+  @Post('cemetery-plots/:plotId/identifications')
+  @ApiOperation({ summary: 'Propose the identity of an unidentified plot — never settles directly, needs second-party confirmation (PS-18h)' })
+  async proposeIdentification(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('plotId') plotId: string,
+    @Body() body: { burialId?: string; note?: string },
+  ) {
+    if (!body?.burialId) throw new BadRequestException('burialId wajib');
+    return this.cemeteryPlots.proposeIdentification({ userId, roles: roles ?? [] }, plotId, body.burialId, body.note);
+  }
+
+  @Patch('plot-identifications/:identId')
+  @ApiOperation({ summary: 'Confirm (second party only) or reject (reviewer only) a plot identification; conflict never overwrites (PS-18h)' })
+  async decideIdentification(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('identId') identId: string,
+    @Body() body: { confirm?: boolean },
+  ) {
+    return this.cemeteryPlots.decideIdentification({ userId, roles: roles ?? [] }, identId, body?.confirm === true);
+  }
+
+  @Delete('cemetery-plots/:plotId/burials/:burialId')
+  @ApiOperation({ summary: 'Detach a burial from a plot (curator); plot returns to UNIDENTIFIED when empty (PS-18g)' })
+  async unlinkBurial(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('plotId') plotId: string,
+    @Param('burialId') burialId: string,
+  ) {
+    return this.cemeteryPlots.unlinkBurial({ userId, roles: roles ?? [] }, plotId, burialId);
   }
 
   @Patch('cemetery-area-photos/:photoId')

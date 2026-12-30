@@ -112,6 +112,9 @@ model User {
   cemeteryAreasReviewed CemeteryArea[]       @relation("AreaReviewer")
   cemeteryClarifications CemeteryClarification[]
   cemeteryAreaPhotos    CemeteryAreaPhoto[]
+  cemeteryPlots        CemeteryPlot[]
+  plotIdentProposals   PlotIdentification[] @relation("IdentProposer")
+  plotIdentConfirms    PlotIdentification[] @relation("IdentConfirmer")
   investAccess         InvestAccess[]
   mediaAssets          MediaAsset[]
   aiPromptVersions     AiPromptVersion[]
@@ -3016,8 +3019,63 @@ model CemeteryArea {
   photos         CemeteryAreaPhoto[]
   blueprintPhoto CemeteryAreaPhoto? @relation("BlueprintPhoto", fields: [blueprintPhotoId], references: [id])
   burials        Burial[]
+  plots          CemeteryPlot[]
 
   @@map("cemetery_areas")
+}
+
+enum CemeteryPlotStatus {
+  UNIDENTIFIED
+  IDENTIFIED
+}
+
+enum PlotIdentificationStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+// PS-18f — satu kijing/plot yang digambar di atas blueprint. Poligon disimpan
+// dalam ruang piksel blueprint sebagai kebenaran — koordinat bumi dihitung
+// saat dibaca memakai georef TERKINI, sehingga penyempurnaan titik kontrol
+// otomatis memperbaiki posisi semua plot tanpa migrasi data.
+model CemeteryPlot {
+  id          String             @id @default(cuid())
+  areaId      String             @map("area_id")
+  polygon     Json
+  label       String?
+  status      CemeteryPlotStatus @default(UNIDENTIFIED)
+  createdById String             @map("created_by_id")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  area            CemeteryArea         @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  createdBy       User                 @relation(fields: [createdById], references: [id])
+  burials         Burial[]
+  identifications PlotIdentification[]
+
+  @@map("cemetery_plots")
+}
+
+// PS-18h — usulan identitas plot tak dikenal. Tidak ada yang menetapkan
+// langsung: butuh konfirmasi pihak kedua independen atau peninjau.
+model PlotIdentification {
+  id            String                   @id @default(cuid())
+  plotId        String                   @map("plot_id")
+  burialId      String                   @map("burial_id")
+  note          String?
+  status        PlotIdentificationStatus @default(PENDING)
+  proposedById  String                   @map("proposed_by_id")
+  confirmedById String?                  @map("confirmed_by_id")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  decidedAt     DateTime?                @map("decided_at")
+
+  plot        CemeteryPlot @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  burial      Burial       @relation(fields: [burialId], references: [id], onDelete: Cascade)
+  proposedBy  User         @relation("IdentProposer", fields: [proposedById], references: [id])
+  confirmedBy User?        @relation("IdentConfirmer", fields: [confirmedById], references: [id])
+
+  @@map("plot_identifications")
 }
 
 // PS-18b — klarifikasi bolak-balik peninjau ↔ pengusul, teraudit abadi.
@@ -3085,10 +3143,13 @@ model Burial {
   updatedAt           DateTime        @updatedAt @map("updated_at")
 
   cemeteryAreaId String? @map("cemetery_area_id")
+  cemeteryPlotId String? @map("cemetery_plot_id")
 
   person       Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
   cemeteryArea CemeteryArea? @relation(fields: [cemeteryAreaId], references: [id])
+  cemeteryPlot CemeteryPlot? @relation(fields: [cemeteryPlotId], references: [id])
   photos       BurialPhoto[]
+  plotIdentifications PlotIdentification[]
 
   @@map("burials")
 }

@@ -136,11 +136,11 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 ##### Tahap 7c — Pemetaan kijing/plot
 
-- [ ] **PS-18f — Editor penggambaran plot.** Di atas blueprint, peninjau/kontributor berwenang menggambar kotak/poligon per kijing → tersimpan sebagai `cemetery_plots` (koordinat dalam ruang blueprint, ditransformasikan ke lat/lng). Status plot: `UNIDENTIFIED` (belum diketahui siapa di situ) atau `IDENTIFIED`. Label opsional (mis. nomor urut, blok).
+- [x] **PS-18f — Editor penggambaran plot.** Di atas blueprint, peninjau/kontributor berwenang menggambar kotak/poligon per kijing → tersimpan sebagai `cemetery_plots` (koordinat dalam ruang blueprint, ditransformasikan ke lat/lng). Status plot: `UNIDENTIFIED` (belum diketahui siapa di situ) atau `IDENTIFIED`. Label opsional (mis. nomor urut, blok).
   DoD: uji unit transformasi bolak-balik blueprint↔latlng; e2e gambar/sunting/hapus plot dengan wewenang.
-- [ ] **PS-18g — Penautan makam ke plot.** `burials` dapat ditautkan ke plot IDENTIFIED. Satu plot dapat memuat lebih dari satu makam (kijing keluarga/kijing susun — umum di Jawa) — model harus jujur soal ini. Makam yang belum punya plot tetap memakai pin GPS biasa (PS-04/10) — blueprint adalah penyempurnaan, bukan kewajiban.
+- [x] **PS-18g — Penautan makam ke plot.** `burials` dapat ditautkan ke plot IDENTIFIED. Satu plot dapat memuat lebih dari satu makam (kijing keluarga/kijing susun — umum di Jawa) — model harus jujur soal ini. Makam yang belum punya plot tetap memakai pin GPS biasa (PS-04/10) — blueprint adalah penyempurnaan, bukan kewajiban.
   DoD: e2e tautan/lepas; unmerge/merge makam tetap membawa tautan plot (PS-12 tidak regresi).
-- [ ] **PS-18h — Identifikasi & klarifikasi plot tak dikenal.** Kerabat yang mengetahui isi plot UNIDENTIFIED dapat **mengusulkan** identitas (menautkan almarhum/ah) — bukan menetapkan langsung. Konfirmasi oleh pihak kedua yang independen atau peninjau mengubah status jadi IDENTIFIED. Sengketa identitas plot mengikuti pola F2-07 (dibekukan + teraudit, bukan menimpa).
+- [x] **PS-18h — Identifikasi & klarifikasi plot tak dikenal.** Kerabat yang mengetahui isi plot UNIDENTIFIED dapat **mengusulkan** identitas (menautkan almarhum/ah) — bukan menetapkan langsung. Konfirmasi oleh pihak kedua yang independen atau peninjau mengubah status jadi IDENTIFIED. Sengketa identitas plot mengikuti pola F2-07 (dibekukan + teraudit, bukan menimpa).
   DoD: e2e usulan → konfirmasi → teridentifikasi; usulan tunggal tidak cukup; konflik teraudit.
 
 ##### Tahap 7d — Penemuan presisi & ziarah (cakupan PS-18 asli)

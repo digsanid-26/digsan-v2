@@ -12,9 +12,10 @@ import { useApi } from '@/lib/hooks';
 import { authedJson } from '@/lib/session';
 import { useAuth } from '@/components/providers/auth-provider';
 import { getTokens } from '@/lib/auth';
-import { CheckCircle2, XCircle, Send, Camera, ImageIcon, Crosshair } from 'lucide-react';
+import { CheckCircle2, XCircle, Send, Camera, ImageIcon, Crosshair, Grid3x3 } from 'lucide-react';
 
 const ControlPointEditor = dynamic(() => import('@/app/components/cemetery/ControlPointEditor'), { ssr: false });
+const PlotEditor = dynamic(() => import('@/app/components/cemetery/PlotEditor'), { ssr: false });
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -28,6 +29,7 @@ const STATUS_LABEL: Record<string, string> = {
 export default function AreaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data: area, refetch } = useApi<any>(`/genealogy/cemetery-areas/${id}`);
+  const { data: plots, refetch: refetchPlots } = useApi<any[]>(`/genealogy/cemetery-areas/${id}/plots`);
   const { user: me } = useAuth();
   const [clarText, setClarText] = useState('');
   const [reviewNote, setReviewNote] = useState('');
@@ -222,6 +224,32 @@ export default function AreaDetailPage() {
               const fresh = await authedJson<any>(`/genealogy/cemetery-areas/${id}`);
               return { georef: r, blueprint: fresh.blueprint };
             }}
+          />
+        </div>
+      )}
+
+      {/* PS-18f/g/h — pemetaan kijing di atas blueprint */}
+      {area.blueprintPhotoId && area.blueprintWidth && (
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3">
+          <p className="text-sm font-medium flex items-center gap-x-2"><Grid3x3 size={15} /> Pemetaan kijing</p>
+          <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            {involved
+              ? 'Gambar poligon mengikuti bentuk kijing yang terlihat di foto. Identitas kijing yang belum dikenal dapat diusulkan siapa pun, tetapi hanya berlaku setelah dikonfirmasi pihak kedua yang independen.'
+              : 'Kijing yang sudah dipetakan kurator. Tahu siapa yang dimakamkan di kijing bertanda oranye? Anda dapat mengusulkan identitasnya — berlaku setelah konfirmasi pihak kedua.'}
+          </p>
+          <PlotEditor
+            areaId={id}
+            blueprint={{
+              width: area.blueprintWidth,
+              height: area.blueprintHeight,
+              photoUrl: area.photos?.find((p: any) => p.id === area.blueprintPhotoId)?.filePath,
+            }}
+            plots={plots ?? []}
+            canCurate={involved}
+            meId={me?.id}
+            isReviewer={!!isReviewer}
+            apiBase={API_URL}
+            onChanged={() => refetchPlots()}
           />
         </div>
       )}
