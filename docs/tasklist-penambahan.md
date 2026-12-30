@@ -116,7 +116,49 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 #### Lanjutan (opsional, setelah inti stabil)
 
 - [x] **PS-17 — Pengingat haul/peringatan** (3/7/40/100/1000 hari, haul tahunan Masehi/Hijriah), bisa dipilih per keluarga.
-- [ ] **PS-18 — Peta makam keluarga**: semua makam leluhur dalam satu peta + rencana rute ziarah, terhubung ke fitur Doa Arwah (`FUTURE-FEATURES.md`).
+- [ ] **PS-18 — Peta makam keluarga & pemetaan persemayaman presisi.** *(Diperluas 2026-12-30: bukan sekadar pin — tujuan utamanya adalah menemukan secara presisi di antara banyaknya gundukan/kijing di mana seorang kerabat dikuburkan, mis. membedakan "pekuburan kampung Ndukuh" vs "pekuburan kampung Bakung" sebagai area, lalu menunjuk kijing yang tepat di dalamnya.)* Persemayaman menjadi entitas area tersendiri yang dikurasi, didokumentasikan (termasuk foto drone dari atas), dipetakan kijing-per-kijing di atas blueprint aerial, baru kemudian dimanfaatkan untuk ziarah presisi. Dikerjakan berurutan:
+
+##### Tahap 7a — Entitas area persemayaman & kurasi
+
+- [ ] **PS-18a — Model data `cemetery_areas`.** Nama (mis. "Pekuburan Kampung Ndukuh"), desa/kecamatan, pin umum (pusat area), batas area opsional (poligon), status (`PROPOSED`/`IN_REVIEW`/`VERIFIED`/`REJECTED`), pengusul, peninjau, catatan klarifikasi. Migrasi aditif; `burials` mendapat kolom opsional `cemetery_area_id` (teks TPU/blok/petak lama tetap ada — tidak ada migrasi data destruktif).
+  DoD: migrasi + typecheck bersih; kode QR & halaman `/m/[kode]` yang sudah beredar tidak berubah perilaku.
+- [ ] **PS-18b — Alur usulan & peninjauan.** Admin atau anggota dengan level keanggotaan khusus (gerbangnya memakai irisan tier/paket MB-01 bila sudah ada; sementara: admin/pengurus) dapat mengusulkan area baru beserta pin umumnya. Usulan masuk antrean peninjauan: peninjau dapat meminta klarifikasi (pertanyaan↔jawaban tercatat), menyetujui, atau menolak dengan alasan. Area `VERIFIED` tampil di peta publik/daftar; yang belum hanya terlihat pengusul & peninjau.
+  DoD: e2e — non-admin/non-level ditolak; klarifikasi bolak-balik teraudit; area belum VERIFIED tidak bocor ke publik.
+- [ ] **PS-18c — Dokumentasi lapangan & galeri area.** Foto dokumentasi di lokasi (pejalaran tanah, pintu masuk, penanda kampung) dan **foto drone dari atas**; EXIF/GPS dibuang seperti foto makam (PS-05); maks. resolusi lebih besar dari foto makam karena blueprint butuh detail. Satu galeri per area, satu foto dapat ditetapkan sebagai kandidat blueprint.
+  DoD: e2e unggah — byte hasil bersih EXIF; galeri mengikuti visibilitas area.
+
+##### Tahap 7b — Blueprint & geo-referensi
+
+- [ ] **PS-18d — Penetapan blueprint + titik kontrol.** Satu foto aerial yang memperlihatkan tata letak kijing dengan jelas ditetapkan sebagai **blueprint** peta detail. Geo-referensi lewat minimal **2 titik kontrol** (idealnya 3+): peninjau menandai titik yang sama di foto dan di peta (mis. sudut pagar, pohon besar, mushola) → sistem menghitung transformasi (posisi, skala, rotasi). Dokumentasikan dengan jujur di UI bahwa akurasi bergantung kualitas titik kontrol — bukan survei geodesi.
+  DoD: uji unit murni transformasi (2 titik = fit persis; 3+ titik = least-squares + residu error ditampilkan ke peninjau).
+- [ ] **PS-18e — Overlay blueprint di peta interaktif.** Leaflet image-overlay dengan rotasi/opasitas; pengguna dapat membandingkan blueprint vs peta dasar OSM. Editor titik kontrol untuk menyempurnakan alignment (geser titik → transformasi dihitung ulang).
+  DoD: typecheck web bersih; overlay tampil benar pada kasus uji dengan transformasi tidak-trivial (rotasi ≠ 0).
+
+##### Tahap 7c — Pemetaan kijing/plot
+
+- [ ] **PS-18f — Editor penggambaran plot.** Di atas blueprint, peninjau/kontributor berwenang menggambar kotak/poligon per kijing → tersimpan sebagai `cemetery_plots` (koordinat dalam ruang blueprint, ditransformasikan ke lat/lng). Status plot: `UNIDENTIFIED` (belum diketahui siapa di situ) atau `IDENTIFIED`. Label opsional (mis. nomor urut, blok).
+  DoD: uji unit transformasi bolak-balik blueprint↔latlng; e2e gambar/sunting/hapus plot dengan wewenang.
+- [ ] **PS-18g — Penautan makam ke plot.** `burials` dapat ditautkan ke plot IDENTIFIED. Satu plot dapat memuat lebih dari satu makam (kijing keluarga/kijing susun — umum di Jawa) — model harus jujur soal ini. Makam yang belum punya plot tetap memakai pin GPS biasa (PS-04/10) — blueprint adalah penyempurnaan, bukan kewajiban.
+  DoD: e2e tautan/lepas; unmerge/merge makam tetap membawa tautan plot (PS-12 tidak regresi).
+- [ ] **PS-18h — Identifikasi & klarifikasi plot tak dikenal.** Kerabat yang mengetahui isi plot UNIDENTIFIED dapat **mengusulkan** identitas (menautkan almarhum/ah) — bukan menetapkan langsung. Konfirmasi oleh pihak kedua yang independen atau peninjau mengubah status jadi IDENTIFIED. Sengketa identitas plot mengikuti pola F2-07 (dibekukan + teraudit, bukan menimpa).
+  DoD: e2e usulan → konfirmasi → teridentifikasi; usulan tunggal tidak cukup; konflik teraudit.
+
+##### Tahap 7d — Penemuan presisi & ziarah (cakupan PS-18 asli)
+
+- [ ] **PS-18i — Peta makam keluarga.** Semua makam leluhur/kerabat yang boleh dilihat pengguna dalam satu peta, dikelompokkan per area persemayaman. Bila area punya blueprint: masuk mode blueprint — makam tampil di kijingnya yang sebenarnya, bukan sekadar pin acak.
+  DoD: privasi per-visibilitas dihormati (PRIVATE/FAMILY tidak bocor); typecheck bersih.
+- [ ] **PS-18j — "Temukan makam ini".** Dari halaman makam/peta: highlight plot tujuan di blueprint, posisi pengguna (GPS) tampil di atas blueprint yang sama, jarak & arah ke plot. Mode ini harus tetap berguna di bawah teduhan pohon di mana GPS memburuk — tampilkan radius akurasi dengan jujur.
+  DoD: uji manual di perangkat nyata di lokasi (seperti PS-10); flutter analyze bersih bila mobile ikut.
+- [ ] **PS-18k — Rencana rute ziarah + integrasi Doa Arwah.** Urutan kunjungan antar-plot dalam satu area dan antar-area (mis. Ndukuh → Bakung) + tautan ke fitur Doa Arwah (`FUTURE-FEATURES.md`).
+  DoD: rute tersimpan per pengguna; dapat dibagikan ke kerabat.
+
+##### Catatan desain PS-18 (disepakati saat penulisan tasklist)
+
+- **Blueprint adalah penyempurnaan bertingkat, bukan prasyarat** — keluarga tanpa drone tetap memakai pin GPS + blok/petak teks seperti sekarang; nilai presisi datang begitu sebuah area dipetakan.
+- **Satu plot bisa lebih dari satu makam** (kijing keluarga/susun) — jangan memodelkan 1:1.
+- **Akurasi disampaikan jujur** — transformasi titik kontrol bukan survei geodesi; residu error titik kontrol ditampilkan ke peninjau, radius akurasi GPS ditampilkan ke peziarah.
+- **Tidak ada identifikasi otomatis** — plot UNIDENTIFIED tidak pernah ditebak mesin; identitas selalu lewat usulan + konfirmasi manusia.
+- **Legalitas drone di luar cakupan fitur** — pengoperasian drone adalah tanggung jawab pendokumentasi di lapangan (izin lingkungan/aturan setempat); aplikasi hanya menerima hasil foto.
 - [ ] **PS-19 — Kirim doa / buku kenangan** dengan moderasi keluarga.
 - [ ] **PS-20 — Mode offline halaman QR** (PWA cache) untuk area makam tanpa sinyal.
 - [ ] **PS-21 — Cetak massal label QR** beberapa leluhur dalam satu PDF.
