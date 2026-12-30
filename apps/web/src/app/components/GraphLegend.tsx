@@ -21,7 +21,7 @@ export default function GraphLegend() {
     [line('2 4'), 'Anak tiri / asuh / wali'],
     [line(undefined, 'rgba(147,197,253,0.8)', 3), 'Ikatan pasangan berjalan'],
     [line('6 6', 'rgba(255,255,255,0.3)', 3), 'Ikatan berakhir (cerai/wafat/pisah)'],
-    [<span key="d" className="text-white/70 text-xs leading-none px-1">†</span>, 'Almarhum / almarhumah'],
+    [<span key="d" className="text-white/70 text-xs leading-none px-1">❀</span>, 'Almarhum / almarhumah'],
   ];
   return (
     <div className="absolute bottom-3 left-3 z-10 select-none" onClick={(e) => e.stopPropagation()}>

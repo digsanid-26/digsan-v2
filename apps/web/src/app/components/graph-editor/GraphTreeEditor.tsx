@@ -521,7 +521,7 @@ function EditorCanvas({ data, onPersonClick, busy }: { data: GraphEditorData; on
                     </g>
                   )}
                   <text y={R + 18} textAnchor="middle" fill="rgba(255,255,255,0.88)" fontSize={12} fontWeight={600}>
-                    {p.displayName.length > 20 ? `${p.displayName.slice(0, 19)}…` : p.displayName}{deceased ? ' †' : ''}
+                    {p.displayName.length > 20 ? `${p.displayName.slice(0, 19)}…` : p.displayName}{deceased ? ' ❀' : ''}
                   </text>
                   {label && <text y={R + 33} textAnchor="middle" fill="rgba(255,255,255,0.5)" fontSize={10.5}>{label}</text>}
                   {pinned && <circle cx={-R + 6} cy={-R + 6} r={3} fill="rgba(147,197,253,0.8)"><title>Posisi disematkan</title></circle>}
@@ -583,7 +583,7 @@ function EditorCanvas({ data, onPersonClick, busy }: { data: GraphEditorData; on
         </button>
       </div>
       <div className="absolute bottom-3 left-3 flex flex-wrap gap-3 px-3 py-1.5 rounded-lg text-[11px] text-white/60 bg-black/30 border border-white/10 backdrop-blur-sm pointer-events-none">
-        <span>↑ orang tua</span><span>↔ saudara</span><span>↓ anak</span><span>+ pasangan lain</span><span>seret lingkaran = pindahkan</span><span>† wafat</span>
+        <span>↑ orang tua</span><span>↔ saudara</span><span>↓ anak</span><span>+ pasangan lain</span><span>seret lingkaran = pindahkan</span><span>❀ wafat</span>
       </div>
     </div>
   );

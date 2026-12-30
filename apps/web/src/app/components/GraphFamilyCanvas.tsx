@@ -215,7 +215,7 @@ export default function GraphFamilyCanvas({ view, onPersonClick, className }: Pr
                     <text textAnchor="middle" dominantBaseline="central" fill="rgba(255,255,255,0.6)" fontSize={15} fontWeight={600}>{initials(p.displayName)}</text>
                   )}
                   <text y={R + 18} textAnchor="middle" fill="rgba(255,255,255,0.88)" fontSize={12} fontWeight={600}>
-                    {p.displayName.length > 20 ? `${p.displayName.slice(0, 19)}…` : p.displayName}{deceased ? ' †' : ''}
+                    {p.displayName.length > 20 ? `${p.displayName.slice(0, 19)}…` : p.displayName}{deceased ? ' ❀' : ''}
                   </text>
                   {deceased && p.hasBurial && (
                     <text x={R - 2} y={-R + 12} textAnchor="middle" fontSize={12}>
@@ -282,7 +282,7 @@ export default function GraphFamilyCanvas({ view, onPersonClick, className }: Pr
         </button>
       </div>
       <div className="absolute bottom-3 left-3 flex flex-wrap gap-3 px-3 py-1.5 rounded-lg text-[11px] text-white/60 bg-black/30 border border-white/10 backdrop-blur-sm pointer-events-none">
-        <span>↑ orang tua</span><span>↔ saudara</span><span>↓ anak</span><span>+ pasangan lain</span><span>- - angkat</span><span>† wafat</span>
+        <span>↑ orang tua</span><span>↔ saudara</span><span>↓ anak</span><span>+ pasangan lain</span><span>- - angkat</span><span>❀ wafat</span>
       </div>
     </div>
   );

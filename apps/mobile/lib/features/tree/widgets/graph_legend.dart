@@ -54,7 +54,7 @@ class _GraphLegendState extends State<GraphLegend> {
               _Line(label: 'Pasangan', dash: null, color: AppColors.pink),
               _Line(label: 'Ikatan berakhir', dash: [6, 4], color: AppColors.pink),
               SizedBox(height: 4),
-              Text('† / pudar = wafat', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+              Text('❀ / pudar = wafat', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
             ],
           ),
         ),

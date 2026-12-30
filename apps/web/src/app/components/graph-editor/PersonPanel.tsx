@@ -143,7 +143,7 @@ export default function PersonPanel({ data, personId, onClose, onAdd, onMutate, 
           <>
             <div className="space-y-1.5 text-sm">
               {born && <Row icon="🎂" text={`Lahir ${born}`} />}
-              {person.vitalStatus === 'DECEASED' && <Row icon="†" text={`Wafat ${fmtDate(person.deathDate, person.deathDatePrecision)}`.trim()} />}
+              {person.vitalStatus === 'DECEASED' && <Row icon="❀" text={`Wafat ${fmtDate(person.deathDate, person.deathDatePrecision)}`.trim()} />}
               {person.edit === 'PROPOSAL' && <p className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">Perubahan profil orang ini dikirim sebagai usulan kepada pengelolanya.</p>}
               {person.edit === 'DENY' && !person.isMe && <p className="text-xs text-white/40">Anda tidak berwenang mengubah profil orang ini.</p>}
             </div>
