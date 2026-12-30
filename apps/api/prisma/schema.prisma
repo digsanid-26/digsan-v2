@@ -108,6 +108,10 @@ model User {
   personInvites        PersonInvite[]
   evidences            Evidence[]
   cmsArticles          CmsArticle[]
+  cemeteryAreasProposed CemeteryArea[]       @relation("AreaProposer")
+  cemeteryAreasReviewed CemeteryArea[]       @relation("AreaReviewer")
+  cemeteryClarifications CemeteryClarification[]
+  cemeteryAreaPhotos    CemeteryAreaPhoto[]
   investAccess         InvestAccess[]
   mediaAssets          MediaAsset[]
   aiPromptVersions     AiPromptVersion[]
@@ -2976,6 +2980,73 @@ model CoopSetting {
 
 /// PS-01 — tempat peristirahatan terakhir seorang Person wafat. Satu per orang.
 /// Kode QR publik tidak pernah dipakai ulang; kode pensiun masuk BurialCodeAlias.
+enum CemeteryAreaStatus {
+  PROPOSED
+  IN_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+// PS-18a — area persemayaman (mis. Pekuburan Kampung Ndukuh). Entitas kurasi:
+// diusulkan anggota berlevel, ditinjau admin/pengurus, baru tampil publik
+// setelah VERIFIED. Teks TPU/blok/petak lama di Burial tidak dihapus —
+// relasi ini pelengkap, bukan pengganti.
+model CemeteryArea {
+  id           String             @id @default(cuid())
+  name         String
+  village      String?
+  district     String?
+  latitude     Decimal?           @db.Decimal(9, 6)
+  longitude    Decimal?           @db.Decimal(9, 6)
+  boundary     Json?
+  status       CemeteryAreaStatus @default(PROPOSED)
+  proposedById String             @map("proposed_by_id")
+  reviewedById String?            @map("reviewed_by_id")
+  reviewNote   String?            @map("review_note")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  proposedBy     User                     @relation("AreaProposer", fields: [proposedById], references: [id])
+  reviewedBy     User?                    @relation("AreaReviewer", fields: [reviewedById], references: [id])
+  clarifications CemeteryClarification[]
+  photos         CemeteryAreaPhoto[]
+  burials        Burial[]
+
+  @@map("cemetery_areas")
+}
+
+// PS-18b — klarifikasi bolak-balik peninjau ↔ pengusul, teraudit abadi.
+model CemeteryClarification {
+  id        String   @id @default(cuid())
+  areaId    String   @map("area_id")
+  authorId  String   @map("author_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  area   CemeteryArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  author User         @relation(fields: [authorId], references: [id])
+
+  @@map("cemetery_clarifications")
+}
+
+// PS-18c — galeri dokumentasi lapangan & foto drone. EXIF/GPS dibuang saat
+// unggah (pola PS-05); resolusi lebih besar karena blueprint butuh detail.
+model CemeteryAreaPhoto {
+  id                 String   @id @default(cuid())
+  areaId             String   @map("area_id")
+  filePath           String   @map("file_path")
+  caption            String?
+  blueprintCandidate Boolean  @default(false) @map("blueprint_candidate")
+  uploadedById       String   @map("uploaded_by_id")
+  sortOrder          Int      @default(0) @map("sort_order")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  area       CemeteryArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  uploadedBy User         @relation(fields: [uploadedById], references: [id])
+
+  @@map("cemetery_area_photos")
+}
+
 model Burial {
   id                  String          @id @default(cuid())
   personId            String          @unique @map("person_id")
@@ -3007,8 +3078,11 @@ model Burial {
   createdAt           DateTime        @default(now()) @map("created_at")
   updatedAt           DateTime        @updatedAt @map("updated_at")
 
-  person Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
-  photos BurialPhoto[]
+  cemeteryAreaId String? @map("cemetery_area_id")
+
+  person       Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  cemeteryArea CemeteryArea? @relation(fields: [cemeteryAreaId], references: [id])
+  photos       BurialPhoto[]
 
   @@map("burials")
 }

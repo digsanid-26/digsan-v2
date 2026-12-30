@@ -1,4 +1,16 @@
 
+## 2026-12-30 — Area persemayaman & kurasi (PS-18a/b/c, Tahap 7a)
+
+- **Entitas `cemetery_areas`** (PS-18a): nama (mis. «Pekuburan Kampung Ndukuh»), desa/kecamatan, pin umum, batas poligon opsional, status PROPOSED→IN_REVIEW→VERIFIED/REJECTED. `burials.cemetery_area_id` opsional — teks TPU/blok/petak lama tidak diutak-atik, kode QR yang sudah tercetak tidak berubah perilaku. Migrasi `cemetery_areas` aditif murni.
+- **Alur kurasi** (PS-18b): usulan memerlukan tier **Agen ke atas** atau peran pengurus — gerbang «level keanggotaan khusus» yang dirancang sejak awal kini benar-benar memakai MB-01. Peninjau (admin/pengurus) bertanya lewat klarifikasi yang tercatat abadi dengan penulisnya — pertanyaan pertama memindahkan status ke IN_REVIEW. Penolakan wajib beralasan; pengusul tidak dapat memutuskan usulannya sendiri.
+- **Kebocoran teruji**: usulan belum VERIFIED tidak tampil di daftar orang luar, detail oleh orang luar 404 netral (tidak mengonfirmasi keberadaan), dan publik tidak pernah membaca klarifikasi internal bahkan setelah VERIFIED.
+- **Dokumentasi lapangan** (PS-18c): foto tanah/drone maks. 10MB, EXIF/GPS dibuang lewat re-encode (teruji byte-per-byte dari disk — penanda GPS buatan hilang total), sisi maksimal 3200px dipertahankan karena blueprint butuh detail kijing. Foto dapat ditandai kandidat blueprint (finalnya Tahap 7b).
+- Verifikasi e2e live `verify-cemetery-areas.js` **24/24 PASS**, typecheck bersih.
+
+## 2026-12-30 — Penanda wafat diganti ❀ (perbaikan sensitivitas)
+
+- Penanda orang wafat di silsilah sebelumnya `†` — dagger yang secara visual adalah salib Latin, sensitif bagi pengguna non-Kristen. Diganti florette `❀` di seluruh permukaan (kanvas editor, kanvas keluarga, panel orang, legenda web, legenda mobile). Alasan pemilihan: tabur bunga adalah tradisi ziarah lintas agama di Indonesia sehingga netral secara religius. Foto wafat tetap grayscale seperti sebelumnya.
+
 ## 2026-12-30 — Handoff sesi lintas subdomain + PWA (SES-01..06)
 
 Keluhan: bilah biru custom-tab di mobile dengan tombol X yang kembali ke digsan.id dan terasa «sesi menghilang». Akar masalahnya bukan durasi sesi (sudah access 7 hari + refresh 30 hari sejak lama) melainkan **localStorage terpisah per-origin** — digsan.id tidak punya cara mengetahui Anda sudah masuk di app.digsan.id. Bilah biru itu sendiri milik browser, bukan aplikasi; satu-satunya penyelesaian sejati adalah aplikasi terpasang (PWA).

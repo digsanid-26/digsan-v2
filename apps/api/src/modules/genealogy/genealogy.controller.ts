@@ -17,6 +17,7 @@ import { InviteService } from './invite.service';
 import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
 import { BurialQrService } from './burial-qr.service';
+import { CemeteryAreaService } from './cemetery-area.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as sharp from 'sharp';
@@ -222,6 +223,7 @@ export class GenealogyController {
     private readonly evidence: EvidenceService,
     private readonly burials: BurialService,
     private readonly burialQr: BurialQrService,
+    private readonly cemeteryAreas: CemeteryAreaService,
   ) {}
 
   // ─── F3-08 — writing the graph directly ─────────────────────
@@ -483,6 +485,98 @@ export class GenealogyController {
     @Body() dto: BurialProposalDecisionDto,
   ) {
     return this.burials.decideProposal({ userId, roles: roles ?? [] }, id, dto.approve, dto.note);
+  }
+
+  // ─── PS-18a/b/c — area persemayaman & kurasi ───
+
+  @Post('cemetery-areas')
+  @ApiOperation({ summary: 'Propose a cemetery area (tier AGEN+ or admin/pengurus) (PS-18b)' })
+  async proposeCemeteryArea(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Body() dto: { name: string; village?: string; district?: string; latitude?: number; longitude?: number; boundary?: [number, number][] },
+  ) {
+    return this.cemeteryAreas.propose({ userId, roles: roles ?? [] }, dto);
+  }
+
+  @Get('cemetery-areas')
+  @ApiOperation({ summary: 'List cemetery areas — public sees VERIFIED only, proposer sees own, reviewer sees all (PS-18b)' })
+  async listCemeteryAreas(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined) {
+    return this.cemeteryAreas.list({ userId, roles: roles ?? [] });
+  }
+
+  @Get('cemetery-areas/:id')
+  @ApiOperation({ summary: 'Cemetery area detail with gallery; clarifications only for proposer/reviewer (PS-18b/c)' })
+  async cemeteryAreaDetail(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('id') id: string) {
+    return this.cemeteryAreas.detail({ userId, roles: roles ?? [] }, id);
+  }
+
+  @Post('cemetery-areas/:id/clarifications')
+  @ApiOperation({ summary: 'Add a clarification message (proposer or reviewer); first reviewer note moves area to IN_REVIEW (PS-18b)' })
+  async clarifyCemeteryArea(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() body: { body?: string },
+  ) {
+    return this.cemeteryAreas.clarify({ userId, roles: roles ?? [] }, id, body?.body ?? '');
+  }
+
+  @Patch('cemetery-areas/:id/review')
+  @ApiOperation({ summary: 'Reviewer decision: approve (VERIFIED) or reject with mandatory reason (PS-18b)' })
+  async reviewCemeteryArea(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() body: { approve?: boolean; note?: string },
+  ) {
+    return this.cemeteryAreas.review({ userId, roles: roles ?? [] }, id, body?.approve === true, body?.note);
+  }
+
+  @Post('cemetery-areas/:id/photos')
+  @ApiOperation({ summary: 'Upload field/drone documentation photo (max 10MB) — EXIF/GPS stripped, larger resolution kept for blueprint detail (PS-18c)' })
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const ok = ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype);
+      cb(ok ? null : new BadRequestException('Hanya gambar JPEG/PNG/WebP') as never, ok);
+    },
+  }))
+  async uploadCemeteryAreaPhoto(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() body: { caption?: string },
+  ) {
+    if (!file) throw new BadRequestException('Berkas tidak diterima');
+    // Re-encode: EXIF (GPS drone/kamera) hilang — hanya piksel yang tersimpan.
+    // 3200px (lebih besar dari foto makam) karena blueprint butuh detail kijing.
+    const buf = await sharp(file.buffer).rotate().resize(3200, 3200, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer()
+      .catch(() => null);
+    if (!buf) throw new BadRequestException('Berkas bukan gambar yang sah');
+    const dir = join(process.cwd(), 'public', 'uploads', 'cemetery-areas');
+    mkdirSync(dir, { recursive: true });
+    const name = `${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
+    writeFileSync(join(dir, name), buf);
+    return this.cemeteryAreas.addPhoto({ userId, roles: roles ?? [] }, id, `/api/uploads/cemetery-areas/${name}`, body?.caption);
+  }
+
+  @Patch('cemetery-area-photos/:photoId')
+  @ApiOperation({ summary: 'Mark/unmark a photo as blueprint candidate (PS-18c)' })
+  async markBlueprintCandidate(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('photoId') photoId: string,
+    @Body() body: { candidate?: boolean },
+  ) {
+    return this.cemeteryAreas.markBlueprintCandidate({ userId, roles: roles ?? [] }, photoId, body?.candidate === true);
+  }
+
+  @Delete('cemetery-area-photos/:photoId')
+  @ApiOperation({ summary: 'Remove a cemetery area photo (proposer or reviewer) (PS-18c)' })
+  async removeCemeteryAreaPhoto(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Param('photoId') photoId: string) {
+    return this.cemeteryAreas.removePhoto({ userId, roles: roles ?? [] }, photoId);
   }
 
   @Post('persons/:personId/burial/photos')

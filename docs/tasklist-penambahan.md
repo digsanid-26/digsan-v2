@@ -120,11 +120,11 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 
 ##### Tahap 7a — Entitas area persemayaman & kurasi
 
-- [ ] **PS-18a — Model data `cemetery_areas`.** Nama (mis. "Pekuburan Kampung Ndukuh"), desa/kecamatan, pin umum (pusat area), batas area opsional (poligon), status (`PROPOSED`/`IN_REVIEW`/`VERIFIED`/`REJECTED`), pengusul, peninjau, catatan klarifikasi. Migrasi aditif; `burials` mendapat kolom opsional `cemetery_area_id` (teks TPU/blok/petak lama tetap ada — tidak ada migrasi data destruktif).
+- [x] **PS-18a — Model data `cemetery_areas`.** Nama (mis. "Pekuburan Kampung Ndukuh"), desa/kecamatan, pin umum (pusat area), batas area opsional (poligon), status (`PROPOSED`/`IN_REVIEW`/`VERIFIED`/`REJECTED`), pengusul, peninjau, catatan klarifikasi. Migrasi aditif; `burials` mendapat kolom opsional `cemetery_area_id` (teks TPU/blok/petak lama tetap ada — tidak ada migrasi data destruktif).
   DoD: migrasi + typecheck bersih; kode QR & halaman `/m/[kode]` yang sudah beredar tidak berubah perilaku.
-- [ ] **PS-18b — Alur usulan & peninjauan.** Admin atau anggota dengan level keanggotaan khusus (gerbangnya memakai irisan tier/paket MB-01 bila sudah ada; sementara: admin/pengurus) dapat mengusulkan area baru beserta pin umumnya. Usulan masuk antrean peninjauan: peninjau dapat meminta klarifikasi (pertanyaan↔jawaban tercatat), menyetujui, atau menolak dengan alasan. Area `VERIFIED` tampil di peta publik/daftar; yang belum hanya terlihat pengusul & peninjau.
+- [x] **PS-18b — Alur usulan & peninjauan.** Admin atau anggota dengan level keanggotaan khusus (gerbangnya memakai irisan tier/paket MB-01 bila sudah ada; sementara: admin/pengurus) dapat mengusulkan area baru beserta pin umumnya. Usulan masuk antrean peninjauan: peninjau dapat meminta klarifikasi (pertanyaan↔jawaban tercatat), menyetujui, atau menolak dengan alasan. Area `VERIFIED` tampil di peta publik/daftar; yang belum hanya terlihat pengusul & peninjau.
   DoD: e2e — non-admin/non-level ditolak; klarifikasi bolak-balik teraudit; area belum VERIFIED tidak bocor ke publik.
-- [ ] **PS-18c — Dokumentasi lapangan & galeri area.** Foto dokumentasi di lokasi (pejalaran tanah, pintu masuk, penanda kampung) dan **foto drone dari atas**; EXIF/GPS dibuang seperti foto makam (PS-05); maks. resolusi lebih besar dari foto makam karena blueprint butuh detail. Satu galeri per area, satu foto dapat ditetapkan sebagai kandidat blueprint.
+- [x] **PS-18c — Dokumentasi lapangan & galeri area.** Foto dokumentasi di lokasi (pejalaran tanah, pintu masuk, penanda kampung) dan **foto drone dari atas**; EXIF/GPS dibuang seperti foto makam (PS-05); maks. resolusi lebih besar dari foto makam karena blueprint butuh detail. Satu galeri per area, satu foto dapat ditetapkan sebagai kandidat blueprint.
   DoD: e2e unggah — byte hasil bersih EXIF; galeri mengikuti visibilitas area.
 
 ##### Tahap 7b — Blueprint & geo-referensi
