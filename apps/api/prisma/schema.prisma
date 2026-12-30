@@ -56,6 +56,9 @@ model User {
   // Role relations
   userRoles UserRole[]
 
+  // Keanggotaan
+  membership Membership?
+
   // Digsan feature relations
   familyTrees             FamilyTree[]
   familyMembers           FamilyMember[]
@@ -2685,8 +2688,8 @@ model CoopMember {
   coopAttendances CoopAttendance[]
   coopVetos       CoopVeto[]
   unitManagers    CoopUnitManager[]
-  inheritance     CoopInheritance?  @relation("DeceasedMember")
-  heirOf          CoopInheritance[] @relation("HeirMember")
+  inheritance     CoopInheritance?    @relation("DeceasedMember")
+  heirOf          CoopInheritance[]   @relation("HeirMember")
 
   @@index([status])
   @@map("coop_members")
@@ -2792,29 +2795,29 @@ model CoopVote {
 }
 
 model CoopUnitManager {
-  id        String   @id @default(cuid())
-  unitId    String   @map("unit_id")
-  unit      CoopUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  memberId  String   @map("member_id")
+  id        String     @id @default(cuid())
+  unitId    String     @map("unit_id")
+  unit      CoopUnit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  memberId  String     @map("member_id")
   member    CoopMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  roleNote  String?  @map("role_note") // mis. "pengelola harian"
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at")
+  roleNote  String?    @map("role_note") // mis. "pengelola harian"
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now()) @map("created_at")
 
   @@unique([unitId, memberId])
   @@map("coop_unit_managers")
 }
 
 model CoopAkadAdendum {
-  id             String   @id @default(cuid())
-  participationId String  @map("participation_id")
-  participation  CoopParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
-  kind           String // NISBAH | NILAI | DOKUMEN | STATUS
-  data           Json     @default("{}")
-  note           String
-  docUrl         String?  @map("doc_url")
-  createdById    String?  @map("created_by_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id              String            @id @default(cuid())
+  participationId String            @map("participation_id")
+  participation   CoopParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  kind            String // NISBAH | NILAI | DOKUMEN | STATUS
+  data            Json              @default("{}")
+  note            String
+  docUrl          String?           @map("doc_url")
+  createdById     String?           @map("created_by_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
 
   @@index([participationId])
   @@map("coop_akad_adendums")
@@ -2840,38 +2843,38 @@ model CoopParticipation {
 }
 
 model CoopInheritance {
-  id              String   @id @default(cuid())
-  memberId        String   @unique @map("member_id") // satu alur waris per anggota
-  member          CoopMember @relation("DeceasedMember", fields: [memberId], references: [id], onDelete: Cascade)
-  heirName        String?  @map("heir_name")
-  heirRelation    String?  @map("heir_relation")
-  heirPhone       String?  @map("heir_phone")
-  savingsSnapshot Json     @map("savings_snapshot") // saldo per jenis saat wafat — dibekukan
-  akadSnapshot    Json     @map("akad_snapshot") // akad aktif saat wafat — dibekukan
-  totalSavings    Decimal  @map("total_savings") @db.Decimal(16, 2)
-  totalAkad       Decimal  @map("total_akad") @db.Decimal(16, 2)
-  status          String   @default("TERCATAT") // TERCATAT | DILANJUTKAN | DICAIRKAN
-  heirMemberId    String?  @map("heir_member_id")
+  id              String      @id @default(cuid())
+  memberId        String      @unique @map("member_id") // satu alur waris per anggota
+  member          CoopMember  @relation("DeceasedMember", fields: [memberId], references: [id], onDelete: Cascade)
+  heirName        String?     @map("heir_name")
+  heirRelation    String?     @map("heir_relation")
+  heirPhone       String?     @map("heir_phone")
+  savingsSnapshot Json        @map("savings_snapshot") // saldo per jenis saat wafat — dibekukan
+  akadSnapshot    Json        @map("akad_snapshot") // akad aktif saat wafat — dibekukan
+  totalSavings    Decimal     @map("total_savings") @db.Decimal(16, 2)
+  totalAkad       Decimal     @map("total_akad") @db.Decimal(16, 2)
+  status          String      @default("TERCATAT") // TERCATAT | DILANJUTKAN | DICAIRKAN
+  heirMemberId    String?     @map("heir_member_id")
   heirMember      CoopMember? @relation("HeirMember", fields: [heirMemberId], references: [id], onDelete: SetNull)
   note            String?
-  resolutionNote  String?  @map("resolution_note")
-  createdById     String?  @map("created_by_id")
-  createdAt       DateTime @default(now()) @map("created_at")
-  resolvedAt      DateTime? @map("resolved_at")
+  resolutionNote  String?     @map("resolution_note")
+  createdById     String?     @map("created_by_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  resolvedAt      DateTime?   @map("resolved_at")
 
   @@map("coop_inheritances")
 }
 
 model CoopShuRun {
-  id             String   @id @default(cuid())
-  year           Int      @unique // satu pembagian SHU per tahun buku — diputuskan RAT
-  totalShu       Decimal  @map("total_shu") @db.Decimal(16, 2)
-  params         Json // persentase yang dipakai saat pembagian (snapshot rumus)
-  snapshot       Json // masukan per anggota — reproduksi perhitungan dapat diaudit ulang
-  distributed    Decimal  @db.Decimal(16, 2) // total yang dibagikan ke anggota — tidak pernah melebihi totalShu
-  note           String?
-  createdById    String?  @map("created_by_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id          String   @id @default(cuid())
+  year        Int      @unique // satu pembagian SHU per tahun buku — diputuskan RAT
+  totalShu    Decimal  @map("total_shu") @db.Decimal(16, 2)
+  params      Json // persentase yang dipakai saat pembagian (snapshot rumus)
+  snapshot    Json // masukan per anggota — reproduksi perhitungan dapat diaudit ulang
+  distributed Decimal  @db.Decimal(16, 2) // total yang dibagikan ke anggota — tidak pernah melebihi totalShu
+  note        String?
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   distributions CoopDistribution[]
 
@@ -2896,20 +2899,20 @@ model CoopUnitProfitReport {
 }
 
 model CoopDistribution {
-  id            String   @id @default(cuid())
-  memberId      String   @map("member_id")
-  unitId        String?  @map("unit_id") // null = SHU koperasi
-  kind          String // SHU | BAGI_HASIL
-  period        String // "2026" untuk SHU, "2026-Q1" untuk bagi hasil
-  amount        Decimal  @db.Decimal(16, 2)
-  confirmedById String?  @map("confirmed_by_id")
-  confirmedAt   DateTime? @map("confirmed_at")
-  shuRunId      String?  @map("shu_run_id")
-  shuRun        CoopShuRun? @relation(fields: [shuRunId], references: [id], onDelete: SetNull)
-  profitReportId String? @map("profit_report_id")
-  profitReport  CoopUnitProfitReport? @relation(fields: [profitReportId], references: [id], onDelete: SetNull)
-  note          String?
-  createdAt     DateTime @default(now()) @map("created_at")
+  id             String                @id @default(cuid())
+  memberId       String                @map("member_id")
+  unitId         String?               @map("unit_id") // null = SHU koperasi
+  kind           String // SHU | BAGI_HASIL
+  period         String // "2026" untuk SHU, "2026-Q1" untuk bagi hasil
+  amount         Decimal               @db.Decimal(16, 2)
+  confirmedById  String?               @map("confirmed_by_id")
+  confirmedAt    DateTime?             @map("confirmed_at")
+  shuRunId       String?               @map("shu_run_id")
+  shuRun         CoopShuRun?           @relation(fields: [shuRunId], references: [id], onDelete: SetNull)
+  profitReportId String?               @map("profit_report_id")
+  profitReport   CoopUnitProfitReport? @relation(fields: [profitReportId], references: [id], onDelete: SetNull)
+  note           String?
+  createdAt      DateTime              @default(now()) @map("created_at")
 
   @@index([memberId, period])
   @@map("coop_distributions")
@@ -3034,7 +3037,6 @@ model BurialCodeAlias {
   @@map("burial_code_aliases")
 }
 
-
 /// Usulan perubahan data makam dari kerabat yang hanya berwenang PROPOSAL.
 /// Diputuskan oleh pihak DIRECT (pengelola/kerabat terdekat).
 model BurialProposal {
@@ -3066,4 +3068,164 @@ model BurialRevision {
 
   @@index([burialId, createdAt])
   @@map("burial_revisions")
+}
+
+// ============================================================================
+// KEANGGOTAAN (MEMBERSHIP) — docs/build-fitur-keanggotaan.md
+// Empat tier terukur: GENERAL (gratis) → AGEN (gratis+verifikasi) →
+// SUPERAGEN (berbayar) → FAMILY (dibayar Digsan). Janji dasar: silsilah
+// tidak pernah dibatasi tier.
+// ============================================================================
+
+enum MembershipStatus {
+  ACTIVE
+  GRACE
+  EXPIRED
+  REVOKED
+}
+
+enum CommissionStatus {
+  PENDING
+  AVAILABLE
+  PAID
+  VOID
+}
+
+enum PayoutStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum MembershipPaymentStatus {
+  PENDING
+  PAID
+  EXPIRED
+  FAILED
+  REFUNDED
+}
+
+model MembershipTier {
+  key            String   @id // GENERAL | AGEN | SUPERAGEN | FAMILY
+  name           String
+  priceMonthly   Int?     @map("price_monthly") // rupiah; null = tidak dijual
+  priceYearly    Int?     @map("price_yearly")
+  benefits       Json? // daftar manfaat yang tampil ke pengguna
+  grantsRoles    String[] @map("grants_roles") // role yang diberikan otomatis (mis. super_user untuk AGEN+)
+  isPaidByDigsan Boolean  @default(false) @map("is_paid_by_digsan")
+  sortOrder      Int      @default(0) @map("sort_order")
+
+  memberships Membership[]
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  @@map("membership_tiers")
+}
+
+model Membership {
+  id          String           @id @default(cuid())
+  userId      String           @unique @map("user_id")
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tierKey     String           @default("GENERAL") @map("tier_key")
+  tier        MembershipTier   @relation(fields: [tierKey], references: [key])
+  status      MembershipStatus @default(ACTIVE)
+  startedAt   DateTime         @default(now()) @map("started_at")
+  expiresAt   DateTime?        @map("expires_at") // null = tidak kedaluwarsa (tier gratis)
+  graceEndsAt DateTime?        @map("grace_ends_at")
+  source      String? // daftar | bayar | kpi | admin | migrasi
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([status, expiresAt])
+  @@map("memberships")
+}
+
+model MembershipEvent {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  fromTier  String?  @map("from_tier")
+  toTier    String   @map("to_tier")
+  reason    String // daftar | bayar | kpi | admin | kedaluwarsa | tenggang | pencabutan | migrasi
+  actorId   String?  @map("actor_id") // admin yang memutuskan; null = sistem
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("membership_events")
+}
+
+model Referral {
+  id             String    @id @default(cuid())
+  referrerId     String    @map("referrer_id")
+  referredUserId String    @unique @map("referred_user_id")
+  code           String
+  qualifiedAt    DateTime? @map("qualified_at") // aktif 30 hari → qualified
+  fraudFlags     Json?     @map("fraud_flags") // penanda anti-kecurangan (perangkat/IP/rekening sama)
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([referrerId, createdAt])
+  @@map("referrals")
+}
+
+model CommissionEntry {
+  id            String           @id @default(cuid())
+  beneficiaryId String           @map("beneficiary_id")
+  sourceKind    String           @map("source_kind") // subscription | escrow_fee | ads | service
+  sourceId      String           @map("source_id") // id transaksi sumber — setiap baris menunjuk
+  level         Int // 1 | 2 — tidak pernah ada level 3
+  amount        Int // rupiah
+  status        CommissionStatus @default(PENDING)
+  availableAt   DateTime         @map("available_at") // setelah masa refund
+  payoutId      String?          @map("payout_id")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  @@unique([sourceKind, sourceId, beneficiaryId, level])
+  @@index([beneficiaryId, status])
+  @@map("commission_entries")
+}
+
+model Payout {
+  id            String       @id @default(cuid())
+  userId        String       @map("user_id")
+  amount        Int
+  method        String? // transfer bank dll
+  status        PayoutStatus @default(REQUESTED)
+  taxWithheld   Int          @default(0) @map("tax_withheld") // potongan PPh
+  reference     String? // bukti transfer
+  npwpValidated Boolean      @default(false) @map("npwp_validated")
+  reviewedById  String?      @map("reviewed_by_id")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@index([userId, status])
+  @@map("payouts")
+}
+
+model MembershipPayment {
+  id         String                  @id @default(cuid())
+  userId     String                  @map("user_id")
+  tierKey    String                  @map("tier_key")
+  period     String // monthly | yearly | fast_track
+  amount     Int
+  gateway    String? // ipaymu | manual
+  gatewayRef String?                 @map("gateway_ref")
+  status     MembershipPaymentStatus @default(PENDING)
+  paidAt     DateTime?               @map("paid_at")
+  createdAt  DateTime                @default(now()) @map("created_at")
+
+  @@index([userId, status])
+  @@map("membership_payments")
+}
+
+model KpiSnapshot {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  period            String // YYYY-Qn
+  metrics           Json
+  monetizationScore Int?     @map("monetization_score") // 0-100
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, period])
+  @@map("kpi_snapshots")
 }

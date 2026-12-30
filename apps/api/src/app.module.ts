@@ -24,6 +24,7 @@ import { MarketModule } from './modules/market/market.module';
 import { IbadahModule } from './modules/ibadah/ibadah.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { VerificationModule } from './modules/verification/verification.module';
+import { MembershipModule } from './modules/membership/membership.module';
 import { CoopModule } from './modules/coop/coop.module';
 
 @Module({
@@ -31,6 +32,7 @@ import { CoopModule } from './modules/coop/coop.module';
     IbadahModule,
     ActivityModule,
     VerificationModule,
+    MembershipModule,
     CoopModule,
     MarketModule,
     // Config

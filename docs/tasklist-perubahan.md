@@ -1,4 +1,14 @@
 
+## 2026-12-30 — Keanggotaan Tahap 1: fondasi tier (MB-01..04)
+
+- **Empat tier ter-seed**: Anggota (gratis) → Agen (gratis+verifikasi) → Superagen (berbayar) → Digsan Family (dibayar Digsan). Setiap user lama otomatis GENERAL lewat migrasi atomik — tidak ada yang kehilangan apa pun.
+- **Janji dasar dijaga uji**: silsilah tidak pernah dibatasi tier — `entitlements.util.ts` satu-satunya sumber kebenaran kapabilitas, fitur lain tidak boleh membaca nama tier langsung.
+- **Siklus hidup** (MB-03): ACTIVE → GRACE 7 hari (hak masih berlaku) → EXPIRED (efektif GENERAL, data keluarga tetap utuh — hanya fasilitas yang berhenti). Pengingat H-7/H-1 idempoten. Penurunan tier tidak pernah otomatis karena KPI turun — hanya kedaluwarsa/pencabutan/admin.
+- **Penyatuan super_user** (MB-04): AGEN ke atas otomatis memegang `super_user`; turun tier mencabutnya. Pemegang lama dimigrasi menjadi AGEN di SQL migrasi. Pengalihan tombol upgrade lama menyusul bersama alur Agen (MB-06/08).
+- Endpoint: `GET /membership/me` (status+kapabilitas), `/me/events`, `/me/can/:cap`, `/tiers`; admin: daftar, tetapkan, cabut, picu scan.
+- Verifikasi: unit **20/20**, e2e live **22/22** (`verify-membership.js`), typecheck bersih. Migrasi `membership_tahap1` aditif (9 tabel + 4 enum + seed + migrasi data).
+- **Catatan lingkungan**: pembukuan migrasi DB dev lokal berantakan dari sesi-sesi lalu (migrasi diterapkan manual, baris gagal menumpuk) — sudah diselaraskan; produksi tidak terpengaruh karena alurnya bersih. Ditemukan juga dua Postgres berebut port 5432 (native Windows + Docker).
+
 ## 2026-12-27 — Persemayaman lanjutan: pengingat haul (PS-17)
 
 - **Pengingat peringatan wafat yang dapat dipilih keluarga** — tradisi tiap keluarga berbeda: hitungan hari (3/7/40/100/1000), haul tahunan Masehi, dan/atau haul tahunan Hijriah. Dihitung dari tanggal **wafat** (bukan pemakaman); tanggal wafat tidak lengkap tidak menghasilkan apa pun — lebih baik diam daripada mengingatkan pada hari yang salah.

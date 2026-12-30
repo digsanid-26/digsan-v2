@@ -544,10 +544,10 @@ Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: *
 
 #### Tahap 1 — Fondasi tier
 
-- [ ] **MB-01 — Model + migrasi.** `MembershipTier`, `Membership`, `MembershipEvent`, `IdentityVerification`, `Referral`, `CommissionEntry`, `Payout`, `MembershipPayment`, `KpiSnapshot` (rancangan §7) + seed 4 tier. **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin. Setiap user lama otomatis GENERAL.
-- [ ] **MB-02 — Hak akses terpusat `entitlements.util.ts` + uji.** `can(user, capability)` per tier. **Silsilah tidak pernah dibatasi tier** (diuji eksplisit). **DoD:** uji unit memastikan GENERAL punya semua kapabilitas silsilah.
-- [ ] **MB-03 — Riwayat & siklus.** `MembershipService`: naik/turun tier, masa tenggang 7 hari, kedaluwarsa, job terjadwal harian. Setiap perubahan menulis `MembershipEvent`. **DoD:** uji unit transisi + verifikasi live job kedaluwarsa.
-- [ ] **MB-04 — Penyatuan `super_user`.** Tier Agen ke atas memberi role `super_user`, dan pencabutan tier mencabutnya. Migrasi pemegang `super_user` lama menjadi Agen. Tombol "Upgrade super_user" lama dialihkan ke alur Agen. **DoD:** tidak ada pemegang `super_user` tanpa tier Agen+ setelah migrasi.
+- [x] **MB-01 — Model + migrasi.** `MembershipTier`, `Membership`, `MembershipEvent`, `IdentityVerification`, `Referral`, `CommissionEntry`, `Payout`, `MembershipPayment`, `KpiSnapshot` (rancangan §7) + seed 4 tier. **DoD:** migrasi aditif ter-generate & teraplikasi dev setelah izin. Setiap user lama otomatis GENERAL.
+- [x] **MB-02 — Hak akses terpusat `entitlements.util.ts` + uji.** `can(user, capability)` per tier. **Silsilah tidak pernah dibatasi tier** (diuji eksplisit). **DoD:** uji unit memastikan GENERAL punya semua kapabilitas silsilah.
+- [x] **MB-03 — Riwayat & siklus.** `MembershipService`: naik/turun tier, masa tenggang 7 hari, kedaluwarsa, job terjadwal harian. Setiap perubahan menulis `MembershipEvent`. **DoD:** uji unit transisi + verifikasi live job kedaluwarsa.
+- [~] **MB-04 — Penyatuan `super_user`.** *(mesin inti selesai & teruji: migrasi pemegang lama + pemberian/pencabutan otomatis; pengalihan tombol «Upgrade super_user» menyusul bersama alur Agen MB-06/08 karena alur Agen belum ada)* Tier Agen ke atas memberi role `super_user`, dan pencabutan tier mencabutnya. Migrasi pemegang `super_user` lama menjadi Agen. Tombol "Upgrade super_user" lama dialihkan ke alur Agen. **DoD:** tidak ada pemegang `super_user` tanpa tier Agen+ setelah migrasi.
 
 #### Tahap 2 — Verifikasi & Agen
 
