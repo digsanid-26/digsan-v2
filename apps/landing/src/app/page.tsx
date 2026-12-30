@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import { Trees, MessageCircle, Trophy, Briefcase, Shield, Users, ChevronRight, ArrowRight, Star } from 'lucide-react';
 import HeroCarousel from './components/HeroCarousel';
+import SessionAuth from './components/SessionAuth';
 import { getCmsHome, fileUrl, fmtDate, type CmsCounter, type CmsSlide, type CmsTestimonial, type CmsArticleCard } from '@/lib/cms';
 import { CalendarDays, Newspaper } from 'lucide-react';
 
@@ -136,12 +137,10 @@ export default async function Landing() {
           </div>
 
           <div className="flex items-center gap-x-2 text-sm">
-            <a
-              href={`${WEB_URL}/login`}
+            <SessionAuth
+              webUrl={WEB_URL}
               className="px-4 py-2 text-white/70 hover:text-white hover:bg-white/5 rounded-2xl transition-colors"
-            >
-              Masuk
-            </a>
+            />
             <a
               href={`${WEB_URL}/register`}
               className="px-5 py-2 bg-white text-[#05050f] hover:bg-white/90 font-semibold rounded-2xl flex items-center gap-x-2 transition-all active:scale-[0.985]"

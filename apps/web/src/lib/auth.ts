@@ -122,9 +122,25 @@ export const auth = {
 const TOKEN_KEY = 'digsan_tokens';
 const USER_KEY = 'digsan_user';
 
+/**
+ * SES-01 — sinkronkan cookie penanda sesi lintas subdomain.
+ * Fire-and-forget: kegagalan jaringan tidak pernah mengganggu login/logout.
+ * Cookie bukan kredensial (hanya timestamp bertanda tangan HMAC) sehingga
+ * tidak ada risiko bila panggilan ini gagal — hint hanya tidak terpasang.
+ */
+function syncSessionHint(action: 'set' | 'clear') {
+  if (typeof window === 'undefined') return;
+  try {
+    fetch('/api/session-hint', { method: action === 'set' ? 'POST' : 'DELETE' }).catch(() => {});
+  } catch {
+    /* abaikan — hint bersifat petunjuk, bukan kredensial */
+  }
+}
+
 export function saveTokens(tokens: AuthTokens) {
   if (typeof window === 'undefined') return;
   localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+  syncSessionHint('set');
 }
 
 export function getTokens(): AuthTokens | null {
@@ -148,4 +164,5 @@ export function clearAuth() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  syncSessionHint('clear');
 }

@@ -68,6 +68,11 @@ const sections: { title: string; body: (string | string[])[] }[] = [
     body: [
       'Data disimpan di server yang dikelola Digsan dengan akses terbatas. Password disimpan dalam bentuk hash, dan koneksi ke aplikasi memakai HTTPS.',
       'Riwayat transaksi Digsan Kerja disimpan selama diperlukan untuk kewajiban hukum dan perpajakan.',
+      [
+        'Durasi sesi login: token akses berlaku 7 hari dan token penyegaran 30 hari. Artinya Anda tidak diminta masuk ulang selama kurang lebih sebulan selama aplikasi dibuka berkala; keluar (logout) mengakhiri sesi saat itu juga di semua perangkat yang keluar.',
+        'Penanda lintas situs: bila Anda masuk di app.digsan.id, sebuah cookie penanda di domain digsan.id dipasang agar situs utama dapat menawarkan Anda langsung membuka aplikasi. Cookie ini hanya berisi waktu bertanda tangan — bukan kredensial, tidak memuat nama atau email, tidak dapat dipakai untuk masuk — dan dihapus saat Anda keluar.',
+        'Kajian «ingat saya»: kami memutuskan TIDAK menyediakan sesi lebih pendek opsional saat ini — durasi di atas adalah keseimbangan yang kami nilai aman untuk perangkat pribadi; pada perangkat bersama, gunakan tombol keluar. Keputusan ini dapat berubah dan akan diumumkan di halaman ini.',
+      ],
     ],
   },
   {

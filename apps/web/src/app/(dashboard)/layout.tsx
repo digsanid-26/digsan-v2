@@ -4,6 +4,7 @@ import { AuthProvider } from '@/components/providers/auth-provider';
 import { ProtectedRoute } from '@/components/layout/protected-route';
 import { ThemeProvider } from '@/app/components/ThemeProvider';
 import AppHeader from '@/app/components/AppHeader';
+import InstallPrompt from '@/app/components/InstallPrompt';
 import BottomNav from '@/app/components/BottomNav';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -15,6 +16,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <AppHeader />
             <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 overflow-auto">
               {children}
+            <InstallPrompt />
             </main>
             <BottomNav />
           </div>

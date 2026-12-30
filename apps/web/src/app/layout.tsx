@@ -6,6 +6,7 @@ const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
+  manifest: '/manifest.webmanifest',
   title: 'Digsan — Platform Keluarga Indonesia',
   description: 'Platform sosial media keluarga Indonesia',
   icons: {
