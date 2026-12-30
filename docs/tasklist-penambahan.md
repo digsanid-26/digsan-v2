@@ -174,6 +174,43 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 ---
 
 
+## Fitur Pusat Akun (Atur Akun) — AKUN
+
+### Latar (temuan 2026-12-30, permintaan pemilik produk)
+
+- Pengaturan akun belum ada sebagai pusat. Tautan «Profil Saya» di dropdown pengguna **salah alamat** — menunjuk `/dashboard`, padahal halaman `/profile` sudah ada tetapi tidak terjangkau.
+- Admin tidak punya jalan menuju dasbor admin (18 subhalaman) kecuali menghafal URL.
+- Profil publik `/id/[username]` masih hidup dan aktif dipakai sebagai tujuan berbagi — ia bagian dari pusat akun, bukan peninggalan yang dimigrasi.
+- Data rekening bank/QRIS tersebar per-fitur (penjual market, pekerja) tanpa pemusatan.
+- Belum ada konsep aktif/nonaktif aplikasi per pengguna.
+
+### Tasklist
+
+#### Tahap 1 — Jalan masuk & kerangka (fondasi, tanpa migrasi)
+
+- [ ] **AKUN-01 — Perbaiki dropdown pengguna.** «Profil Saya» menunjuk ke `/akun` (bukan `/dashboard`); tambah «Atur Akun»; bagi pemegang peran admin/super_admin tambahkan «Dasbor Admin». Rapi: entri duplikat/ambigu dibereskan.
+  DoD: typecheck bersih; tautan terbukti menuju halaman yang benar.
+- [ ] **AKUN-02 — Halaman `/akun` dengan struktur tab.** Tab: **Umum** (info akun, status & level keanggotaan, peran), **Profil** (form lengkap — memindahkan/menyatukan `/profile` lama), **Poin & Pencapaian** (mengambil `/gamification`), **Rekening & QRIS** (AKUN-04), **Aplikasi** (AKUN-05). Kolom progress kelengkapan akun selalu terlihat di atas.
+  DoD: halaman lama `/profile` mengalihkan ke `/akun` (tidak ada dua sumber kebenaran); typecheck bersih.
+- [ ] **AKUN-03 — Skor kelengkapan akun.** Aturan murni teruji unit: field apa saja yang berbobot (nama, foto, tanggal & tempat lahir, pekerjaan, bio, verifikasi email/telepon, data kekerabatan terisi). Persentase ditampilkan jujur dengan daftar apa yang kurang — bukan angka dekoratif.
+  DoD: uji unit aturan bobot; skor benar untuk user minimal vs lengkap.
+
+#### Tahap 2 — Pemusatan rekening & aplikasi (ada migrasi)
+
+- [ ] **AKUN-04 — Rekening bank & QRIS terpusat.** `user_payout_methods` per pengguna: bank (nama bank, nomor, atas nama) dan QRIS statis (unggah gambar, EXIF dibuang). Market/kerja membaca dari sini sebagai default — data per-fitur lama menjadi penimpa opsional, bukan duplikat wajib. Migrasi data: salin metode market yang sudah ada.
+  DoD: migrasi aditif + backfill teruji; e2e unggah QRIS EXIF hilang; market memakai default pusat.
+- [ ] **AKUN-05 — Aktif/nonaktif aplikasi per pengguna.** `user_app_preferences`: setiap aplikasi (market, kerja, ibadah, invest, koperasi, ziarah, …) dapat dimatikan dari menu/beranda — **kecuali pohon silsilah yang selalu aktif** (prinsip: silsilah adalah identitas, bukan fitur opsional). Data tidak pernah dihapus — hanya disembunyikan dari navigasi.
+  DoD: migrasi aditif; tree tidak dapat dimatikan bahkan lewat API langsung (uji e2e); aplikasi yang dimatikan tidak tampil di navigasi namun data tetap utuh saat dinyalakan lagi.
+- [ ] **AKUN-06 — Tautan profil publik.** Dari tab Umum: pratinjau & salin tautan `/id/[username]`, penjelasan jujur apa yang tampil publik vs tidak. (Migrasi/penataan ulang isi profil publik itu sendiri adalah pekerjaan terpisah bila dikehendaki.)
+
+### Keputusan yang perlu dikonfirmasi pemilik produk
+
+- [ ] Aplikasi mana saja yang boleh dimatikan? Usulan: semua kecuali tree — tetapi apakah ibadah juga wajib selalu aktif?
+- [ ] Apakah skor kelengkapan memengaruhi apa pun (mis. syarat tier/verifikasi) atau murni panduan bagi pengguna?
+- [ ] QRIS: cukup unggah gambar statis, atau perlu validasi format QRIS EMV?
+
+---
+
 ## Fitur Navigasi Mobile Web (bottom menu app.digsan.id)
 
 > Permintaan pemilik produk 2026-12-29. Di ponsel dan layar sempit (termasuk tablet
