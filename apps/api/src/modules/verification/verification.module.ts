@@ -3,9 +3,10 @@ import { VerificationController, AdminVerificationController } from './verificat
 import { VerificationService } from './verification.service';
 import { VerificationScheduler } from './verification.scheduler';
 import { NotificationModule } from '../notification/notification.module';
+import { MembershipModule } from '../membership/membership.module';
 
 @Module({
-  imports: [NotificationModule],
+  imports: [NotificationModule, MembershipModule],
   controllers: [VerificationController, AdminVerificationController],
   providers: [VerificationService, VerificationScheduler],
   exports: [VerificationService],

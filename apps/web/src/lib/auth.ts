@@ -34,7 +34,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const auth = {
-  register: (data: { email: string; name: string; password: string; phone?: string; isWhatsapp?: boolean }) =>
+  register: (data: { email: string; name: string; password: string; phone?: string; isWhatsapp?: boolean; ref?: string }) =>
     request<{ message: string; user: AuthUser }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(data),

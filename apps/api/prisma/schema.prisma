@@ -38,6 +38,8 @@ model User {
   /// Verifikasi identitas (KTP) — MB-05. Terpisah dari phoneVerified:
   /// HP membuktikan kepemilikan nomor, ini membuktikan identitas hukum.
   identityVerifiedAt DateTime?  @map("identity_verified_at")
+  /// Kode referal pribadi — dibuat sekali, tidak berubah. MB-07.
+  referralCode       String?   @unique @map("referral_code")
   status             UserStatus @default(PENDING)
   lastLoginAt        DateTime?  @map("last_login_at")
   /// Who created this account on someone's behalf (early access). Only that
@@ -58,6 +60,7 @@ model User {
 
   // Keanggotaan
   membership Membership?
+  agentApplication AgentApplication?
 
   // Digsan feature relations
   familyTrees             FamilyTree[]
@@ -3228,4 +3231,24 @@ model KpiSnapshot {
 
   @@unique([userId, period])
   @@map("kpi_snapshots")
+}
+
+// ============================================================================
+// KEANGGOTAAN Tahap 2 — pengajuan Agen (MB-06) & referal (MB-07)
+// ============================================================================
+
+model AgentApplication {
+  id                    String   @id @default(cuid())
+  userId                String   @unique @map("user_id")
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agreedEthicsAt        DateTime? @map("agreed_ethics_at")
+  ethicsVersion         String?   @map("ethics_version")
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at")
+  onboardingVersion     String?   @map("onboarding_version")
+  fastTrack             Boolean  @default(false) @map("fast_track") // jalur cepat berbayar (biaya proses)
+  activatedAt           DateTime? @map("activated_at")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("agent_applications")
 }

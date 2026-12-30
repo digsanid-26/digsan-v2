@@ -19,8 +19,7 @@ import {
   FolderTree,
   Package,
   Image,
-  Bot,
-} from 'lucide-react';
+  Bot, BadgeCheck, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/components/providers/auth-provider';
 
 const adminNav = [
@@ -31,6 +30,8 @@ const adminNav = [
   { href: '/admin/jobs', label: 'Katalog Kerja', icon: FolderTree },
   { href: '/admin/orders', label: 'Manajemen Order', icon: Package },
   { href: '/admin/gamification', label: 'Gamification', icon: Trophy },
+  { href: '/admin/membership', label: 'Keanggotaan', icon: BadgeCheck },
+  { href: '/admin/verification', label: 'Verifikasi Identitas', icon: ShieldCheck },
   { href: '/admin/advertising', label: 'Advertising', icon: Megaphone },
   { href: '/admin/cms', label: 'CMS Homepage', icon: Newspaper },
   { href: '/admin/invest', label: 'Investasi', icon: TrendingUp },

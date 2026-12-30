@@ -1,4 +1,13 @@
 
+## 2026-12-30 — Keanggotaan Tahap 2: jalur Agen, referal, UI (MB-06..08)
+
+- **MB-06 — Pengajuan Agen dalam 3 langkah**: setujui kode etik → tonton/selesaikan onboarding → aktif otomatis begitu verifikasi identitas disetujui (hook di `verification.service` — tidak ada aktivasi sebelum identitas benar-benar terbukti). `AgentApplication` menyimpan jejak tiap langkah; endpoint `POST /membership/agent/ethics|onboarding`, `GET /membership/agent/status`.
+- **MB-07 — Referal**: setiap akun memiliki `referralCode` unik 8 karakter base32 anti-ambigu (tanpa 0/O/1/I/L — konsisten dengan kode QR persemayaman). Registrasi menerima `?ref=` (jalur email & WA), atribusi tercatat non-blocking — kegagalan atribusi tidak pernah menggagalkan registrasi. Kualifikasi «aktif 30 hari» (31 hari + login < 30 hari + email terverifikasi) dinilai scan; akun early-access yang belum diklaim tidak dihitung. **Anti-kecurangan jujur**: IP/rekening sama ditandai `fraudFlags` untuk peninjauan manusia, TIDAK diblokir otomatis — keluarga satu rumah memang sering berbagi perangkat.
+- **MB-08 — UI**: halaman `/keanggotaan` (perbandingan 4 tier, status & tenggat saya, langkah onboarding Agen, tautan referal siap salin) + panel admin `/admin/membership` (daftar tier, cari anggota, tetapkan/cabut tier). Entri navigasi di BottomNav dan layout admin.
+- Endpoint tambahan: `GET /membership/referral` (kode, tautan, statistik total/qualified), scan admin kini juga menjalankan kualifikasi referal — bug nyata yang tertangkap e2e (endpoint scan awalnya tidak memanggil `scanQualifications`).
+- Verifikasi: unit referral-rules **10/10**, e2e live `verify-membership-tahap2.js` **18/18** (atribusi, kualifikasi 31 hari, idempoten, early-access, same-IP ditandai-tapi-tidak-diblokir, statistik). Migrasi `membership_tahap2` aditif (`agent_applications` + `users.referralCode`).
+- **Catatan proses**: dua kegagalan e2e awal ternyata murni rancangan uji — `mkUser` tidak pernah memasang role admin (scan 403) dan akun jalur registrasi memang PENDING tanpa emailVerified. Produksi benar sejak awal, dibuktikan probe reproduksi langsung.
+
 ## 2026-12-30 — Keanggotaan Tahap 1: fondasi tier (MB-01..04)
 
 - **Empat tier ter-seed**: Anggota (gratis) → Agen (gratis+verifikasi) → Superagen (berbayar) → Digsan Family (dibayar Digsan). Setiap user lama otomatis GENERAL lewat migrasi atomik — tidak ada yang kehilangan apa pun.

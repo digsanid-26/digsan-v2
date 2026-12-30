@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { WhatsappService } from '../notification/whatsapp.service';
 import { NotificationService } from '../notification/notification.service';
+import { AgentService } from '../membership/agent.service';
 import {
   nextVerificationStatus, filesMustBePurged, nikLast4, otpValid, REVIEW_EXPIRY_DAYS,
   type VerificationStatus,
@@ -27,6 +28,7 @@ export class VerificationService {
     private prisma: PrismaService,
     private whatsapp: WhatsappService,
     private notification: NotificationService,
+    @Optional() private readonly agentService?: AgentService
   ) {}
 
   private masterKey(): Buffer {
@@ -214,10 +216,14 @@ export class VerificationService {
     });
 
     if (action === 'approve') {
-      await this.prisma.user.update({
-        where: { id: row.userId },
-        data: { identityVerifiedAt: new Date() },
-      });
+      await this.prisma.user.update({
+        where: { id: row.userId },
+        data: { identityVerifiedAt: new Date() },
+      });
+    }
+    // MB-06: pengajuan agen yang menunggu verifikasi → aktifkan otomatis
+    if (action === 'approve' && this.agentService) {
+      this.agentService.tryActivate(row.userId).catch(() => undefined);
     }
     // janji privasi: berkas musnah begitu ditolak — bukan nanti
     if (filesMustBePurged(res.next)) await this.purgeFiles(updated);

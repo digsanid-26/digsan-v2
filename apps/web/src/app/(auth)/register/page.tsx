@@ -49,6 +49,7 @@ function RegisterForm() {
   }, [searchParams]);
 
   const redirectParam = searchParams?.get('redirect');
+  const refParam = searchParams?.get('ref') || undefined;
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +69,7 @@ function RegisterForm() {
         password: form.password,
         phone: form.phone || undefined,
         isWhatsapp: form.isWhatsapp,
+        ref: refParam,
       });
       setSuccess(res.message);
     } catch (err: any) {
@@ -95,6 +97,7 @@ function RegisterForm() {
         password: waForm.password,
         phone: waForm.phone,
         isWhatsapp: true,
+        ref: refParam,
       });
       setSuccess(res.message);
     } catch (err: any) {

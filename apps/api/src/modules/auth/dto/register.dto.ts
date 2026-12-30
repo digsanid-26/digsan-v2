@@ -25,4 +25,9 @@ export class RegisterDto {
   @IsOptional()
   @IsBoolean()
   isWhatsapp?: boolean;
+
+  @ApiPropertyOptional({ example: 'ABC23DEF', description: 'Kode referal Agen (opsional)' })
+  @IsOptional()
+  @IsString()
+  ref?: string;
 }

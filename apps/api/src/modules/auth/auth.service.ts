@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   NotFoundException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -13,6 +14,7 @@ import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../common/database/prisma.service';
 import { EmailService } from '../notification/email.service';
+import { AgentService } from '../membership/agent.service';
 import { WhatsappService } from '../notification/whatsapp.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { RegisterDto } from './dto/register.dto';
@@ -29,11 +31,12 @@ export class AuthService {
     private emailService: EmailService,
     private whatsappService: WhatsappService,
     private gamification: GamificationService,
+    @Optional() private readonly agentService?: AgentService
   ) {}
 
   // ─── REGISTER ──────────────────────────────────────────────
 
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto, meta?: { ipAddress?: string | null; device?: string | null }) {
     const existingUser = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
@@ -101,6 +104,13 @@ export class AuthService {
       await this.prisma.userRole.create({
         data: { userId: user.id, roleId: userRole.id },
       });
+    }
+
+    // Atribusi referal (MB-07) — tidak pernah menggagalkan registrasi
+    if (dto.ref?.trim() && this.agentService) {
+      this.agentService
+        .attribute({ referredUserId: user.id, code: dto.ref, ipAddress: meta?.ipAddress, device: meta?.device })
+        .catch((err) => this.logger.warn(`atribusi referal gagal: ${err.message}`));
     }
 
     return {

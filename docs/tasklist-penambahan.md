@@ -574,9 +574,9 @@ Rancangan lengkap: `docs/build-fitur-keanggotaan.md`. Empat tier yang terukur: *
 #### Tahap 2 — Verifikasi & Agen
 
 - [x] **MB-05 — Verifikasi identitas.** Unggah KTP + swafoto (tersimpan terenkripsi di luar `public/`), WA OTP, antrean tinjauan admin, berkas dihapus otomatis bila ditolak/kedaluwarsa. Lencana "Terverifikasi". **DoD:** berkas tidak dapat diakses lewat URL statis. Hanya admin peninjau yang bisa membuka.
-- [ ] **MB-06 — Pengajuan Agen.** Kode etik + modul onboarding singkat → aktif setelah verifikasi. Jalur cepat berbayar (biaya proses) opsional. **DoD:** user terverifikasi bisa menjadi Agen dalam ≤ 3 langkah.
-- [ ] **MB-07 — Referal.** Kode/tautan referal per Agen, atribusi saat registrasi, kualifikasi "aktif 30 hari". Akun early-access tidak dihitung sampai diklaim dan aktif. Penanda anti-kecurangan (perangkat/IP/rekening sama). **DoD:** uji unit kualifikasi + flag kecurangan.
-- [ ] **MB-08 — UI keanggotaan.** Halaman `/keanggotaan` berisi perbandingan tier, status saya, progres KPI menuju tier berikut, tautan referal. Panel admin tier & antrean verifikasi. **DoD:** typecheck + eslint bersih. Progres KPI sesuai snapshot.
+- [x] **MB-06 — Pengajuan Agen.** Kode etik + modul onboarding singkat → aktif setelah verifikasi. Jalur cepat berbayar (biaya proses) opsional. **DoD:** user terverifikasi bisa menjadi Agen dalam ≤ 3 langkah.
+- [x] **MB-07 — Referal.** Kode/tautan referal per Agen, atribusi saat registrasi, kualifikasi "aktif 30 hari". Akun early-access tidak dihitung sampai diklaim dan aktif. Penanda anti-kecurangan (perangkat/IP/rekening sama). **DoD:** uji unit kualifikasi + flag kecurangan.
+- [x] **MB-08 — UI keanggotaan.** Halaman `/keanggotaan` berisi perbandingan tier, status saya, progres KPI menuju tier berikut, tautan referal. Panel admin tier & antrean verifikasi. **DoD:** typecheck + eslint bersih. Progres KPI sesuai snapshot.
 
 #### Tahap 3 — Berbayar & komisi
 

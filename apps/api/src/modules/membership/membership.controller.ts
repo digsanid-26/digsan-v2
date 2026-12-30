@@ -12,6 +12,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles, RolesGuard } from '../../common/guards/roles.guard';
 import { MembershipService } from './membership.service';
+import { AgentService } from './agent.service';
 import { Capability } from './entitlements.util';
 
 @ApiTags('Membership')
@@ -19,7 +20,10 @@ import { Capability } from './entitlements.util';
 @UseGuards(AuthGuard('jwt'))
 @Controller('membership')
 export class MembershipController {
-  constructor(private readonly membership: MembershipService) {}
+  constructor(
+    private readonly membership: MembershipService,
+    private readonly agents: AgentService,
+  ) {}
 
   @Get('tiers')
   @ApiOperation({ summary: 'Daftar tier keanggotaan beserta manfaatnya' })
@@ -46,6 +50,35 @@ export class MembershipController {
       .canDo(userId, capability as Capability)
       .then((ok) => ({ capability, allowed: ok }));
   }
+
+  // ── Agen (MB-06) ──────────────────────────────────────────────────────
+
+  @Get('agent/status')
+  @ApiOperation({ summary: 'Status pengajuan Agen saya: langkah yang sudah/belum' })
+  agentStatus(@CurrentUser('id') userId: string) {
+    return this.agents.status(userId);
+  }
+
+  @Post('agent/ethics')
+  @ApiOperation({ summary: 'Setuju kode etik Agen (langkah 1)' })
+  agreeEthics(@CurrentUser('id') userId: string) {
+    return this.agents.agreeEthics(userId);
+  }
+
+  @Post('agent/onboarding')
+  @ApiOperation({ summary: 'Tandai modul onboarding selesai (langkah 2)' })
+  completeOnboarding(@CurrentUser('id') userId: string) {
+    return this.agents.completeOnboarding(userId);
+  }
+
+  // ── Referal (MB-07) ───────────────────────────────────────────────────
+
+  @Get('referral')
+  @ApiOperation({ summary: 'Kode & tautan referal saya beserta statistik' })
+  myReferral(@CurrentUser('id') userId: string) {
+    return this.agents.myReferral(userId);
+  }
+
 }
 
 @ApiTags('Admin Membership')
@@ -54,7 +87,10 @@ export class MembershipController {
 @Roles('admin', 'super_admin')
 @Controller('admin/membership')
 export class AdminMembershipController {
-  constructor(private readonly membership: MembershipService) {}
+  constructor(
+    private readonly membership: MembershipService,
+    private readonly agents: AgentService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Daftar membership (filter tier/status)' })
@@ -87,6 +123,7 @@ export class AdminMembershipController {
   async scan() {
     const lifecycle = await this.membership.scanLifecycle();
     const reminders = await this.membership.scanExpiryReminders();
-    return { ...lifecycle, ...reminders };
+    const qualifications = await this.agents.scanQualifications();
+    return { ...lifecycle, ...reminders, ...qualifications };
   }
 }
