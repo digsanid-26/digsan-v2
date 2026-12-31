@@ -5,6 +5,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { EmailService } from '../notification/email.service';
 import { WhatsappService } from '../notification/whatsapp.service';
+import { normalizePhone } from '../auth/phone.util';
 import { MergeService } from './merge.service';
 import { PermissionService } from './permission.service';
 
@@ -31,6 +32,11 @@ export class InviteService {
 
   /** Invite someone to claim `personId`. The inviter must manage the person. */
   async create(actor: { userId: string; roles: string[] }, personId: string, dto: { email?: string; phone?: string; message?: string }) {
+    if (dto.phone) {
+      const canon = normalizePhone(dto.phone);
+      if (!canon) throw new BadRequestException('Format nomor telepon tidak dikenali');
+      dto.phone = canon;
+    }
     if (!dto.email && !dto.phone) throw new BadRequestException('Email atau nomor telepon harus diisi');
     const person = await this.prisma.person.findUnique({
       where: { id: personId },

@@ -16,6 +16,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { EmailService } from '../notification/email.service';
 import { AgentService } from '../membership/agent.service';
 import { WhatsappService } from '../notification/whatsapp.service';
+import { normalizePhone } from './phone.util';
 import { GamificationService } from '../gamification/gamification.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -44,9 +45,16 @@ export class AuthService {
       throw new ConflictException('Email sudah terdaftar');
     }
 
+    // Canonical — nomor yang sama tidak boleh terdaftar dua kali hanya karena
+    // format penulisan berbeda; nomor ngawur ditolak jujur saat mendaftar.
     if (dto.phone) {
+      const canon = normalizePhone(dto.phone);
+      if (!canon) {
+        throw new BadRequestException('Format nomor telepon tidak dikenali — gunakan nomor seluler Indonesia (mis. 0812…)');
+      }
+      dto.phone = canon;
       const existingPhone = await this.prisma.user.findUnique({
-        where: { phone: dto.phone },
+        where: { phone: canon },
       });
       if (existingPhone) {
         throw new ConflictException('Nomor telepon sudah terdaftar');
@@ -195,8 +203,17 @@ export class AuthService {
    * Sends a WhatsApp OTP to the given phone number for login.
    * The user must already exist with that phone number.
    */
-  async sendWhatsappLoginOTP(phone: string, meta?: { ip?: string; userAgent?: string }) {
-    const user = await this.prisma.user.findUnique({ where: { phone } });
+  async sendWhatsappLoginOTP(phoneRaw: string, meta?: { ip?: string; userAgent?: string }) {
+    // Canonical dulu; fallback bentuk lain untuk baris legacy yang tersimpan
+    // sebelum normalisasi ada — jangan kunci pengguna lama keluar. Kandidat:
+    // canonical, input apa adanya, dan bentuk lokal 0xx (format legacy umum).
+    const canon = normalizePhone(phoneRaw);
+    const phone = canon ?? phoneRaw;
+    const candidates = [phone];
+    if (canon) candidates.push(phoneRaw.trim(), `0${canon.slice(3)}`);
+    const user = await this.prisma.user.findFirst({
+      where: { phone: { in: [...new Set(candidates)] } },
+    });
     if (!user) {
       throw new UnauthorizedException('Nomor WhatsApp tidak ditemukan');
     }
@@ -231,8 +248,17 @@ export class AuthService {
   /**
    * Verifies the WhatsApp OTP and logs the user in.
    */
-  async verifyWhatsappLogin(phone: string, otp: string, meta?: { ip?: string; userAgent?: string }) {
-    const user = await this.prisma.user.findUnique({ where: { phone } });
+  async verifyWhatsappLogin(phoneRaw: string, otp: string, meta?: { ip?: string; userAgent?: string }) {
+    // Canonical dulu; fallback bentuk lain untuk baris legacy yang tersimpan
+    // sebelum normalisasi ada — jangan kunci pengguna lama keluar. Kandidat:
+    // canonical, input apa adanya, dan bentuk lokal 0xx (format legacy umum).
+    const canon = normalizePhone(phoneRaw);
+    const phone = canon ?? phoneRaw;
+    const candidates = [phone];
+    if (canon) candidates.push(phoneRaw.trim(), `0${canon.slice(3)}`);
+    const user = await this.prisma.user.findFirst({
+      where: { phone: { in: [...new Set(candidates)] } },
+    });
     if (!user) {
       throw new UnauthorizedException('Nomor WhatsApp tidak ditemukan');
     }
@@ -261,9 +287,12 @@ export class AuthService {
     const tokens = await this.generateTokens(user.id, user.email);
     await this.storeRefreshToken(user.id, tokens.refreshToken);
 
+    // Login lewat OTP WhatsApp adalah pembuktian kepemilikan nomor yang identik
+    // dengan verifikasi OTP — tidak menandainya berarti pengguna setia jalur WA
+    // tidak pernah bisa terverifikasi meski membuktikan hal yang sama berulang kali.
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { lastLoginAt: new Date() },
+      data: { lastLoginAt: new Date(), ...(user.phoneVerified ? {} : { phoneVerified: new Date() }) },
     });
 
     await this.logLogin(user.id, user.email, 'SUCCESS', 'WhatsApp OTP login', meta);

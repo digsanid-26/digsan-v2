@@ -10,6 +10,7 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { EmailService } from '../notification/email.service';
 import { NotificationService } from '../notification/notification.service';
 import { WhatsappService } from '../notification/whatsapp.service';
+import { normalizePhone } from '../auth/phone.util';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { GraphSyncService } from '../genealogy/graph-sync.service';
 import { buildConnectedLayout, isLayoutEmpty, type LayoutMembers } from './tree-layout.util';
@@ -51,6 +52,11 @@ export class InvitationService {
   async createInvitation(treeId: string, userId: string, dto: InviteMemberDto, roles?: string[]) {
     await this.access.ensureTreeOwner(treeId, userId, roles);
 
+    if (dto.phone) {
+      const canon = normalizePhone(dto.phone);
+      if (!canon) throw new BadRequestException('Format nomor telepon tidak dikenali');
+      dto.phone = canon;
+    }
     if (!dto.email && !dto.phone) {
       throw new BadRequestException('Email atau nomor telepon harus diisi');
     }

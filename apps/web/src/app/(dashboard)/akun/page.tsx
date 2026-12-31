@@ -183,6 +183,76 @@ function InfoRow({ label, value, suffix }: { label: string; value: string; suffi
   );
 }
 
+/* Verifikasi telepon lewat OTP WhatsApp — memakai endpoint yang sudah ada
+   (resend-whatsapp-otp + verify-whatsapp). Membaca state tersimpan, jadi
+   pengguna tidak bisa "memverifikasi" nomor draf yang belum disimpan. */
+function PhoneVerifier({ me, onDone }: { me: any; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  if (!me.phone) return null;
+  if (me.phoneVerified) {
+    return <p className="mt-1.5 text-[11px] text-emerald-400">Nomor tersimpan terverifikasi WhatsApp.</p>;
+  }
+
+  const send = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      await authedJson('/auth/resend-whatsapp-otp', { method: 'POST', body: JSON.stringify({ userId: me.id }) });
+      setSent(true);
+      setMsg({ ok: true, text: 'Kode dikirim ke WhatsApp nomor tersimpan. Bila tidak sampai, periksa kembali nomor Anda.' });
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message || 'Gagal mengirim kode' });
+    } finally { setBusy(false); }
+  };
+
+  const verify = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      await authedJson('/auth/verify-whatsapp', { method: 'POST', body: JSON.stringify({ userId: me.id, otp: otp.trim() }) });
+      setMsg({ ok: true, text: 'Nomor terverifikasi.' });
+      setOpen(false); setSent(false); setOtp('');
+      onDone();
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message || 'Kode salah atau kedaluwarsa' });
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="mt-1.5">
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="text-[11px] font-medium text-amber-400 hover:text-amber-300">
+          Nomor tersimpan belum terverifikasi — verifikasi sekarang
+        </button>
+      ) : (
+        <div className="mt-2 rounded-xl border border-[var(--border)] p-3 space-y-2">
+          {msg && <p className={`text-[11px] ${msg.ok ? 'text-emerald-400' : 'text-red-400'}`}>{msg.text}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={send} disabled={busy}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40">
+              {sent ? 'Kirim ulang kode' : 'Kirim kode ke WhatsApp'}
+            </button>
+            {sent && (
+              <>
+                <input value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="6 digit"
+                  className="w-24 px-2 py-1.5 rounded-lg text-xs text-center tracking-widest border bg-[var(--background)] border-[var(--border)] text-[var(--foreground)]" />
+                <button type="button" onClick={verify} disabled={busy || otp.trim().length !== 6}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40">
+                  Verifikasi
+                </button>
+              </>
+            )}
+          </div>
+          <p className="text-[10px] text-[var(--muted-foreground)]">Kode dikirim ke nomor yang tersimpan di server, bukan draf yang belum disimpan.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Kunci agama canonical — sama dengan modul ibadah, tetapi sengaja berdiri
 // sendiri: data profil tidak membaca pengaturan ibadah, begitu pula sebaliknya.
 const RELIGIONS = [
@@ -202,6 +272,7 @@ function TabProfil({ me, onSaved }: { me: any; onSaved: () => void }) {
     hobbies: me.hobbies ?? '', birthDate: me.birthDate ? new Date(me.birthDate).toISOString().split('T')[0] : '',
     birthPlace: me.birthPlace ?? '', education: me.education ?? '',
     religion: me.religion ?? '', religionVisibility: me.religionVisibility ?? 'PRIVATE',
+    phone: me.phone ?? '',
   });
   const [photo, setPhoto] = useState<string | null>(me.avatar ?? null);
   const [saving, setSaving] = useState(false);
@@ -223,6 +294,7 @@ function TabProfil({ me, onSaved }: { me: any; onSaved: () => void }) {
           name: form.name, bio: form.bio, occupation: form.occupation, hobbies: form.hobbies,
           birthDate: form.birthDate || undefined, birthPlace: form.birthPlace, education: form.education,
           religion: form.religion, religionVisibility: form.religionVisibility,
+          phone: form.phone || undefined,
         }),
       });
       setMsg({ ok: true, text: 'Profil tersimpan' });
@@ -340,6 +412,12 @@ function TabProfil({ me, onSaved }: { me: any; onSaved: () => void }) {
               <option value="">— tidak diisi —</option>
               {RELIGIONS.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
             </select>
+          </div>
+          <div>
+            <label className="block text-xs text-[var(--muted-foreground)] mb-1.5">Nomor telepon / WhatsApp</label>
+            <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} placeholder="mis. 0812…" />
+            <p className="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Mengganti nomor menghapus status verifikasinya — nomor baru harus diverifikasi ulang.</p>
+            <PhoneVerifier me={me} onDone={onSaved} />
           </div>
           {form.religion && (
             <div>

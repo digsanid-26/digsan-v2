@@ -6,6 +6,7 @@ import { NotificationService } from '../notification/notification.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { anonymizedUserData, BLOCKER_MESSAGES, BLOCKING_ORDER_STATUSES, deletionBlockers } from './account-deletion.util';
 import { completenessOf } from './account-completeness.util';
+import { normalizePhone } from '../auth/phone.util';
 import { canDisable, isKnownApp, mergePreferences } from './app-preference.util';
 
 @Injectable()
@@ -90,14 +91,19 @@ export class UserService {
     // tapi mengirim ulang nomor yang sama tidak boleh menghukum pengguna.
     let phoneChanged = false;
     if (dto.phone) {
+      const canon = normalizePhone(dto.phone);
+      if (!canon) {
+        throw new BadRequestException('Format nomor telepon tidak dikenali — gunakan nomor seluler Indonesia (mis. 0812…)');
+      }
+      dto.phone = canon;
       const [existing, self] = await Promise.all([
-        this.prisma.user.findFirst({ where: { phone: dto.phone, id: { not: userId } } }),
+        this.prisma.user.findFirst({ where: { phone: canon, id: { not: userId } } }),
         this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } }),
       ]);
       if (existing) {
         throw new BadRequestException('Nomor telepon sudah digunakan');
       }
-      phoneChanged = self?.phone !== dto.phone;
+      phoneChanged = self?.phone !== canon;
     }
 
     // Agama — kunci harus dikenal (daftar canonical sama dengan modul ibadah,
