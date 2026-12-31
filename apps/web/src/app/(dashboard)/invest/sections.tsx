@@ -3,8 +3,9 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
-/* Shared investor-page renderer — used by /invest/[slug] (investor view) and
-   /admin/invest/[id] preview tab. Math mirrors the API's invest-calc.util.ts. */
+/* Shared participation-page renderer — used by /invest/[slug] (participant view) and
+   /admin/invest/[id] preview tab. Math mirrors the API's invest-calc.util.ts.
+   KP-15: syirkah framing — no equity, no valuation, no share appreciation. */
 
 export interface InvestPayload {
   slug: string; title: string;
@@ -12,8 +13,8 @@ export interface InvestPayload {
   variables: Record<string, number | string>;
   variableKinds?: Record<string, string>;
   stats: {
-    equityPercent: number | null; postMoney: number | null; funds: { category: string; percent: number; amount: number }[]; projection: any[];
-    dividends?: { perYear: (number | null)[]; total: number | null };
+    kebutuhanModal: number | null; nisbahPenyerta: number | null; bagiHasilPoolTotal: number | null;
+    funds: { category: string; percent: number; amount: number }[]; projection: any[];
   };
 }
 
@@ -47,46 +48,45 @@ function renderMd(body: string): string {
 }
 
 function Calculator({ vars, projection }: { vars: Record<string, number | string>; projection: any[] }) {
-  const amount = num(vars.investmentAmount);
-  const preMoney = num(vars.preMoneyValuation);
-  const [value, setValue] = useState<number>(amount ?? 0);
-  const max = (amount ?? 0) * 4 || 500_000_000;
+  // KP-15 — kalkulator penyertaan syirkah: tidak ada equity, tidak ada nilai
+  // saham yang tumbuh. Pokok kembali utuh di akhir akad; bagi hasil mengikuti
+  // nisbah dan porsi penyerta dalam pool.
+  const target = num(vars.kebutuhanModal);
+  const [value, setValue] = useState<number>(Math.min(target ?? 0, 50_000_000) || 0);
+  const max = target ?? 500_000_000;
   const step = Math.max(1, Math.round(max / 200));
 
   const calc = useMemo(() => {
-    if (!preMoney || !value) return null;
-    const equity = (value / (preMoney + value)) * 100;
-    const futureVal = num(vars.futureValuationY5);
-    // Same rule as dividendsForStake in invest-calc.util.ts: stake × each year's payout pool.
-    const pools = projection.map((y) => num(y.dividendPool)).filter((p): p is number => p != null);
-    const frac = value / (preMoney + value);
+    if (!target || !value) return null;
+    const frac = value / target; // porsi dalam pool penyerta
+    // Aturan sama dengan bagiHasilForShare di invest-calc.util.ts:
+    // porsi pool × kumpulan bagi hasil tiap tahun.
+    const pools = projection.map((y) => num(y.bagiHasilPool)).filter((x): x is number => x != null);
+    const bagiHasil = pools.length ? frac * pools.reduce((a, b) => a + b, 0) : null;
     return {
-      dividends: pools.length ? frac * pools.reduce((a, b) => a + b, 0) : null,
-      equity,
-      postMoney: preMoney + value,
-      worth: futureVal != null ? (value / (preMoney + value)) * futureVal : null,
-      multiple: futureVal != null ? ((value / (preMoney + value)) * futureVal) / value : null,
+      porsi: frac * 100,
+      bagiHasil,
+      pokok: value,
+      total: bagiHasil != null ? value + bagiHasil : null,
     };
-  }, [value, preMoney, vars, projection]);
+  }, [value, target, projection]);
 
   return (
     <div className="space-y-4">
       <div>
         <div className="flex justify-between text-sm mb-1">
-          <span className="text-slate-500 dark:text-white/50">Jumlah investasi</span>
+          <span className="text-slate-500 dark:text-white/50">Jumlah penyertaan Anda</span>
           <span className="font-bold text-slate-900 dark:text-white">{idr(value)}</span>
         </div>
         <input type="range" min={step} max={max} step={step} value={value || step} onChange={(e) => setValue(Number(e.target.value))} className="w-full accent-blue-600" />
       </div>
-      <div className={`grid grid-cols-2 gap-3 ${calc?.dividends != null ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
+      <div className={`grid grid-cols-2 gap-3 ${calc?.bagiHasil != null ? 'sm:grid-cols-4' : 'sm:grid-cols-2'}`}>
         {[
-          ['Equity', calc ? pct(calc.equity) : '—'],
-          ['Post-money', calc ? idr(calc.postMoney) : '—'],
-          ['Nilai saham thn ke-5', calc?.worth != null ? idr(calc.worth) : '—'],
-          ['Kelipatan nilai saham', calc?.multiple != null ? `${calc.multiple.toFixed(1)}×` : '—'],
-          ...(calc?.dividends != null ? [
-            ['Bagi hasil 5 thn (dividen)', idr(calc.dividends)],
-            ['Total manfaat (saham + dividen)', calc.worth != null ? idr(calc.worth + calc.dividends) : '—'],
+          ['Porsi dalam pool penyerta', calc ? pct(calc.porsi) : '—'],
+          ['Pokok kembali (akhir akad)', calc ? idr(calc.pokok) : '—'],
+          ...(calc?.bagiHasil != null ? [
+            ['Proyeksi bagi hasil 5 thn', idr(calc.bagiHasil)],
+            ['Total pengembalian', calc.total != null ? idr(calc.total) : '—'],
           ] : []),
         ].map(([l, v]) => (
           <div key={l as string} className="rounded-xl bg-slate-50 dark:bg-white/5 p-3 text-center">
@@ -96,7 +96,9 @@ function Calculator({ vars, projection }: { vars: Record<string, number | string
         ))}
       </div>
       <p className="text-[11px] text-slate-400 dark:text-white/40">
-        Proyeksi bersifat ilustratif, bukan janji imbal hasil.{calc?.dividends != null && ' Dividen hanya dibagikan dari laba bersih setelah akumulasi rugi tahun-tahun awal tertutup, dan bila RUPS memutuskan; dilusi pendanaan berikutnya belum diperhitungkan.'}
+        Proyeksi bersifat ilustratif, bukan janji imbal hasil. Dalam syirkah, laba dibagi menurut nisbah
+        yang disepakati dan kerugian ditanggung pemilik modal secara proporsional — pokok Anda tidak
+        dijamin oleh siapa pun; tidak ada bagi hasil sebelum akumulasi rugi tahun-tahun awal tertutup.
       </p>
     </div>
   );
@@ -143,13 +145,12 @@ export function InvestSections({ data }: { data: InvestPayload }) {
             return (
               <div key={i} className={card}>
                 {c.title && <h2 className={h2}>{c.title}</h2>}
-                <div className={`grid grid-cols-2 gap-3 ${stats.dividends?.total != null ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
+                <div className={`grid grid-cols-2 gap-3 ${stats.bagiHasilPoolTotal != null ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                   {[
-                    ['Investasi', idr(num(vars.investmentAmount))],
-                    ['Pre-money', idr(num(vars.preMoneyValuation))],
-                    ['Equity ditawarkan', pct(stats.equityPercent)],
-                    ['Post-money', idr(stats.postMoney)],
-                    ...(stats.dividends?.total != null ? [['Proyeksi bagi hasil 5 thn', idr(stats.dividends.total)]] : []),
+                    ['Kebutuhan modal', idr(stats.kebutuhanModal)],
+                    ['Nisbah penyerta', pct(stats.nisbahPenyerta)],
+                    ['Sisa untuk usaha', stats.nisbahPenyerta != null ? pct(100 - stats.nisbahPenyerta) : '—'],
+                    ...(stats.bagiHasilPoolTotal != null ? [['Proyeksi bagi hasil pool 5 thn', idr(stats.bagiHasilPoolTotal)]] : []),
                   ].map(([l, v]) => (
                     <div key={l as string} className="rounded-xl bg-blue-50 dark:bg-blue-500/10 p-3 text-center">
                       <p className="text-[11px] text-slate-500 dark:text-white/50">{l}</p>
@@ -169,7 +170,7 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                     <thead>
                       <tr className="text-left text-xs text-slate-400 dark:text-white/40 border-b border-slate-100 dark:border-white/10">
                         <th className="py-2 pr-3">Tahun</th><th className="pr-3">Pengguna</th><th className="pr-3">Premium</th><th className="pr-3">Langganan</th><th className="pr-3">Iklan</th><th className={withProfit ? 'pr-3' : ''}>Total</th>
-                        {withProfit && <><th className="pr-3">Laba bersih</th><th>Dividen dibagikan</th></>}
+                        {withProfit && <><th className="pr-3">Laba bersih</th><th>Bagi hasil penyerta</th></>}
                       </tr>
                     </thead>
                     <tbody>
@@ -184,7 +185,7 @@ export function InvestSections({ data }: { data: InvestPayload }) {
                           {withProfit && (
                             <>
                               <td className={`pr-3 ${y.netProfit != null && y.netProfit < 0 ? 'text-red-500' : ''}`}>{idr(y.netProfit)}</td>
-                              <td>{idr(y.dividendPool)}</td>
+                              <td>{idr(y.bagiHasilPool)}</td>
                             </>
                           )}
                         </tr>
@@ -217,7 +218,7 @@ export function InvestSections({ data }: { data: InvestPayload }) {
           case 'calculator':
             return (
               <div key={i} className={card}>
-                <h2 className={h2}>{c.title ?? 'Kalkulator Investasi'}</h2>
+                <h2 className={h2}>{c.title ?? 'Kalkulator Penyertaan'}</h2>
                 <Calculator vars={vars} projection={stats.projection} />
               </div>
             );
@@ -270,7 +271,10 @@ export function InvestSections({ data }: { data: InvestPayload }) {
               <div key={i} className={card + ' text-center'}>
                 {c.title && <h2 className={h2}>{c.title}</h2>}
                 {c.body && <p className="text-sm text-slate-500 dark:text-white/60 mb-3">{c.body}</p>}
-                {c.email && <a href={`mailto:${c.email}`} className="inline-block rounded-xl bg-blue-600 text-white px-6 py-2.5 text-sm font-medium hover:bg-blue-700">{c.buttonLabel ?? 'Hubungi Kami'}</a>}
+                {/* KP-15 — href internal (mis. jalur koperasi) didahulukan dari mailto */}
+                {c.href ? (
+                  <a href={c.href} className="inline-block rounded-xl bg-emerald-600 text-white px-6 py-2.5 text-sm font-medium hover:bg-emerald-700">{c.buttonLabel ?? 'Selengkapnya'}</a>
+                ) : c.email && <a href={`mailto:${c.email}`} className="inline-block rounded-xl bg-blue-600 text-white px-6 py-2.5 text-sm font-medium hover:bg-blue-700">{c.buttonLabel ?? 'Hubungi Kami'}</a>}
               </div>
             );
           default:

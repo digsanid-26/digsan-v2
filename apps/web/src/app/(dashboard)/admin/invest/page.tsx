@@ -35,8 +35,8 @@ export default function AdminInvestPage() {
     <div className="max-w-4xl space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Halaman Investasi</h1>
-          <p className="text-sm text-slate-500 dark:text-white/50">Penawaran investasi privat per investor — hanya akun tercantum yang bisa membuka.</p>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Halaman Penyertaan</h1>
+          <p className="text-sm text-slate-500 dark:text-white/50">Penawaran penyertaan bagi-hasil privat per penyerta — hanya akun tercantum yang bisa membuka.</p>
         </div>
         <button onClick={() => setCreating(true)} className={btnPrimary + ' flex items-center gap-2'}><Plus size={16} /> Halaman Baru</button>
       </div>
@@ -51,7 +51,7 @@ export default function AdminInvestPage() {
                 <span className={`text-[10px] px-1.5 py-0.5 rounded ${STATUS[p.status]?.[1]}`}>{STATUS[p.status]?.[0] ?? p.status}</span>
               </div>
               <p className="text-xs text-slate-400 dark:text-white/40 mt-0.5">
-                /invest/{p.slug} · {p._count.sections} section · {p._count.access} investor
+                /invest/{p.slug} · {p._count.sections} section · {p._count.access} penyerta
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -60,7 +60,7 @@ export default function AdminInvestPage() {
             </div>
           </div>
         ))}
-        {data && data.length === 0 && <p className="text-sm text-slate-400 dark:text-white/40">Belum ada halaman investasi.</p>}
+        {data && data.length === 0 && <p className="text-sm text-slate-400 dark:text-white/40">Belum ada halaman penyertaan.</p>}
       </div>
 
       {creating && (
@@ -70,15 +70,15 @@ export default function AdminInvestPage() {
               <h2 className="font-semibold text-slate-900 dark:text-white">Halaman Baru</h2>
               <button onClick={() => setCreating(false)}><X size={18} className="text-slate-400" /></button>
             </div>
-            <div><label className={labelCls}>Judul *</label><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Penawaran Seri A — Investor X" /></div>
-            <div><label className={labelCls}>Slug * (huruf kecil, angka, strip)</label><input className={inputCls} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} placeholder="seri-a-investor-x" /></div>
+            <div><label className={labelCls}>Judul *</label><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Penyertaan Unit Usaha X" /></div>
+            <div><label className={labelCls}>Slug * (huruf kecil, angka, strip)</label><input className={inputCls} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} placeholder="penyertaan-unit-x" /></div>
             <div>
               <label className={labelCls}>Gandakan dari (opsional)</label>
               <select className={inputCls} value={form.copyFrom} onChange={(e) => setForm({ ...form, copyFrom: e.target.value })}>
                 <option value="">— mulai kosong —</option>
                 {(data ?? []).map((p) => <option key={p.id} value={p.slug}>{p.title} (/{p.slug})</option>)}
               </select>
-              <p className="text-xs text-slate-400 dark:text-white/40 mt-1">Menyalin semua section dan variabel — cara cepat membuat penawaran per investor.</p>
+              <p className="text-xs text-slate-400 dark:text-white/40 mt-1">Menyalin semua section dan variabel — cara cepat membuat penawaran per penyerta.</p>
             </div>
             {error && <p className="text-sm text-red-500">{error}</p>}
             <div className="flex justify-end gap-2 pt-1">

@@ -1,9 +1,10 @@
 /**
- * INV-10 — one-time seed (NOT a migration): create the `template` investment
- * page whose structure mirrors docs/investor/*.md. Narrative sections carry
- * the documents' markdown so an admin starts from real content; variable-driven
- * sections (stats/projection/useOfFunds/calculator) ship empty — they render
- * "—" until the admin fills the Variables tab.
+ * KP-15 — one-time seed (NOT a migration): create the syirkah participation
+ * template page. Replaces the old equity/PT template entirely — narrative is
+ * written inline (tidak lagi membaca docs/investor yang berbahasa penawaran saham).
+ *
+ * Variable-driven sections (stats/projection/useOfFunds/calculator) ship empty —
+ * they render "—" until the admin fills the Variables tab.
  *
  * Idempotent: does nothing if the slug already exists.
  *
@@ -31,13 +32,11 @@ for (const envPath of envCandidates) {
 import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
-const SLUG = process.argv[2] || 'template';
-const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs', 'investor');
+const SLUG = process.argv[2] || 'template-penyertaan';
 
 const KNOWN_VARS: [string, string][] = [
-  ['investmentAmount', 'money'],
-  ['preMoneyValuation', 'money'],
-  ['futureValuationY5', 'money'],
+  ['kebutuhanModal', 'money'],
+  ['nisbahPenyerta', 'percent'],
   ['usersY1', 'number'], ['usersY2', 'number'], ['usersY3', 'number'], ['usersY4', 'number'], ['usersY5', 'number'],
   ['conversionRate', 'percent'],
   ['premiumPrice', 'money'],
@@ -45,38 +44,45 @@ const KNOWN_VARS: [string, string][] = [
   ['clanPrice', 'money'],
   ['adImpressionsPerUser', 'number'],
   ['cpmRate', 'money'],
+  ['netMarginY1', 'percent'], ['netMarginY2', 'percent'], ['netMarginY3', 'percent'], ['netMarginY4', 'percent'], ['netMarginY5', 'percent'],
   ['useOfFunds.product', 'percent'],
   ['useOfFunds.marketing', 'percent'],
   ['useOfFunds.operations', 'percent'],
   ['useOfFunds.reserve', 'percent'],
 ];
 
-const FILE_TITLES: Record<string, string> = {
-  '01-pitch-deck.md': 'Ringkasan Eksekutif',
-  '02-business-plan.md': 'Rencana Bisnis',
-  '03-financial-projections.md': 'Proyeksi Keuangan',
-  '04-market-analysis.md': 'Analisis Pasar',
-  '05-go-to-market.md': 'Strategi Go-to-Market',
-  '06-product-overview.md': 'Gambaran Produk',
-  '07-team.md': 'Tim',
-  '08-risk-analysis.md': 'Analisis Risiko',
-  '09-investment-proposal.md': 'Penawaran Investasi',
-  '10-faq.md': 'Pertanyaan Umum',
-};
+const NARASI_AKAD = `## Apa yang ditawarkan
 
-/** Strip markdown tables — the safe renderer has no table support; pipe rows
-    become bullet lines so no information is lost. */
-function tablesToBullets(md: string): string {
-  return md
-    .split('\n')
-    .filter((line) => !/^\s*\|[\s:-]+\|/.test(line)) // drop |---|---| separators
-    .map((line) => {
-      if (!/^\s*\|.*\|\s*$/.test(line)) return line;
-      const cells = line.split('|').map((c) => c.trim()).filter(Boolean);
-      return cells.length ? `- ${cells.join(' — ')}` : '';
-    })
-    .join('\n');
-}
+Unit usaha ini membuka **penyertaan modal bagi-hasil (syirkah)** — bukan penjualan saham, bukan penempatan dana berimbal hasil tetap.
+
+Dalam syirkah:
+
+- Anda menyertakan modal ke dalam usaha yang dijalankan di bawah koperasi.
+- **Laba dibagi menurut nisbah** yang disepakati di muka — angkanya tertera di term sheet, bukan janji petugas.
+- **Kerugian ditanggung pemilik modal secara proporsional** sesuai bagian masing-masing. Tidak ada yang menjamin pokok Anda.
+- Pokok penyertaan kembali di akhir akad sesuai ketentuan — ia tidak "tumbuh" dengan sendirinya seperti klaim investasi pada umumnya.
+
+## Mengapa lewat koperasi
+
+Penyertaan ini berjalan di jalur **anggota koperasi** — sesuai prinsip kekeluargaan: usaha dimiliki bersama, hasil dibagi adil menurut akad, dan pembukuan terbuka kepada yang berhak. Tidak ada janji keuntungan tetap, tidak ada skema yang mengambil dari anggota baru untuk membayar anggota lama.
+
+## Sebelum memutuskan
+
+- Baca seluruh dokumen ini, termasuk bagian risiko — ditulis jujur, bukan sekadar formalitas.
+- Gunakan kalkulator penyertaan untuk melihat proyeksi — ingat bahwa proyeksi adalah penjumlahan dari asumsi, bukan janji.
+- Salurkan pertanyaan lewat jalur koperasi; jawaban tertulis tercatat.`;
+
+const NARASI_TRANSPARANSI = `## Hak Anda sebagai penyerta
+
+- Laporan hasil usaha per periode, dengan angka yang dapat dibandingkan dengan pembukuan.
+- Bagi hasil yang dikonfirmasi dua pihak — Anda berhak menolak angka yang tidak Anda kenali.
+- Penjelasan bila satu tahun tidak ada bagi hasil: dalam syirkah, laba tidak dibagikan sebelum akumulasi rugi tahun-tahun awal tertutup. Ini bukan penundaan — ini memang akadnya.
+
+## Kewajiban kami sebagai pengelola
+
+- Menjalankan usaha dengan amanah dan tercatat.
+- Tidak menjanjikan angka di luar dokumen ini.
+- Membuka pembukuan kepada yang berhak sesuai aturan koperasi.`;
 
 async function main() {
   const existing = await prisma.investPage.findUnique({ where: { slug: SLUG } });
@@ -85,42 +91,47 @@ async function main() {
     return;
   }
 
-  const sections: { type: string; sortOrder: number; hidden: boolean; config: object }[] = [];
   let order = 0;
-
-  sections.push({
-    type: 'hero', sortOrder: order++, hidden: false,
-    config: { headline: 'Digsan — Platform Keluarga Indonesia', subheadline: 'Dokumen penawaran investasi — rahasia, khusus penerima.' },
-  });
-
-  const files = fs.existsSync(DOCS_DIR) ? fs.readdirSync(DOCS_DIR).filter((f) => /^\d+-.*\.md$/.test(f)).sort() : [];
-  for (const file of files) {
-    const raw = fs.readFileSync(path.join(DOCS_DIR, file), 'utf8');
-    sections.push({
-      type: 'narrative', sortOrder: order++, hidden: false,
-      config: { title: FILE_TITLES[file] ?? file.replace(/^\d+-/, '').replace(/\.md$/, ''), body: tablesToBullets(raw) },
-    });
-    // After the financial projections doc, insert the computed sections.
-    if (file.startsWith('03')) {
-      sections.push({ type: 'stats', sortOrder: order++, hidden: false, config: { title: 'Iktisar Penawaran' } });
-      sections.push({
-        type: 'keyvalue', sortOrder: order++, hidden: false,
-        config: {
-          title: 'Term Sheet',
-          rows: [
-            { label: 'Besar investasi', key: 'investmentAmount', value: '' },
-            { label: 'Valuasi pre-money', key: 'preMoneyValuation', value: '' },
-            { label: 'Instrumen', key: '', value: 'Saham biasa / SAFE — sesuai kesepakatan' },
-          ],
-        },
-      });
-      sections.push({ type: 'projection', sortOrder: order++, hidden: false, config: { title: 'Proyeksi 5 Tahun' } });
-      sections.push({ type: 'useOfFunds', sortOrder: order++, hidden: false, config: { title: 'Penggunaan Dana' } });
-      sections.push({ type: 'calculator', sortOrder: order++, hidden: false, config: { title: 'Kalkulator Investasi' } });
-    }
-  }
-
-  sections.push({ type: 'contact', sortOrder: order++, hidden: false, config: { title: 'Tertarik?', body: 'Hubungi tim Digsan untuk membahas penawaran ini lebih lanjut.', email: 'invest@digsan.id', buttonLabel: 'Hubungi Kami' } });
+  const sections = [
+    {
+      type: 'hero', sortOrder: order++, hidden: false,
+      config: { headline: 'Penyertaan Bagi-Hasil Kekeluargaan', subheadline: 'Penawaran syirkah unit usaha koperasi — rahasia, khusus penerima.' },
+    },
+    { type: 'narrative', sortOrder: order++, hidden: false, config: { title: 'Akad & Prinsip', body: NARASI_AKAD } },
+    { type: 'stats', sortOrder: order++, hidden: false, config: { title: 'Iktisar Penawaran' } },
+    {
+      type: 'keyvalue', sortOrder: order++, hidden: false,
+      config: {
+        title: 'Term Sheet',
+        rows: [
+          { label: 'Kebutuhan modal penyertaan', key: 'kebutuhanModal', value: '' },
+          { label: 'Nisbah untuk penyerta (kolektif)', key: 'nisbahPenyerta', value: '' },
+          { label: 'Akad', key: '', value: 'Syirkah — bagi hasil menurut nisbah, rugi ditanggung proporsional modal' },
+          { label: 'Pokok penyertaan', key: '', value: 'Kembali di akhir akad sesuai ketentuan — tidak tumbuh dengan sendirinya' },
+          { label: 'Jalur kepesertaan', key: '', value: 'Anggota koperasi — bukan pembelian saham' },
+        ],
+      },
+    },
+    { type: 'projection', sortOrder: order++, hidden: false, config: { title: 'Proyeksi 5 Tahun (ilustratif, bukan janji)' } },
+    { type: 'useOfFunds', sortOrder: order++, hidden: false, config: { title: 'Penggunaan Dana' } },
+    { type: 'calculator', sortOrder: order++, hidden: false, config: { title: 'Kalkulator Penyertaan' } },
+    { type: 'narrative', sortOrder: order++, hidden: false, config: { title: 'Hak & Kewajiban', body: NARASI_TRANSPARANSI } },
+    {
+      type: 'risk', sortOrder: order++, hidden: false,
+      config: {
+        title: 'Risiko — ditulis jujur',
+        items: [
+          { risk: 'Usaha merugi — kerugian ditanggung pemilik modal secara proporsional, termasuk Anda', mitigation: 'proyeksi memakai margin konservatif dan rugi tahun awal diakui terbuka' },
+          { risk: 'Tidak ada bagi hasil di tahun-tahun awal — rugi harus tertutup lebih dulu sesuai akad', mitigation: 'rantai saldo laba ditampilkan apa adanya di tabel proyeksi' },
+          { risk: 'Pokok tidak dijamin siapa pun — berbeda dengan simpanan berjangka', mitigation: 'hanya sertakan dana yang memang ikhlas untuk usaha' },
+        ],
+      },
+    },
+    {
+      type: 'contact', sortOrder: order++, hidden: false,
+      config: { title: 'Tertarik?', body: 'Penyertaan berjalan lewat jalur anggota koperasi. Mulai dari halaman Koperasi — pengurus akan menghubungi Anda untuk akad tertulis.', href: '/koperasi', buttonLabel: 'Lewat Jalur Koperasi' },
+    },
+  ];
 
   let admin = await prisma.user.findFirst({
     where: { userRoles: { some: { role: { name: { in: ['admin', 'super_admin'] } } } } },
@@ -135,7 +146,7 @@ async function main() {
   const page = await prisma.investPage.create({
     data: {
       slug: SLUG,
-      title: 'Template Penawaran Investasi',
+      title: 'Template Penawaran Penyertaan',
       status: 'DRAFT',
       createdById: admin.id,
       sections: { create: sections },
@@ -144,7 +155,7 @@ async function main() {
   });
 
   console.log(`Template dibuat: id=${page.id} slug=/${SLUG} — ${sections.length} section, ${KNOWN_VARS.length} variabel kosong.`);
-  console.log('Buka /admin/invest untuk mengisi variabel, lalu terbitkan dan gandakan per investor.');
+  console.log('Buka /admin/invest untuk mengisi variabel, lalu terbitkan dan gandakan per penyerta.');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());

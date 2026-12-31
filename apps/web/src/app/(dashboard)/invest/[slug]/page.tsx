@@ -23,7 +23,7 @@ export default function InvestDetailPage({ params }: { params: Promise<{ slug: s
   return (
     <div className="max-w-3xl mx-auto py-10 px-4 space-y-6">
       <div>
-        <p className="text-xs text-slate-400 dark:text-white/40 uppercase tracking-wide">Dokumen rahasia — khusus penerima</p>
+        <p className="text-xs text-slate-400 dark:text-white/40 uppercase tracking-wide">Penawaran penyertaan — khusus penerima</p>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{data.title}</h1>
       </div>
       <InvestSections data={data} />

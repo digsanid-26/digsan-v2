@@ -1,9 +1,19 @@
 /**
- * INV-02 — pure calculation core for investment pages. The SAME module runs
- * on the server (statistics shown as-is) and in the browser (interactive
- * calculator), so figures can never disagree. Every function is total:
- * missing or invalid input yields null/empty cells, never NaN or throws —
- * a half-filled page must still render.
+ * KP-15 — pure calculation core for participation pages (penyertaan bagi-hasil
+ * kekeluargaan). Migrated from the old equity/PT framing: there is NO share
+ * valuation, NO equity appreciation, NO dividends here. In a syirkah the
+ * participant contributes capital to a venture, profit is shared per the
+ * agreed nisbah, losses are borne by capital proportionally, and the principal
+ * returns at the end of the akad — it never "grows" by itself.
+ *
+ * The SAME module runs on the server (statistics shown as-is) and in the
+ * browser (interactive calculator), so figures can never disagree. Every
+ * function is total: missing or invalid input yields null/empty cells, never
+ * NaN or throws — a half-filled page must still render.
+ *
+ * Honesty rules kept from the old model (they are entity-agnostic):
+ * - nothing is shared until losses of earlier years are covered;
+ * - a missing margin breaks the chain instead of guessing.
  */
 
 export type VariableKind = 'money' | 'percent' | 'number' | 'text' | 'date';
@@ -31,15 +41,12 @@ const num = (vars: Map<string, number | string>, key: string): number | null => 
   return typeof v === 'number' ? v : null;
 };
 
-/** Equity fraction an investment buys: amount / (preMoney + amount). */
-export function equityForInvestment(amount: number | null, preMoney: number | null): number | null {
-  if (amount == null || preMoney == null || amount <= 0 || preMoney < 0) return null;
-  return amount / (preMoney + amount);
-}
-
-export function postMoneyValuation(amount: number | null, preMoney: number | null): number | null {
-  if (amount == null || preMoney == null) return null;
-  return preMoney + amount;
+/** Fraction of the participation pool a contribution represents: amount / poolTarget.
+ * In syirkah this fraction only decides how the penyerta PROFIT pool is split —
+ * it is not ownership and it does not appreciate. */
+export function poolShareForContribution(amount: number | null, poolTarget: number | null): number | null {
+  if (amount == null || poolTarget == null || amount <= 0 || poolTarget <= 0) return null;
+  return amount / poolTarget;
 }
 
 export interface FundsAllocation { category: string; percent: number; amount: number }
@@ -56,18 +63,6 @@ export function fundsAllocation(vars: Map<string, number | string>, amount: numb
   return out;
 }
 
-/** Projection of what an equity stake is worth at a future valuation, and the multiple. */
-export function roiProjection(
-  amount: number | null,
-  preMoney: number | null,
-  futureValuation: number | null,
-): { equityFraction: number; value: number; multiple: number } | null {
-  const eq = equityForInvestment(amount, preMoney);
-  if (eq == null || futureValuation == null || amount == null || amount <= 0) return null;
-  const value = eq * futureValuation;
-  return { equityFraction: eq, value, multiple: value / amount };
-}
-
 export interface YearProjection {
   year: number;
   users: number | null;
@@ -77,8 +72,8 @@ export interface YearProjection {
   totalRevenue: number | null;
   /** totalRevenue × netMarginY{y}/100 — negative in loss years. */
   netProfit: number | null;
-  /** Part of the year's profit paid out to ALL shareholders (see projectYears). */
-  dividendPool: number | null;
+  /** Part of the year's profit shared with ALL participants collectively (see projectYears). */
+  bagiHasilPool: number | null;
   /** Retained earnings (saldo laba) at year end, after the payout. */
   retainedEarnings: number | null;
 }
@@ -89,10 +84,11 @@ export interface YearProjection {
  *   subscriptionRevenue(y) = premiumUsers(y) × premiumPrice × 12   (+ clanUsers × clanPrice × 12 when present)
  *   adRevenue(y)           = users(y) × adImpressionsPerUser × cpm/1000 × 12   (when both present)
  *   netProfit(y)           = totalRevenue(y) × netMarginY{y}/100                (when the margin is present)
- *   dividendPool(y)        = distributable(y) × dividendPayout/100
- * where distributable(y) = max(0, min(netProfit(y), retained + netProfit(y))): a
- * company may only pay dividends from positive retained earnings (UU 40/2007
- * Pasal 71 ayat 3), so early-year losses must be covered before anything is shared.
+ *   bagiHasilPool(y)       = distributable(y) × nisbahPenyerta/100
+ * where distributable(y) = max(0, min(netProfit(y), retained + netProfit(y))):
+ * in syirkah losses are borne by capital — nothing is shared until losses of
+ * earlier years are covered, exactly because participants must never receive
+ * "profit" that is actually their own capital returning.
  */
 export function projectYears(vars: Map<string, number | string>): YearProjection[] {
   const conv = num(vars, 'conversionRate');
@@ -101,7 +97,7 @@ export function projectYears(vars: Map<string, number | string>): YearProjection
   const clanPrice = num(vars, 'clanPrice');
   const impPerUser = num(vars, 'adImpressionsPerUser');
   const cpm = num(vars, 'cpmRate');
-  const payout = num(vars, 'dividendPayout');
+  const nisbah = num(vars, 'nisbahPenyerta');
   let retained = 0;
   let retainedKnown = true;
   const out: YearProjection[] = [];
@@ -121,30 +117,43 @@ export function projectYears(vars: Map<string, number | string>): YearProjection
     // A year without a profit figure breaks the retained-earnings chain: later
     // payouts can no longer be computed honestly, so they stay empty.
     if (netProfit == null) retainedKnown = false;
-    let dividendPool: number | null = null;
+    let bagiHasilPool: number | null = null;
     let retainedEarnings: number | null = null;
     if (retainedKnown && netProfit != null) {
       const distributable = Math.max(0, Math.min(netProfit, retained + netProfit));
-      dividendPool = payout != null ? (distributable * payout) / 100 : 0;
-      retained += netProfit - dividendPool;
+      bagiHasilPool = nisbah != null ? (distributable * nisbah) / 100 : 0;
+      retained += netProfit - bagiHasilPool;
       retainedEarnings = retained;
-      if (payout == null) dividendPool = null;
+      if (nisbah == null) bagiHasilPool = null;
     }
     out.push({
       year: y, users, premiumUsers,
       subscriptionRevenue: subscription,
       adRevenue: ad,
       totalRevenue: total,
-      netProfit, dividendPool, retainedEarnings,
+      netProfit, bagiHasilPool, retainedEarnings,
     });
   }
   return out;
 }
 
-/** An equity stake's share of the projected payouts: per year and 5-year total
-    (null when no payout could be computed). Assumes no later dilution. */
-export function dividendsForStake(equityFraction: number | null, years: YearProjection[]): { perYear: (number | null)[]; total: number | null } {
-  const perYear = years.map((y) => (equityFraction != null && y.dividendPool != null ? equityFraction * y.dividendPool : null));
+/**
+ * A participant's share of the projected profit pools: per year and 5-year total
+ * (null when no pool could be computed). poolFraction = their contribution ÷
+ * the total participation pool — profit only, never principal.
+ */
+export function bagiHasilForShare(poolFraction: number | null, years: YearProjection[]): { perYear: (number | null)[]; total: number | null } {
+  const perYear = years.map((y) => (poolFraction != null && y.bagiHasilPool != null ? poolFraction * y.bagiHasilPool : null));
   const known = perYear.filter((v): v is number => v != null);
   return { perYear, total: known.length ? known.reduce((a, b) => a + b, 0) : null };
+}
+
+/**
+ * Total pengembalian jujur untuk penyerta: pokok kembali UTUH (dalam syirkah
+ * pokok tidak tumbuh dengan sendirinya) plus akumulasi bagi hasil proyeksi.
+ * Bukan janji — hanya penjumlahan dari asumsi yang tertera.
+ */
+export function totalPengembalian(pokok: number | null, bagiHasilTotal: number | null): number | null {
+  if (pokok == null) return null;
+  return pokok + (bagiHasilTotal ?? 0);
 }

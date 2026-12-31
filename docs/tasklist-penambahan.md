@@ -576,7 +576,7 @@ Rancangan induk: `docs/build-fitur-investasi-kekeluarga.md` (model "Keluarga Usa
 
 #### Tahap 4 — Integrasi ekosistem
 
-- [ ] **KP-15 — Migrasi `/invest`.** Bahasa penawaran investasi bermigrasi ke penyertaan bagi-hasil kekeluargaan; minat yang masuk diarahkan ke jalur anggota koperasi. **DoD:** tidak ada lagi bahasa "saham/PT" di halaman investasi.
+- [x] **KP-15 — Migrasi `/invest`.** Bahasa penawaran investasi bermigrasi ke penyertaan bagi-hasil kekeluargaan; minat yang masuk diarahkan ke jalur anggota koperasi. **DoD:** tidak ada lagi bahasa "saham/PT" di halaman investasi.
 - [ ] **KP-16 — PM → anak usaha.** Usaha binaan Permodalan yang lolos checklist badan hukum koperasi/anak usaha otomatis tercatat sebagai `CoopUnit`. **DoD:** satu pintu data, tidak ada duplikasi register.
 - [ ] **KP-17 — Uji & dokumentasi.** E2e: daftar → simpanan → RAT → akad → SHU → waris. Panduan anggota & pengurus. **DoD:** suite lulus.
 

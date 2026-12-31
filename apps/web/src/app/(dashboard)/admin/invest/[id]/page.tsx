@@ -18,9 +18,8 @@ const SECTION_TYPES: [string, string][] = [
 const TYPE_LABEL = Object.fromEntries(SECTION_TYPES);
 
 const KNOWN_VARS: [string, string, string][] = [
-  ['investmentAmount', 'money', 'Besar investasi yang ditawarkan (Rp)'],
-  ['preMoneyValuation', 'money', 'Valuasi pre-money (Rp)'],
-  ['futureValuationY5', 'money', 'Valuasi target tahun ke-5 — untuk kalkulator (Rp)'],
+  ['kebutuhanModal', 'money', 'Total modal penyertaan yang dihimpun (Rp)'],
+  ['nisbahPenyerta', 'percent', 'Nisbah bagi hasil untuk penyerta kolektif (% dari laba yang dapat dibagi)'],
   ['usersY1', 'number', 'Pengguna tahun ke-1'], ['usersY2', 'number', 'Pengguna tahun ke-2'],
   ['usersY3', 'number', 'Pengguna tahun ke-3'], ['usersY4', 'number', 'Pengguna tahun ke-4'],
   ['usersY5', 'number', 'Pengguna tahun ke-5'],
@@ -35,7 +34,6 @@ const KNOWN_VARS: [string, string, string][] = [
   ['netMarginY3', 'percent', 'Margin laba bersih tahun 3 (%)'],
   ['netMarginY4', 'percent', 'Margin laba bersih tahun 4 (%)'],
   ['netMarginY5', 'percent', 'Margin laba bersih tahun 5 (%)'],
-  ['dividendPayout', 'percent', 'Porsi laba bersih yang dibagikan sebagai dividen (%) — hanya setelah rugi awal tertutup'],
   ['useOfFunds.product', 'percent', 'Alokasi produk (%)'],
   ['useOfFunds.marketing', 'percent', 'Alokasi pemasaran (%)'],
   ['useOfFunds.operations', 'percent', 'Alokasi operasional (%)'],
@@ -134,7 +132,7 @@ function SectionsTab({ id, page, refetch }: { id: string; page: any; refetch: ()
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-slate-400 dark:text-white/40">Susun section — urutan di sini adalah urutan tampil ke investor.</p>
+        <p className="text-xs text-slate-400 dark:text-white/40">Susun section — urutan di sini adalah urutan tampil ke penyerta.</p>
         <div className="flex gap-2 items-center">
           <select className={inputCls + ' !w-auto !py-1.5 text-xs'} value="" onChange={(e) => {
             if (!e.target.value) return;
@@ -236,7 +234,7 @@ function SectionEditor({ section, onCfg }: { section: any; onCfg: (p: any) => vo
       return (
         <div className="space-y-2">
           <Field label="Judul" value={c.title ?? ''} onChange={(v) => onCfg({ title: v })} />
-          <PairsEditor label="Baris — isi Value langsung, atau Key variabel (mis. investmentAmount) agar diambil dari tab Variabel" items={c.rows ?? []} keys={[['label', 'Label'], ['value', 'Value'], ['key', 'Key variabel (opsional)']]} onChange={(v) => onCfg({ rows: v })} />
+          <PairsEditor label="Baris — isi Value langsung, atau Key variabel (mis. kebutuhanModal) agar diambil dari tab Variabel" items={c.rows ?? []} keys={[['label', 'Label'], ['value', 'Value'], ['key', 'Key variabel (opsional)']]} onChange={(v) => onCfg({ rows: v })} />
         </div>
       );
     case 'risk':
@@ -410,7 +408,7 @@ function AccessTab({ id, page, refetch }: { id: string; page: any; refetch: () =
   return (
     <div className="space-y-4 max-w-lg">
       <p className="text-xs text-slate-400 dark:text-white/40">
-        Hanya akun tercantum yang bisa membuka halaman ini — orang lain mendapat 404, seolah halaman tidak ada. Bila email belum punya akun, akun investor baru dibuat dan password awalnya tampil <strong>sekali</strong>.
+        Hanya akun tercantum yang bisa membuka halaman ini — orang lain mendapat 404, seolah halaman tidak ada. Bila email belum punya akun, akun penyerta baru dibuat dan password awalnya tampil <strong>sekali</strong>.
       </p>
 
       {issued && (
@@ -424,7 +422,7 @@ function AccessTab({ id, page, refetch }: { id: string; page: any; refetch: () =
       )}
 
       <div className={cardCls + ' space-y-2'}>
-        <Field label="Email investor *" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="investor@example.com" />
+        <Field label="Email penyerta *" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="penyerta@example.com" />
         <div className="grid grid-cols-2 gap-2">
           <Field label="Nama (untuk akun baru)" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
           <Field label="Password awal (opsional)" value={form.password} onChange={(v) => setForm({ ...form, password: v })} placeholder="otomatis bila kosong" />
@@ -445,7 +443,7 @@ function AccessTab({ id, page, refetch }: { id: string; page: any; refetch: () =
             <button onClick={async () => { if (confirm(`Cabut akses ${a.user?.email}?`)) { await request(`/admin/invest/access/${a.id}`, { method: 'DELETE' }); refetch(); } }} className={btnDanger}>Cabut</button>
           </div>
         ))}
-        {(page.access ?? []).length === 0 && <p className="text-sm text-slate-400 dark:text-white/40">Belum ada investor yang tercantum.</p>}
+        {(page.access ?? []).length === 0 && <p className="text-sm text-slate-400 dark:text-white/40">Belum ada penyerta yang tercantum.</p>}
       </div>
     </div>
   );
@@ -459,7 +457,7 @@ function PreviewTab({ id }: { id: string }) {
   if (error || !data) return <p className="text-sm text-red-500">{error ?? 'Gagal memuat'}</p>;
   return (
     <div className="space-y-4">
-      <p className="text-xs text-slate-400 dark:text-white/40">Persis seperti yang dilihat investor — termasuk nilai terhitung.</p>
+      <p className="text-xs text-slate-400 dark:text-white/40">Persis seperti yang dilihat penyerta — termasuk nilai terhitung.</p>
       <InvestSections data={data} />
     </div>
   );

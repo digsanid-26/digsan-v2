@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
-import { castVariables, equityForInvestment, postMoneyValuation, fundsAllocation, projectYears, dividendsForStake, type RawVariable } from './invest-calc.util';
+import { castVariables, poolShareForContribution, fundsAllocation, projectYears, bagiHasilForShare, type RawVariable } from './invest-calc.util';
 
 const ADMIN = ['admin', 'super_admin'];
 const VARIABLE_KINDS = ['money', 'percent', 'number', 'text', 'date'];
@@ -54,9 +54,10 @@ export class InvestService {
   /** Sections + variables + server-computed statistics in one render payload. */
   private renderPage(page: { sections: { type: string; sortOrder: number; hidden: boolean; config: unknown }[]; variables: RawVariable[]; title: string; slug: string }) {
     const vars = castVariables(page.variables);
-    const amount = typeof vars.get('investmentAmount') === 'number' ? (vars.get('investmentAmount') as number) : null;
-    const preMoney = typeof vars.get('preMoneyValuation') === 'number' ? (vars.get('preMoneyValuation') as number) : null;
-    const equity = equityForInvestment(amount, preMoney);
+    // KP-15 — syirkah: tidak ada valuasi/equity. Kebutuhan modal adalah besarnya
+    // pool penyertaan; nisbah menentukan bagian laba untuk penyerta kolektif.
+    const amount = typeof vars.get('kebutuhanModal') === 'number' ? (vars.get('kebutuhanModal') as number) : null;
+    const nisbah = typeof vars.get('nisbahPenyerta') === 'number' ? (vars.get('nisbahPenyerta') as number) : null;
     const projection = projectYears(vars);
     return {
       slug: page.slug,
@@ -65,12 +66,12 @@ export class InvestService {
       variables: Object.fromEntries(vars),
       variableKinds: Object.fromEntries(page.variables.map((v) => [v.key, v.kind])),
       stats: {
-        equityFraction: equity,
-        equityPercent: equity != null ? equity * 100 : null,
-        postMoney: postMoneyValuation(amount, preMoney),
+        kebutuhanModal: amount,
+        nisbahPenyerta: nisbah,
+        // proyeksi bagi hasil penyerta kolektif bila pool terpenuhi 100%
+        bagiHasilPoolTotal: bagiHasilForShare(1, projection).total,
         funds: fundsAllocation(vars, amount),
         projection,
-        dividends: dividendsForStake(equity, projection),
       },
     };
   }
