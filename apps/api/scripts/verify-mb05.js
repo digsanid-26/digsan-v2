@@ -67,6 +67,10 @@ async function mkUser(key, role = 'user', phone = true) {
     data: {
       email, name: `MB05 ${key}`, passwordHash: await bcrypt.hash(password, 4), status: 'ACTIVE',
       emailVerified: new Date(),
+      // AKUN-03 hook: gerbang verifikasi mensyaratkan kelengkapan >= 60 — fixture
+      // realistis: orang yang memverifikasi identitas memang telah mengisi profilnya.
+      birthDate: new Date(Date.UTC(1990, 0, 1)), birthPlace: 'Bantul',
+      occupation: 'Wiraswasta', bio: 'warga biasa', education: 'SMA', hobbies: 'membaca',
       ...(phone ? { phone: `+628${stamp.slice(-6)}${key.length}${Math.floor(Math.random() * 900 + 100)}` } : {}),
       ...(r ? { userRoles: { create: { roleId: r.id } } } : {}),
     },

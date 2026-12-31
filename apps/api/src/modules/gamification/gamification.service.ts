@@ -1,3 +1,4 @@
+import { completenessOf } from '../user/account-completeness.util';
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { NotificationService } from '../notification/notification.service';
@@ -210,6 +211,14 @@ export class GamificationService {
           where: { userId, type: 'referral' },
         });
         return referralCount >= req.value;
+      }
+
+      case 'completeness_score': {
+        // AKUN-03 hook — kelengkapan akun sebagai syarat badge.
+        const u = await this.prisma.user.findUnique({ where: { id: userId } });
+        if (!u) return false;
+        const gp = await this.prisma.person.findUnique({ where: { userId }, select: { id: true } });
+        return completenessOf({ ...u, hasGraphPerson: !!gp }).score >= req.value;
       }
 
       default:

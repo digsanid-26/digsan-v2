@@ -235,6 +235,14 @@ async function main() {
       requirements: [{ type: 'orders_completed', value: 10 }],
     },
     {
+      name: 'Profil Lengkap',
+      description: 'Melengkapi akun hingga skor kelengkapan minimal 90 — identitas yang terisi layak dipercaya.',
+      icon: 'badge-check',
+      category: 'general',
+      tier: 'silver',
+      requirements: [{ type: 'completeness_score', value: 90 }],
+    },
+    {
       name: 'Social Butterfly',
       description: 'Referensikan 3 teman',
       icon: 'users',

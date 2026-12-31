@@ -1,3 +1,4 @@
+import { GamificationService } from '../gamification/gamification.service';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../common/database/prisma.service';
@@ -14,6 +15,7 @@ export class UserService {
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationService,
+    private gamification: GamificationService,
   ) {}
 
   async getProfile(userId: string) {
@@ -90,7 +92,7 @@ export class UserService {
       }
     }
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         ...(dto.name !== undefined && { name: dto.name }),
@@ -119,6 +121,11 @@ export class UserService {
         hobbies: true,
       },
     });
+
+    // AKUN-03 hook — kelengkapan mungkin berubah; periksa badge (fire-and-forget,
+    // kegagalan gamifikasi tidak boleh menggagalkan penyimpanan profil).
+    this.gamification.checkAndAwardBadges(userId).catch(() => {});
+    return updated;
   }
 
   /**

@@ -1,5 +1,6 @@
 import {
   nextVerificationStatus, filesMustBePurged, nikLast4, otpValid,
+  completenessGate, VERIFICATION_MIN_COMPLETENESS,
 } from './verification-rules.util';
 import { encryptFile, decryptFile, loadVerificationKey } from './verification-crypto.util';
 
@@ -81,5 +82,30 @@ describe('enkripsi berkas', () => {
     const parts = packed.split('.');
     parts[2] = Buffer.from('palsu-palsu-palsu').toString('base64url');
     expect(decryptFile(key, parts.join('.'))).toBeNull();
+  });
+});
+
+describe('completenessGate — syarat verifikasi (AKUN-03 hook)', () => {
+  it('skor di atas ambang lolos', () => {
+    expect(completenessGate(VERIFICATION_MIN_COMPLETENESS, [])).toEqual({ ok: true });
+    expect(completenessGate(100, [])).toEqual({ ok: true });
+  });
+  it('skor di bawah ambang ditolak dengan daftar kekurangan jujur', () => {
+    const r = completenessGate(30, ['Foto profil', 'Pekerjaan', 'Bio singkat']);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toContain('30/100');
+      expect(r.error).toContain('Foto profil');
+      expect(r.error).toContain('Atur Akun');
+    }
+  });
+  it('kekurangan panjang diringkas, tidak membanjiri pesan', () => {
+    const r = completenessGate(10, ['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('2 lainnya');
+  });
+  it('ambang bernilai masuk akal — bukan 0 (percuma) dan bukan 100 (mustahil)', () => {
+    expect(VERIFICATION_MIN_COMPLETENESS).toBeGreaterThan(0);
+    expect(VERIFICATION_MIN_COMPLETENESS).toBeLessThan(100);
   });
 });

@@ -59,3 +59,27 @@ export const VERIFICATION_STATUS_LABEL: Record<VerificationStatus, string> = {
   DITOLAK: 'Perlu diperbaiki — silakan ajukan ulang',
   KEDALUWARSA: 'Kedaluwarsa — silakan ajukan ulang',
 };
+
+/** Skor kelengkapan minimum untuk mengajukan verifikasi identitas (AKUN-03 hook).
+ * Alasan jujur: verifikasi identitas adalah janji «akun ini orang nyata» — akun
+ * kosong yang tidak mengisi apa pun tidak layak memikul janji itu. 60 berarti:
+ * identitas inti (nama+email+kelahiran) plus sebagian profil — bukan syarat sempurna. */
+export const VERIFICATION_MIN_COMPLETENESS = 60;
+
+/**
+ * Gerbang kelengkapan untuk pengajuan verifikasi — murni.
+ * Pesan penolakan menyebut apa yang kurang dengan jujur supaya pengguna tahu
+ * persis apa yang harus dilengkapi, bukan sekadar «belum memenuhi syarat».
+ */
+export function completenessGate(
+  score: number,
+  missing: string[],
+): { ok: true } | { ok: false; error: string } {
+  if (score >= VERIFICATION_MIN_COMPLETENESS) return { ok: true };
+  const kurang = missing.slice(0, 4).join(', ');
+  const lebih = missing.length > 4 ? `, dan ${missing.length - 4} lainnya` : '';
+  return {
+    ok: false,
+    error: `Verifikasi identitas memerlukan akun yang cukup lengkap (skor ${score}/100, minimal ${VERIFICATION_MIN_COMPLETENESS}). Lengkapi dulu di Atur Akun: ${kurang}${lebih}.`,
+  };
+}

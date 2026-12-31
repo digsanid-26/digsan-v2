@@ -1,3 +1,5 @@
+import { GamificationService } from '../gamification/gamification.service';
+import { completenessOf } from '../user/account-completeness.util';
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../common/database/prisma.service';
 import { WhatsappService } from '../notification/whatsapp.service';
@@ -5,8 +7,7 @@ import { NotificationService } from '../notification/notification.service';
 import { AgentService } from '../membership/agent.service';
 import {
   nextVerificationStatus, filesMustBePurged, nikLast4, otpValid, REVIEW_EXPIRY_DAYS,
-  type VerificationStatus,
-} from './verification-rules.util';
+  type VerificationStatus, completenessGate} from './verification-rules.util';
 import { encryptFile, decryptFile, loadVerificationKey } from './verification-crypto.util';
 import { writeFileSync, mkdirSync, existsSync, unlinkSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -28,6 +29,7 @@ export class VerificationService {
     private prisma: PrismaService,
     private whatsapp: WhatsappService,
     private notification: NotificationService,
+    private gamification: GamificationService,
     @Optional() private readonly agentService?: AgentService
   ) {}
 
@@ -87,6 +89,8 @@ export class VerificationService {
       where: { id: userId, phoneVerified: null },
       data: { phoneVerified: new Date() },
     });
+    // AKUN-03 hook — telepon terverifikasi menambah kelengkapan; periksa badge.
+    this.gamification.checkAndAwardBadges(userId).catch(() => {});
     return { ok: true };
   }
 
@@ -128,6 +132,12 @@ export class VerificationService {
     if (!user) throw new NotFoundException();
     if (user.identityVerifiedAt) throw new BadRequestException('Identitas Anda sudah terverifikasi.');
     if (!user.phone) throw new BadRequestException('Isi nomor WhatsApp di profil Anda lebih dulu — OTP dikirim ke sana.');
+    // AKUN-03 hook — akun kosong tidak layak memikul janji «orang nyata».
+    const graphPerson = await this.prisma.person.findUnique({ where: { userId }, select: { id: true } });
+    const comp = completenessOf({ ...user, hasGraphPerson: !!graphPerson });
+    const gate = completenessGate(comp.score, comp.missing);
+    if (!gate.ok) throw new BadRequestException(gate.error);
+
     if (!input.fullName?.trim() || input.fullName.trim().length < 3)
       throw new BadRequestException('Nama lengkap sesuai KTP wajib diisi.');
 
