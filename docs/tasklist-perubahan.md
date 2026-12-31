@@ -1,4 +1,12 @@
 
+## 2026-12-31 — Backfill normalisasi nomor lama
+
+- **`pnpm --filter @digsan/api phone:backfill`** (dry-run bawaan, `-- --apply` menulis) — pola sama dengan `graph:backfill`. Menggunakan `normalizePhone` yang IDENTIK dengan runtime, bukan implementasi paralel. Mencakup semua kolom telepon dalam skema: users, family_members, person_invites, tree_invitations, guardian_consents, heir koperasi.
+- **Prinsip jujur diuji dengan kasus tepi sengaja** di dev DB: nomor tak-valid dibiarkan apa adanya dan dilaporkan (tidak ditebak, tidak dihapus); dua akun legacy yang berbagi nomor sama dalam format berbeda **keduanya dilewati dan dilaporkan** — memilih pemenang duplikat identitas adalah keputusan manusia, bukan skrip. Idempoten: run kedua melaporkan 0 perubahan.
+- **Bug logika yang saya temukan dan perbaiki sendiri sebelum commit**: deteksi tabrakan awal first-wins — bergantung urutan baris, bisa melewatkan tabrakan lalu gagal di constraint unik. Diperbaiki menjadi penghitungan semua pemegang canonical; kasus tepi `08xx` vs `+62xx` sedigit sama kini terdeteksi benar.
+- Deploy: jalankan dry-run dulu di produksi, baca laporannya (terutama daftar tabrakan — itu duplikat identitas nyata yang selama ini tersembunyi), lalu apply. Tidak mengubah kode runtime; aman dijalankan kapan pun.
+
+
 ## 2026-12-31 — Normalisasi telepon canonical + verifikasi OTP dari Atur Akun
 
 - **Normalisasi ke `+62xx` di semua titik masuk** (`phone.util.ts` murni, teruji unit 7/7): registrasi, updateProfile, login OTP (kirim+verifikasi), undangan person graph-native maupun legacy. Sebelumnya `0812…`, `62812…`, `+62812…` adalah tiga «nomor berbeda» — duplikat identitas lolos registrasi, login gagal karena format, undangan tak pernah cocok. Teruji e2e: nomor sama format lain kini konflik 409 (bukan akun kedua), login OTP berhasil dalam ketiga format. Nomor ngawur ditolak jujur 400 saat mendaftar/menyimpan — lebih baik menolak daripada menyimpan nomor yang tidak dapat dihubungi. Internasional non-Indonesia dibiarkan utuh.

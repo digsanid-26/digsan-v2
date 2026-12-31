@@ -15,7 +15,8 @@
     "db:migrate": "dotenv -e ../../.env -- prisma migrate dev",
     "db:studio": "dotenv -e ../../.env -- prisma studio",
     "db:seed": "dotenv -e ../../.env -- prisma db seed",
-    "graph:backfill": "dotenv -e ../../.env -- ts-node prisma/backfill-graph.ts"
+    "graph:backfill": "dotenv -e ../../.env -- ts-node prisma/backfill-graph.ts",
+    "phone:backfill": "dotenv -e ../../.env -- ts-node prisma/backfill-phone.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
