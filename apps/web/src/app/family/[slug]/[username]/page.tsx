@@ -12,7 +12,7 @@ import AppHeader from '@/app/components/AppHeader';
 import { ThemeProvider } from '@/app/components/ThemeProvider';
 import { AuthProvider } from '@/components/providers/auth-provider';
 import UserProfileModal from '@/app/components/UserProfileModal';
-import ViewSettingsModal, { loadVisibilitySettings, type VisibilitySettings } from '@/app/components/ViewSettingsModal';
+import ViewSettingsModal from '@/app/components/ViewSettingsModal';
 import { useAuthApi } from '@/lib/hooks';
 
 export default function PublicProfilePage() {
@@ -28,14 +28,12 @@ export default function PublicProfilePage() {
   const [isOwnProfile, setIsOwnProfile] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [viewSettingsOpen, setViewSettingsOpen] = useState(false);
-  const [visibility, setVisibility] = useState<VisibilitySettings>({ bio: true, birthPlace: true, birthDate: true, occupation: true, education: true, hobbies: true });
   const { request } = useAuthApi();
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('t');
     if (t) setLinkToken(t);
     setIsLoggedIn(!!getUser());
-    setVisibility(loadVisibilitySettings());
     if (getUser()) {
       request('/users/me').then((me: any) => {
         setIsOwnProfile(me.username === username);
@@ -126,7 +124,7 @@ export default function PublicProfilePage() {
                   </div>
                   {data.profile.username && <p className="text-white/40 text-sm">@{data.profile.username}</p>}
 
-                  {data.profile.bio && visibility.bio && <p className="text-white/70 text-sm mt-4 leading-relaxed">{data.profile.bio}</p>}
+                  {data.profile.bio && <p className="text-white/70 text-sm mt-4 leading-relaxed">{data.profile.bio}</p>}
 
                   <div className="mt-5 flex flex-wrap gap-4 text-white/50 text-sm">
                     {joined && (
@@ -157,44 +155,36 @@ export default function PublicProfilePage() {
                     </div>
                   )}
                 </div>
-                {data.profile.birthPlace && visibility.birthPlace && (
+                {data.profile.birthPlace && (
                   <div className="flex items-center gap-3 text-sm text-white/60">
                     <MapPin size={16} className="text-white/40" />
                     <span>{data.profile.birthPlace}</span>
                   </div>
                 )}
-                {birthDate && visibility.birthDate && (
+                {birthDate && (
                   <div className="flex items-center gap-3 text-sm text-white/60">
                     <CalendarDays size={16} className="text-white/40" />
                     <span>{birthDate}</span>
                   </div>
                 )}
-                {data.profile.occupation && visibility.occupation && (
+                {data.profile.occupation && (
                   <div className="flex items-center gap-3 text-sm text-white/60">
                     <Briefcase size={16} className="text-white/40" />
                     <span>{data.profile.occupation}</span>
                   </div>
                 )}
-                {data.profile.education && visibility.education && (
+                {data.profile.education && (
                   <div className="flex items-center gap-3 text-sm text-white/60">
                     <GraduationCap size={16} className="text-white/40" />
                     <span>{data.profile.education}</span>
                   </div>
                 )}
-                {data.profile.hobbies && visibility.hobbies && (
+                {data.profile.hobbies && (
                   <div className="flex items-center gap-3 text-sm text-white/60">
                     <Heart size={16} className="text-white/40" />
                     <span>{data.profile.hobbies}</span>
                   </div>
                 )}
-                {(data.profile.bio && !visibility.bio) ||
-                 (data.profile.birthPlace && !visibility.birthPlace) ||
-                 (birthDate && !visibility.birthDate) ||
-                 (data.profile.occupation && !visibility.occupation) ||
-                 (data.profile.education && !visibility.education) ||
-                 (data.profile.hobbies && !visibility.hobbies) ? (
-                  <p className="text-white/30 text-xs">Beberapa detail disembunyikan sesuai pengaturan view.</p>
-                ) : null}
                 {!data.profile.birthPlace && !birthDate && !data.profile.occupation && !data.profile.education && !data.profile.hobbies && (
                   <p className="text-white/30 text-xs">Belum ada detail profil dilengkapi.</p>
                 )}
@@ -273,7 +263,6 @@ export default function PublicProfilePage() {
 
       <ViewSettingsModal open={viewSettingsOpen} onClose={() => {
         setViewSettingsOpen(false);
-        setVisibility(loadVisibilitySettings());
       }} />
 
       <footer className="text-center pb-5 text-white/25 text-xs">

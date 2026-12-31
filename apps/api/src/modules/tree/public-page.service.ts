@@ -102,7 +102,7 @@ export class PublicPageService {
 
     const user = await this.prisma.user.findUnique({
       where: { username },
-      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true, religion: true, religionVisibility: true },
+      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true, religion: true, religionVisibility: true, profileVisibility: true },
     });
     if (!user) throw new NotFoundException('Profil tidak ditemukan');
 
@@ -138,7 +138,7 @@ export class PublicPageService {
         occupation: user.occupation,
         hobbies: user.hobbies,
         religion: religionForViewer(user.religion, user.religionVisibility as any, viewerIsFamily),
-      }, { viewerIsFamily, privacy: person ? { privacy: person.privacy, living: person.vitalStatus !== 'DECEASED' } : undefined }),
+      }, { viewerIsFamily, visibility: (user.profileVisibility as any) ?? null, privacy: person ? { privacy: person.privacy, living: person.vitalStatus !== 'DECEASED' } : undefined }),
     };
   }
 
@@ -146,7 +146,7 @@ export class PublicPageService {
   async getPublicProfileByUsername(username: string, opts: { viewerId?: string | null } = {}) {
     const user = await this.prisma.user.findUnique({
       where: { username },
-      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true, religion: true, religionVisibility: true },
+      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true, religion: true, religionVisibility: true, profileVisibility: true },
     });
     if (!user) throw new NotFoundException('Profil tidak ditemukan');
 
@@ -205,7 +205,7 @@ export class PublicPageService {
         occupation: user.occupation,
         hobbies: user.hobbies,
         religion: religionForViewer(user.religion, user.religionVisibility as any, viewerIsFamily),
-      }, { viewerIsFamily, privacy: person ? { privacy: person.privacy, living: person.vitalStatus !== 'DECEASED' } : undefined }),
+      }, { viewerIsFamily, visibility: (user.profileVisibility as any) ?? null, privacy: person ? { privacy: person.privacy, living: person.vitalStatus !== 'DECEASED' } : undefined }),
     };
   }
 

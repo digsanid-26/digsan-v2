@@ -538,18 +538,25 @@ function isSuperUser() {
 /** Credentials form for a relative without an account (super_user only; server enforces). */
 
 function InviteForm({ person, onCancel, onDone }: { person: EditorPerson; onCancel: () => void; onDone: (msg: string) => void }) {
+  const [channel, setChannel] = useState<'email' | 'whatsapp'>('whatsapp');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const submit = async () => {
-    if (!email.trim()) { setError('Email wajib diisi'); return; }
+    const target = channel === 'email' ? email.trim() : phone.trim();
+    if (!target) { setError(channel === 'email' ? 'Email wajib diisi' : 'Nomor WhatsApp wajib diisi'); return; }
     setBusy(true);
     setError('');
     try {
-      await graphApi.invitePerson(person.id, { email: email.trim(), message: message.trim() || undefined });
-      onDone(`Undangan terkirim ke ${email.trim()}. Mereka akan terhubung sebagai "${person.displayName}" setelah menerima.`);
+      await graphApi.invitePerson(person.id, {
+        ...(channel === 'email' ? { email: target } : { phone: target }),
+        message: message.trim() || undefined,
+      });
+      const via = channel === 'email' ? 'email' : 'WhatsApp';
+      onDone(`Undangan terkirim lewat ${via} ke ${target}. Mereka akan terhubung sebagai "${person.displayName}" setelah menerima.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal mengirim undangan');
     } finally {
@@ -559,15 +566,33 @@ function InviteForm({ person, onCancel, onDone }: { person: EditorPerson; onCanc
 
   return (
     <div className="space-y-2 rounded-lg border border-white/10 bg-white/5 p-3">
-      <p className="text-sm text-white/80">Undang pemilik profil ini lewat email — mereka mendaftar sendiri dan langsung terhubung sebagai &quot;{person.displayName}&quot;.</p>
+      <p className="text-sm text-white/80">Undang pemilik profil ini — mereka mendaftar sendiri dan langsung terhubung sebagai &quot;{person.displayName}&quot;.</p>
       {error && <p className="text-xs text-red-400">{error}</p>}
-      <input
-        type="email"
-        placeholder="Email mereka"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none"
-      />
+      <div className="flex rounded-lg border border-white/15 overflow-hidden text-xs">
+        {(['whatsapp', 'email'] as const).map((c) => (
+          <button key={c} type="button" onClick={() => setChannel(c)}
+            className={`flex-1 py-1.5 font-medium transition-colors ${channel === c ? 'bg-blue-600 text-white' : 'bg-white/5 text-white/50 hover:text-white/80'}`}>
+            {c === 'whatsapp' ? 'WhatsApp' : 'Email'}
+          </button>
+        ))}
+      </div>
+      {channel === 'whatsapp' ? (
+        <input
+          type="tel"
+          placeholder="Nomor WhatsApp mereka (mis. 0812…)"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none"
+        />
+      ) : (
+        <input
+          type="email"
+          placeholder="Email mereka"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 outline-none"
+        />
+      )}
       <input
         type="text"
         placeholder="Pesan (opsional)"

@@ -27,9 +27,15 @@ export const ANONYMOUS_NAME = 'Anggota keluarga';
  * Personal profile page: birth date/place are family-only; a PRIVATE living
  * person shows non-family nothing beyond their name and family role.
  */
-export function filterProfileForViewer<T extends Record<string, any>>(profile: T, opts: { viewerIsFamily: boolean; privacy: NodePrivacy | undefined }): T {
+export function filterProfileForViewer<T extends Record<string, any>>(profile: T, opts: { viewerIsFamily: boolean; privacy: NodePrivacy | undefined; visibility?: ProfileVisibilityMap | null }): T {
   if (opts.viewerIsFamily) return profile;
-  const next: Record<string, any> = { ...profile, birthDate: null, birthPlace: null };
+  const next: Record<string, any> = { ...profile };
+  // Visibilitas per-bidang milik pemilik — server-enforced (konvergensi).
+  for (const f of PROFILE_VISIBILITY_FIELDS) {
+    if (!fieldPubliclyVisible(f, opts.visibility)) next[f] = null;
+  }
+  // Pagar yang lebih kuat menang: orang hidup ber-privasi PRIVATE tidak tampil
+  // apa pun pengaturan bidangnya.
   if (opts.privacy?.privacy === 'PRIVATE' && opts.privacy.living) {
     Object.assign(next, { avatar: null, bio: null, education: null, occupation: null, hobbies: null, private: true });
   }
@@ -62,6 +68,36 @@ export function filterMembersForViewer(
     out[id] = next;
   }
   return out;
+}
+
+/**
+ * Visibilitas per-bidang profil — konvergensi server-side.
+ *
+ * Sebelumnya «pengaturan visibilitas» hanya tersimpan di localStorage browser:
+ * tidak menyembunyikan apa pun karena data tetap ada di payload. Kini server
+ * yang memutuskan. Bawaan jujur mengikuti perilaku efektif lama agar tidak ada
+ * regresi privasi dalam dua arah:
+ *  - birthDate/birthPlace: dulu tidak pernah keluar ke non-keluarga -> bawaan FAMILY
+ *  - bio/occupation/education/hobbies: dulu tampil -> bawaan PUBLIC
+ * FAMILY berarti hanya lingkup keluarga (yang login) melihatnya.
+ */
+export type ProfileVisibilityMap = Partial<Record<string, 'PUBLIC' | 'FAMILY'>>;
+
+export const PROFILE_VISIBILITY_FIELDS = ['bio', 'birthPlace', 'birthDate', 'occupation', 'education', 'hobbies'] as const;
+
+const FIELD_DEFAULTS: Record<string, 'PUBLIC' | 'FAMILY'> = {
+  bio: 'PUBLIC',
+  occupation: 'PUBLIC',
+  education: 'PUBLIC',
+  hobbies: 'PUBLIC',
+  birthPlace: 'FAMILY',
+  birthDate: 'FAMILY',
+};
+
+/** Bolehkan bidang ini tampil ke penonton non-keluarga? */
+export function fieldPubliclyVisible(field: string, map: ProfileVisibilityMap | null | undefined): boolean {
+  const v = map?.[field] ?? FIELD_DEFAULTS[field] ?? 'PUBLIC';
+  return v === 'PUBLIC';
 }
 
 /**

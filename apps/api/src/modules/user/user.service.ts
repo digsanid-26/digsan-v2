@@ -43,6 +43,7 @@ export class UserService {
         hobbies: true,
         religion: true,
         religionVisibility: true,
+        profileVisibility: true,
         userRoles: {
           select: { role: { select: { name: true } } },
         },
@@ -84,14 +85,19 @@ export class UserService {
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
-    // If changing phone, check uniqueness
+    // If changing phone, check uniqueness. Verifikasi hanya direset bila nomornya
+    // benar-benar berubah — janji «terverifikasi» tidak boleh berpindah ke nomor lain,
+    // tapi mengirim ulang nomor yang sama tidak boleh menghukum pengguna.
+    let phoneChanged = false;
     if (dto.phone) {
-      const existing = await this.prisma.user.findFirst({
-        where: { phone: dto.phone, id: { not: userId } },
-      });
+      const [existing, self] = await Promise.all([
+        this.prisma.user.findFirst({ where: { phone: dto.phone, id: { not: userId } } }),
+        this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } }),
+      ]);
       if (existing) {
         throw new BadRequestException('Nomor telepon sudah digunakan');
       }
+      phoneChanged = self?.phone !== dto.phone;
     }
 
     // Agama — kunci harus dikenal (daftar canonical sama dengan modul ibadah,
@@ -110,13 +116,26 @@ export class UserService {
       }
     }
 
+    // Visibilitas per-bidang profil — hanya kunci & nilai yang dikenal.
+    let visibilityValue: Record<string, 'PUBLIC' | 'FAMILY'> | undefined;
+    if (dto.profileVisibility !== undefined) {
+      const KNOWN = ['bio', 'birthPlace', 'birthDate', 'occupation', 'education', 'hobbies'];
+      const out: Record<string, 'PUBLIC' | 'FAMILY'> = {};
+      for (const [k, v] of Object.entries(dto.profileVisibility ?? {})) {
+        if (!KNOWN.includes(k)) throw new BadRequestException(`Bidang visibilitas tidak dikenal: ${k}`);
+        if (v !== 'PUBLIC' && v !== 'FAMILY') throw new BadRequestException('Nilai visibilitas harus PUBLIC atau FAMILY');
+        out[k] = v;
+      }
+      visibilityValue = out;
+    }
+
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         ...(dto.name !== undefined && { name: dto.name }),
         ...(dto.bio !== undefined && { bio: dto.bio }),
         ...(dto.avatar !== undefined && { avatar: dto.avatar }),
-        ...(dto.phone !== undefined && { phone: dto.phone }),
+        ...(dto.phone !== undefined && { phone: dto.phone, ...(phoneChanged && { phoneVerified: null }) }),
         ...(dto.isWhatsapp !== undefined && { isWhatsapp: dto.isWhatsapp }),
         ...(dto.birthDate !== undefined && { birthDate: dto.birthDate ? new Date(dto.birthDate) : null }),
         ...(dto.birthPlace !== undefined && { birthPlace: dto.birthPlace }),
@@ -125,6 +144,7 @@ export class UserService {
         ...(dto.hobbies !== undefined && { hobbies: dto.hobbies }),
         ...(religionValue !== undefined && { religion: religionValue }),
         ...(dto.religionVisibility !== undefined && { religionVisibility: dto.religionVisibility }),
+        ...(visibilityValue !== undefined && { profileVisibility: visibilityValue }),
       },
       select: {
         id: true,
@@ -141,6 +161,7 @@ export class UserService {
         hobbies: true,
         religion: true,
         religionVisibility: true,
+        profileVisibility: true,
       },
     });
 

@@ -62,4 +62,8 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsIn(['PRIVATE', 'FAMILY', 'PUBLIC'])
   religionVisibility?: 'PRIVATE' | 'FAMILY' | 'PUBLIC';
+
+  @ApiPropertyOptional({ example: { bio: 'FAMILY' }, description: 'Visibilitas per-bidang profil publik (server-enforced): bio/birthPlace/birthDate/occupation/education/hobbies → PUBLIC|FAMILY' })
+  @IsOptional()
+  profileVisibility?: Record<string, 'PUBLIC' | 'FAMILY'>;
 }

@@ -331,6 +331,7 @@ export class AuthService {
   // ─── VERIFY WHATSAPP ──────────────────────────────────────
 
   async verifyWhatsapp(userId: string, otp: string) {
+    if (!userId || !otp) throw new BadRequestException('userId dan otp wajib diisi');
     const verification = await this.prisma.verificationToken.findFirst({
       where: {
         userId,
@@ -350,6 +351,14 @@ export class AuthService {
       throw new BadRequestException('Kode OTP tidak valid atau sudah kadaluarsa');
     }
 
+    // Akun yang mendaftar lewat jalur WhatsApp memakai email semu
+    // <telepon>@wa.digsan.id — tidak ada kotak surat yang dapat mengklik tautan
+    // verifikasi email, jadi OTP WhatsApp ADALAH verifikasi utama mereka.
+    // Tanpa ini akun WA tertahan PENDING selamanya: login email menolak
+    // «email belum diverifikasi», login OTP menolak «akun tidak aktif».
+    const waUser = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, status: true } });
+    const activate = waUser?.status === 'PENDING' && waUser.email.endsWith('@wa.digsan.id');
+
     await this.prisma.$transaction([
       this.prisma.verificationToken.update({
         where: { id: verification.id },
@@ -357,7 +366,7 @@ export class AuthService {
       }),
       this.prisma.user.update({
         where: { id: userId },
-        data: { phoneVerified: new Date() },
+        data: { phoneVerified: new Date(), ...(activate ? { status: 'ACTIVE' } : {}) },
       }),
     ]);
 

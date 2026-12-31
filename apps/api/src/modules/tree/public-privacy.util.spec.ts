@@ -1,4 +1,4 @@
-import { religionForViewer, ANONYMOUS_NAME, filterMembersForViewer, type NodePrivacy } from './public-privacy.util';
+import { religionForViewer, fieldPubliclyVisible, filterProfileForViewer, ANONYMOUS_NAME, filterMembersForViewer, type NodePrivacy } from './public-privacy.util';
 
 const members = {
   self: { name: 'Adi', photo: 'a.jpg', email: 'adi@x.id' },
@@ -62,5 +62,49 @@ describe('religionForViewer — agama sebagai data pribadi spesifik', () => {
   it('agama kosong tidak pernah menghasilkan apa pun', () => {
     expect(religionForViewer(null, 'PUBLIC', true)).toBeNull();
     expect(religionForViewer(undefined, undefined, true)).toBeNull();
+  });
+});
+
+describe('fieldPubliclyVisible + filterProfileForViewer — visibilitas per-bidang server-enforced', () => {
+  it('bawaan jujur: tempat/tanggal lahir FAMILY, bidang lain PUBLIC', () => {
+    expect(fieldPubliclyVisible('birthDate', null)).toBe(false);
+    expect(fieldPubliclyVisible('birthPlace', undefined)).toBe(false);
+    expect(fieldPubliclyVisible('bio', null)).toBe(true);
+    expect(fieldPubliclyVisible('occupation', {})).toBe(true);
+  });
+
+  it('pengaturan pemilik menimpa bawaan dalam dua arah', () => {
+    expect(fieldPubliclyVisible('bio', { bio: 'FAMILY' })).toBe(false);
+    expect(fieldPubliclyVisible('birthDate', { birthDate: 'PUBLIC' })).toBe(true);
+  });
+
+  it('filter: non-keluarga tidak menerima bidang FAMILY, keluarga menerima utuh', () => {
+    const profile = { name: 'A', bio: 'x', birthDate: 'd', occupation: 'PNS' } as any;
+    const stranger = filterProfileForViewer(profile, { viewerIsFamily: false, privacy: undefined, visibility: { bio: 'FAMILY', birthDate: 'PUBLIC' } });
+    expect(stranger.bio).toBeNull(); // pemilik membatasi
+    expect(stranger.birthDate).toBe('d'); // pemilik membuka — menimpa bawaan FAMILY
+    expect(stranger.occupation).toBe('PNS'); // bawaan PUBLIC
+    const fam = filterProfileForViewer(profile, { viewerIsFamily: true, privacy: undefined, visibility: { bio: 'FAMILY' } });
+    expect(fam.bio).toBe('x');
+  });
+
+  it('pagar PRIVATE orang hidup menang atas pembukaan bidang', () => {
+    const profile = { bio: 'x', occupation: 'PNS' } as any;
+    const r = filterProfileForViewer(profile, {
+      viewerIsFamily: false,
+      privacy: { privacy: 'PRIVATE', living: true },
+      visibility: { bio: 'PUBLIC', occupation: 'PUBLIC' },
+    });
+    expect(r.bio).toBeNull();
+    expect(r.occupation).toBeNull();
+  });
+
+  it('tanpa peta visibilitas: perilaku lama terjaga (lahir tidak keluar, lainnya keluar)', () => {
+    const profile = { bio: 'x', birthDate: 'd', birthPlace: 'p', occupation: 'PNS' } as any;
+    const r = filterProfileForViewer(profile, { viewerIsFamily: false, privacy: undefined });
+    expect(r.birthDate).toBeNull();
+    expect(r.birthPlace).toBeNull();
+    expect(r.bio).toBe('x');
+    expect(r.occupation).toBe('PNS');
   });
 });

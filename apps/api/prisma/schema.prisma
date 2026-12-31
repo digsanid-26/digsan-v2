@@ -36,6 +36,12 @@ model User {
   /// religionKey pengaturan ibadah — keduanya tidak saling membaca.
   religion           String?
   religionVisibility PersonPrivacy @default(PRIVATE) @map("religion_visibility")
+  /// Visibilitas per-bidang profil publik (server-enforced). Peta
+  /// {bidang: "PUBLIC"|"FAMILY"}; null = bawaan. Bawaan jujur mengikuti perilaku
+  /// efektif sebelumnya: birthDate/birthPlace FAMILY (tidak pernah publik),
+  /// bio/occupation/education/hobbies PUBLIC. FAMILY berarti hanya lingkup
+  /// keluarga yang login melihatnya — orang luar menerima null.
+  profileVisibility Json? @map("profile_visibility")
   googleId           String?    @unique @map("google_id")
   provider           String     @default("credentials")
   emailVerified      DateTime?  @map("email_verified")
