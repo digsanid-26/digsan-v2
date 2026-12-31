@@ -183,12 +183,25 @@ function InfoRow({ label, value, suffix }: { label: string; value: string; suffi
   );
 }
 
+// Kunci agama canonical — sama dengan modul ibadah, tetapi sengaja berdiri
+// sendiri: data profil tidak membaca pengaturan ibadah, begitu pula sebaliknya.
+const RELIGIONS = [
+  { key: 'ISLAM', name: 'Islam' },
+  { key: 'PROTESTAN', name: 'Kristen Protestan' },
+  { key: 'KATOLIK', name: 'Katolik' },
+  { key: 'HINDU', name: 'Hindu' },
+  { key: 'BUDDHA', name: 'Buddha' },
+  { key: 'KHONGHUCU', name: 'Khonghucu' },
+  { key: 'PENGHAYAT', name: 'Penghayat Kepercayaan' },
+];
+
 /* ─── Tab Profil — form lengkap, memindahkan /profile lama ─── */
 function TabProfil({ me, onSaved }: { me: any; onSaved: () => void }) {
   const [form, setForm] = useState({
     name: me.name ?? '', bio: me.bio ?? '', occupation: me.occupation ?? '',
     hobbies: me.hobbies ?? '', birthDate: me.birthDate ? new Date(me.birthDate).toISOString().split('T')[0] : '',
     birthPlace: me.birthPlace ?? '', education: me.education ?? '',
+    religion: me.religion ?? '', religionVisibility: me.religionVisibility ?? 'PRIVATE',
   });
   const [photo, setPhoto] = useState<string | null>(me.avatar ?? null);
   const [saving, setSaving] = useState(false);
@@ -209,6 +222,7 @@ function TabProfil({ me, onSaved }: { me: any; onSaved: () => void }) {
         body: JSON.stringify({
           name: form.name, bio: form.bio, occupation: form.occupation, hobbies: form.hobbies,
           birthDate: form.birthDate || undefined, birthPlace: form.birthPlace, education: form.education,
+          religion: form.religion, religionVisibility: form.religionVisibility,
         }),
       });
       setMsg({ ok: true, text: 'Profil tersimpan' });
@@ -320,6 +334,24 @@ function TabProfil({ me, onSaved }: { me: any; onSaved: () => void }) {
             <label className="block text-xs text-[var(--muted-foreground)] mb-1.5">Hobi</label>
             <input value={form.hobbies} onChange={(e) => setForm({ ...form, hobbies: e.target.value })} className={inputCls} placeholder="pisahkan dengan koma" />
           </div>
+          <div>
+            <label className="block text-xs text-[var(--muted-foreground)] mb-1.5">Agama</label>
+            <select value={form.religion} onChange={(e) => setForm({ ...form, religion: e.target.value })} className={inputCls}>
+              <option value="">— tidak diisi —</option>
+              {RELIGIONS.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
+            </select>
+          </div>
+          {form.religion && (
+            <div>
+              <label className="block text-xs text-[var(--muted-foreground)] mb-1.5">Siapa yang boleh melihat agama Anda</label>
+              <select value={form.religionVisibility} onChange={(e) => setForm({ ...form, religionVisibility: e.target.value })} className={inputCls}>
+                <option value="PRIVATE">Hanya saya — tidak tampil di mana pun</option>
+                <option value="FAMILY">Keluarga — anggota keluarga yang masuk</option>
+                <option value="PUBLIC">Publik — semua pengunjung profil</option>
+              </select>
+              <p className="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Agama adalah data pribadi spesifik. Bawaannya hanya Anda yang tahu — menaikkannya adalah pilihan Anda, dan bisa diturunkan lagi kapan pun.</p>
+            </div>
+          )}
         </div>
         <div>
           <label className="block text-xs text-[var(--muted-foreground)] mb-1.5">Bio singkat</label>

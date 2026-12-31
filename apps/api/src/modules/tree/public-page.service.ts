@@ -7,7 +7,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../../common/database/prisma.service';
 import { GenealogyService } from '../genealogy/genealogy.service';
 import { FamilyUnitService } from '../genealogy/family-unit.service';
-import { filterMembersForViewer, filterProfileForViewer, type NodePrivacy } from './public-privacy.util';
+import { filterMembersForViewer, filterProfileForViewer, religionForViewer, type NodePrivacy } from './public-privacy.util';
 import { type LayoutMembers } from './tree-layout.util';
 
 /** Public family & profile pages (slug resolution via FamilyUnit, privacy filtering) and share-link tokens. */
@@ -102,7 +102,7 @@ export class PublicPageService {
 
     const user = await this.prisma.user.findUnique({
       where: { username },
-      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true },
+      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true, religion: true, religionVisibility: true },
     });
     if (!user) throw new NotFoundException('Profil tidak ditemukan');
 
@@ -137,6 +137,7 @@ export class PublicPageService {
         education: user.education,
         occupation: user.occupation,
         hobbies: user.hobbies,
+        religion: religionForViewer(user.religion, user.religionVisibility as any, viewerIsFamily),
       }, { viewerIsFamily, privacy: person ? { privacy: person.privacy, living: person.vitalStatus !== 'DECEASED' } : undefined }),
     };
   }
@@ -145,7 +146,7 @@ export class PublicPageService {
   async getPublicProfileByUsername(username: string, opts: { viewerId?: string | null } = {}) {
     const user = await this.prisma.user.findUnique({
       where: { username },
-      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true },
+      select: { id: true, name: true, username: true, avatar: true, bio: true, status: true, createdAt: true, birthDate: true, birthPlace: true, education: true, occupation: true, hobbies: true, religion: true, religionVisibility: true },
     });
     if (!user) throw new NotFoundException('Profil tidak ditemukan');
 
@@ -203,6 +204,7 @@ export class PublicPageService {
         education: user.education,
         occupation: user.occupation,
         hobbies: user.hobbies,
+        religion: religionForViewer(user.religion, user.religionVisibility as any, viewerIsFamily),
       }, { viewerIsFamily, privacy: person ? { privacy: person.privacy, living: person.vitalStatus !== 'DECEASED' } : undefined }),
     };
   }

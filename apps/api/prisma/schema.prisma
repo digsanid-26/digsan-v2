@@ -31,6 +31,11 @@ model User {
   education          String?
   occupation         String?
   hobbies            String?
+  /// Agama pemilik akun — data pribadi spesifik (UU PDP). Default PRIVATE;
+  /// pemilik sendiri yang dapat menaikkannya ke FAMILY/PUBLIC. Terpisah dari
+  /// religionKey pengaturan ibadah — keduanya tidak saling membaca.
+  religion           String?
+  religionVisibility PersonPrivacy @default(PRIVATE) @map("religion_visibility")
   googleId           String?    @unique @map("google_id")
   provider           String     @default("credentials")
   emailVerified      DateTime?  @map("email_verified")

@@ -15,6 +15,11 @@ import UserProfileModal from '@/app/components/UserProfileModal';
 import ViewSettingsModal, { loadVisibilitySettings, type VisibilitySettings } from '@/app/components/ViewSettingsModal';
 import { useAuthApi } from '@/lib/hooks';
 
+const RELIGION_NAMES: Record<string, string> = {
+  ISLAM: 'Islam', PROTESTAN: 'Kristen Protestan', KATOLIK: 'Katolik',
+  HINDU: 'Hindu', BUDDHA: 'Buddha', KHONGHUCU: 'Khonghucu', PENGHAYAT: 'Penghayat Kepercayaan',
+};
+
 export default function PublicProfilePage() {
   const params = useParams<{ username: string }>();
   const username = params?.username as string;
@@ -190,6 +195,12 @@ export default function PublicProfilePage() {
                   <div className="flex items-center gap-3 text-sm text-white/60">
                     <Heart size={16} className="text-white/40" />
                     <span>{data.profile.hobbies}</span>
+                  </div>
+                )}
+                {(data.profile as any).religion && (
+                  <div className="flex items-center gap-3 text-sm text-white/60">
+                    <User size={16} className="text-white/40" />
+                    <span>{RELIGION_NAMES[(data.profile as any).religion] ?? (data.profile as any).religion}</span>
                   </div>
                 )}
                 {(data.profile.bio && !visibility.bio) ||

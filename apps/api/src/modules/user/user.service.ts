@@ -41,6 +41,8 @@ export class UserService {
         education: true,
         occupation: true,
         hobbies: true,
+        religion: true,
+        religionVisibility: true,
         userRoles: {
           select: { role: { select: { name: true } } },
         },
@@ -92,6 +94,22 @@ export class UserService {
       }
     }
 
+    // Agama — kunci harus dikenal (daftar canonical sama dengan modul ibadah,
+    // tetapi sengaja tidak saling membaca: ini data profil yang berdiri sendiri).
+    let religionValue: string | null | undefined;
+    if (dto.religion !== undefined) {
+      if (!dto.religion || !dto.religion.trim()) {
+        religionValue = null;
+      } else {
+        const key = dto.religion.trim().toUpperCase();
+        const known = await this.prisma.religion.findUnique({ where: { key }, select: { key: true } });
+        if (!known) {
+          throw new BadRequestException('Kunci agama tidak dikenal');
+        }
+        religionValue = key;
+      }
+    }
+
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -105,6 +123,8 @@ export class UserService {
         ...(dto.education !== undefined && { education: dto.education }),
         ...(dto.occupation !== undefined && { occupation: dto.occupation }),
         ...(dto.hobbies !== undefined && { hobbies: dto.hobbies }),
+        ...(religionValue !== undefined && { religion: religionValue }),
+        ...(dto.religionVisibility !== undefined && { religionVisibility: dto.religionVisibility }),
       },
       select: {
         id: true,
@@ -119,6 +139,8 @@ export class UserService {
         education: true,
         occupation: true,
         hobbies: true,
+        religion: true,
+        religionVisibility: true,
       },
     });
 

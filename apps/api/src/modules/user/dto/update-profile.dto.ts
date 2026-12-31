@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsDateString, MinLength } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsDateString, MinLength, IsIn } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateProfileDto {
@@ -52,4 +52,14 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   hobbies?: string;
+
+  @ApiPropertyOptional({ example: 'ISLAM', description: 'Kunci agama (ISLAM/PROTESTAN/KATOLIK/HINDU/BUDDHA/KHONGHUCU/PENGHAYAT); null atau string kosong menghapus' })
+  @IsOptional()
+  @IsString()
+  religion?: string;
+
+  @ApiPropertyOptional({ example: 'PRIVATE', enum: ['PRIVATE', 'FAMILY', 'PUBLIC'], description: 'Visibilitas agama — default PRIVATE, pemilik sendiri yang menaikkannya' })
+  @IsOptional()
+  @IsIn(['PRIVATE', 'FAMILY', 'PUBLIC'])
+  religionVisibility?: 'PRIVATE' | 'FAMILY' | 'PUBLIC';
 }

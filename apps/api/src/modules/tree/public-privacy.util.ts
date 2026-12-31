@@ -63,3 +63,21 @@ export function filterMembersForViewer(
   }
   return out;
 }
+
+/**
+ * Visibilitas agama di profil publik — data pribadi spesifik (UU PDP).
+ * Aturannya sengaja lebih ketat dari bidang lain: PRIVATE tidak pernah keluar
+ * lewat permukaan publik, bahkan untuk keluarga sekalipun; FAMILY hanya untuk
+ * pemilik sendiri / keluarga; PUBLIC untuk semua. Pemilik akun melihat datanya
+ * sendiri lewat /users/me, bukan lewat sini.
+ */
+export function religionForViewer(
+  religion: string | null | undefined,
+  visibility: 'PRIVATE' | 'FAMILY' | 'PUBLIC' | null | undefined,
+  viewerIsFamily: boolean,
+): string | null {
+  if (!religion) return null;
+  if (visibility === 'PUBLIC') return religion;
+  if (visibility === 'FAMILY' && viewerIsFamily) return religion;
+  return null;
+}

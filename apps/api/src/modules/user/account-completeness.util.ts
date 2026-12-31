@@ -19,6 +19,8 @@ export interface CompletenessInput {
   education: string | null;
   occupation: string | null;
   hobbies: string | null;
+  /** agama — data pribadi spesifik; diisi sukarela, visibilitas diatur pemilik */
+  religion: string | null;
   /** punya Person dalam graf silsilah (akun terhubung ke data kekerabatan) */
   hasGraphPerson: boolean;
 }
@@ -50,9 +52,10 @@ export function completenessOf(u: CompletenessInput): CompletenessResult {
     { key: 'birthDate', label: 'Tanggal lahir', weight: 10, filled: !!u.birthDate },
     { key: 'birthPlace', label: 'Tempat lahir', weight: 5, filled: filled(u.birthPlace) },
     { key: 'occupation', label: 'Pekerjaan', weight: 10, filled: filled(u.occupation) },
-    { key: 'bio', label: 'Bio singkat', weight: 10, filled: filled(u.bio) },
+    { key: 'bio', label: 'Bio singkat', weight: 5, filled: filled(u.bio) },
     { key: 'education', label: 'Pendidikan', weight: 5, filled: filled(u.education) },
     { key: 'hobbies', label: 'Hobi', weight: 5, filled: filled(u.hobbies) },
+    { key: 'religion', label: 'Agama', weight: 5, filled: filled(u.religion) },
     { key: 'kinship', label: 'Terhubung ke pohon keluarga', weight: 10, filled: u.hasGraphPerson },
   ];
   const score = items.reduce((s, it) => s + (it.filled ? it.weight : 0), 0);

@@ -7,14 +7,14 @@ import { completenessOf, CompletenessInput } from './account-completeness.util';
  */
 describe('account-completeness.util — skor kelengkapan akun', () => {
   const empty: CompletenessInput = {
-    name: null, avatar: null, bio: null, phone: null,
+    name: null, avatar: null, bio: null, phone: null, religion: null,
     emailVerified: null, phoneVerified: null,
     birthDate: null, birthPlace: null, education: null,
     occupation: null, hobbies: null, hasGraphPerson: false,
   };
 
   const full: CompletenessInput = {
-    name: 'Aris', avatar: 'https://x/a.jpg', bio: 'bio', phone: '+6281',
+    name: 'Aris', avatar: 'https://x/a.jpg', bio: 'bio', phone: '+6281', religion: 'ISLAM',
     emailVerified: new Date(), phoneVerified: new Date(),
     birthDate: new Date(), birthPlace: 'Yogyakarta', education: 'S1',
     occupation: 'Wiraswasta', hobbies: 'membaca', hasGraphPerson: true,

@@ -1,4 +1,15 @@
 
+## 2026-12-31 — Kolom agama profil: privat default, visibilitas pilihan pemilik
+
+- **Data pribadi spesifik (UU PDP)**: `users.religion` + `religion_visibility` (enum PersonPrivacy yang dipakai ulang — nilainya persis PRIVATE/FAMILY/PUBLIC). Default **PRIVATE**; hanya pemilik yang dapat menaikkannya, dan dapat diturunkan lagi kapan pun — teruji e2e efeknya langsung.
+- **Penegakan server-side penuh** — berbeda dari pengaturan visibilitas bidang profil lain (bio/pekerjaan/dll.) yang selama ini hanya tersimpan di `localStorage` browser pemilik dan **tidak benar-benar menyembunyikan apa pun** (data tetap ada di payload) — kelemahan lama yang kini terdokumentasi jujur; konvergensinya ke model server-side layak dijadikan butir tersendiri. Untuk agama, aturannya murni teruji unit (`religionForViewer`): PRIVATE tidak pernah keluar lewat permukaan publik **bahkan untuk pemilik yang login** (pemilik membaca datanya lewat `/users/me`), FAMILY hanya untuk lingkup keluarga, PUBLIC untuk semua.
+- **Terpisah dari ibadah sesuai rancangan asli**: `religionKey` pengaturan ibadah dan kolom profil ini tidak saling membaca — keduanya divalidasi terhadap daftar kunci canonical yang sama tetapi berdiri sendiri.
+- **Skor kelengkapan**: agama berbobot 5; bobot bio diturunkan 10→5 agar total tetap tepat 100 — keputusan terdokumentasi, bukan diam-diam. Ekspektasi fixture e2e lama diperbarui mengikuti perubahan yang disengaja ini (bukan melunakkan uji). Konsekuensi jujur: skor pengguna yang sudah mengisi bio bergeser −5 sampai mereka mengisi agama.
+- Validasi server: kunci agama tak dikenal dan nilai visibilitas ngawur ditolak 400; mengosongkan agama menghapusnya dan skor turun kembali tepat 5.
+- UI: select agama + pilihan visibilitas dengan penjelasan jujur di tab Profil `/akun`; baris agama tampil di profil publik `/id/[username]` hanya bila server memutuskan boleh (klien tidak menyaring apa pun — tidak ada di payload berarti tidak tampil).
+- Verifikasi: unit **14/14** (completeness + privacy), e2e live `verify-religion.js` **11/11**, regresi `verify-akun.js` **10/10** + `verify-akun2.js` **17/17**, typecheck API+web bersih.
+
+
 ## 2026-12-30 — Blueprint & geo-referensi persemayaman (PS-18d/e, Tahap 7b)
 
 - **PS-18d — transformasi similaritas (Helmert 2D) murni** `georef.util.ts`: 2 titik = fit persis, 3+ titik = least-squares dengan residu per titik dalam meter. Bumi dimodelkan datar skala pemakaman (aproksimasi ekuirektangular di sekitar titik pusat) — didokumentasikan jujur: ini bukan survei geodesi, dan sumbu-y foto ditangani di dalam util. Penetapan blueprint membaca dimensi foto dari disk (sharp); mengganti blueprint **mereset georef lama** karena titik kontrol tidak berlaku antar foto — bug nyata yang hampir lolos karena `undefined` di Prisma berarti «jangan ubah», bukan «hapus» (harus `Prisma.DbNull`).

@@ -70,8 +70,9 @@ const cleanup = { users: [], persons: [] };
   });
   const me2 = await call('GET', '/users/me', { token });
   const c2 = me2.body?.completeness;
-  // +occupation(10) +bio(10) +birthPlace(5) +education(5) +hobbies(5) = +35 → 65
-  check('A3 skor naik tepat +35 sesuai bobot', c2?.score === 65, `score ${c2?.score}`);
+  // +occupation(10) +bio(5) +birthPlace(5) +education(5) +hobbies(5) = +30 → 60
+  // (bobot bio 10→5 sejak kolom agama: ruang 5 dipindah ke agama, total tetap 100)
+  check('A3 skor naik tepat +30 sesuai bobot', c2?.score === 60, `score ${c2?.score}`);
   check('A4 komponen terisi hilang dari missing', !c2?.missing?.includes('Pekerjaan') && !c2?.missing?.includes('Bio singkat'), (c2?.missing ?? []).join(','));
 
   console.log('\n── A5..A7 unggah avatar');
@@ -100,7 +101,7 @@ const cleanup = { users: [], persons: [] };
   }
 
   const me3 = await call('GET', '/users/me', { token });
-  check('A7 skor menyertakan foto (65+15 = 80)', me3.body?.completeness?.score === 80, `score ${me3.body?.completeness?.score}`);
+  check('A7 skor menyertakan foto (60+15 = 75)', me3.body?.completeness?.score === 75, `score ${me3.body?.completeness?.score}`);
 
   console.log('\n── A8 komponen kinship');
   const person = await prisma.person.create({
@@ -108,7 +109,7 @@ const cleanup = { users: [], persons: [] };
   });
   cleanup.persons.push(person.id);
   const me4 = await call('GET', '/users/me', { token });
-  check('A8 terhubung graf menambah 10 (80+10 = 90)', me4.body?.completeness?.score === 90, `score ${me4.body?.completeness?.score}`);
+  check('A8 terhubung graf menambah 10 (75+10 = 85)', me4.body?.completeness?.score === 85, `score ${me4.body?.completeness?.score}`);
 })()
   .catch((e) => { console.error('FATAL', e); fail++; failures.push('FATAL'); })
   .finally(async () => {
