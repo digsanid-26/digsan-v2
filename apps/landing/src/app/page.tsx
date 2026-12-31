@@ -383,9 +383,9 @@ export default async function Landing() {
             <div>
               <h4 className="font-semibold text-white/80 mb-4 text-sm">Perusahaan</h4>
               <ul className="space-y-3 text-sm text-white/40">
-                <li><a href="#" className="hover:text-white transition-colors">Tentang Kami</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Karir</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Blog</a></li>
+                <li><a href="/berita" className="hover:text-white transition-colors">Berita</a></li>
+                <li><a href="/kegiatan" className="hover:text-white transition-colors">Kegiatan</a></li>
+                <li><a href="/faq" className="hover:text-white transition-colors">FAQ</a></li>
               </ul>
             </div>
             <div>
@@ -393,18 +393,15 @@ export default async function Landing() {
               <ul className="space-y-3 text-sm text-white/40">
                 <li><a href="/privasi" className="hover:text-white transition-colors">Kebijakan Privasi</a></li>
                 <li><a href="/hapus-akun" className="hover:text-white transition-colors">Hapus Akun</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Syarat & Ketentuan</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Kontak</a></li>
+                <li><a href="/syarat-ketentuan" className="hover:text-white transition-colors">Syarat &amp; Ketentuan</a></li>
+                <li><a href="/kebijakan-refund" className="hover:text-white transition-colors">Kebijakan Refund</a></li>
+                <li><a href="/kontak" className="hover:text-white transition-colors">Kontak</a></li>
               </ul>
             </div>
           </div>
           <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-4">
             <p className="text-sm text-white/30">&copy; {new Date().getFullYear()} Digsan. Hak cipta dilindungi.</p>
-            <div className="flex items-center gap-6 text-sm text-white/30">
-              <a href="#" className="hover:text-white transition-colors">Twitter</a>
-              <a href="#" className="hover:text-white transition-colors">Instagram</a>
-              <a href="#" className="hover:text-white transition-colors">LinkedIn</a>
-            </div>
+
           </div>
         </div>
       </footer>
