@@ -979,3 +979,77 @@ Rancangan lengkap: `docs/build-fitur-ai.md`. Pengembangan lanjutan integrasi Ope
 - [x] Prompt Builder (Tahap 6): teks pada iklan default **ditempel terpisah** (AI-31, tajam & pasti benar) atau **digambar AI** (lebih artistik, bisa salah eja)? — **diputuskan 2026-12-19: ditempel terpisah**
 - [x] Daftar templat kesempatan awal (AI-28) — usulan: hari besar enam agama resmi + 17 Agustus + momen keluarga (reuni, pernikahan, kelahiran, duka cita) — **diputuskan 2026-12-19: ikut usulan untuk awal**
 - [x] Prompt Builder untuk anggota (kartu ucapan bergambar, AI-32) dibuka bersamaan atau setelah versi admin stabil? — **diputuskan 2026-12-19: setelah versi admin stabil**
+
+---
+
+## Fitur Tanya Digsan — Chatbox Tanya Jawab Publik (TJ)
+
+> Sumber: permintaan pemilik produk 2027-01-02. Menggabungkan **(a)** rancangan
+> proyek portfolio `CascadeProjects/freelancer-projects/chatbot-tanyajawab`
+> (RAG berbahasa Indonesia: pencarian hibrida vektor + BM25, alur 9 langkah,
+> 5 aturan jika-maka, 6 susunan pengaturan, verifikasi kutipan, jawaban
+> «belum ditemukan», evaluasi batch + CSV) dengan **(b)** Agen #7 *AI Customer
+> Support* di `docs/AI_AGENT_ROADMAP.md` (jawab pertanyaan pengguna, eskalasi
+> tiket ke CEO, FAQ dinamis). Chatbox ini sekaligus menjadi **studi kasus
+> produksi** portfolio tersebut.
+
+### Permintaan wajib (dari pengguna)
+
+- Chatbox yang menjawab pertanyaan pengguna tentang Digsan, dan dapat dipakai sebagai portfolio proyek chatbot tanya jawab.
+- Mengikuti rancangan portfolio dengan penyesuaian ke aplikasi Digsan; relevan dengan roadmap agen AI.
+
+### Keputusan pemilik produk (2027-01-02)
+
+- **Stack:** pipeline 9 langkah dibangun sebagai state machine **TypeScript di NestJS** (modul AI yang ada), bukan microservice Python/LangGraph. Konsepnya identik dengan portfolio; penyimpanan vektor memakai PostgreSQL yang sudah ada (bukan Qdrant).
+- **Akses:** chatbox publik **gratis tanpa login**, biaya dari anggaran AI admin, dengan batas laju per IP + plafon harian. Anggota login tetap memakai `/asisten` (AI-23, berkredit).
+- **Portfolio:** lab evaluasi lengkap di admin **dan** halaman demo publik `/tanya` dengan panel jejak langkah.
+
+### Prinsip (warisan portfolio + pagar Digsan)
+
+1. **Bersumber atau diam.** Tanpa potongan pendukung → «belum ditemukan» + jalur ke manusia. Tidak pernah mengarang fitur, harga, atau kebijakan.
+2. **Kutipan diverifikasi mesin.** LLM hanya boleh menunjuk ID potongan + kutipan; kutipan dicocokkan ulang secara programatik terhadap teks asli. Kutipan yang tidak ada dibuang.
+3. **Satu sumber kebenaran.** Korpus publik diambil dari **halaman publik yang benar-benar tayang** (FAQ, refund, S&K, privasi, hapus akun, kontak) — bukan salinan yang bisa menyimpang. Setiap sumber menaut ke URL#bagian yang bisa dibuka pengunjung.
+4. **Publik tidak pernah menyentuh data anggota.** Chatbox publik tidak punya alat apa pun ke silsilah/akun; hanya korpus publik. Data keluarga tetap wilayah `/asisten` yang login.
+5. **Tidak memberi fatwa** (aturan AI-23 dipakai ulang) dan pesan pengguna selalu DATA, bukan instruksi.
+6. **Privasi pengunjung:** IP tidak disimpan mentah (hash harian bergaram); log pertanyaan punya masa simpan terbatas; ZDR untuk semua panggilan model.
+
+### Butir tugas
+
+**Tahap 1 — Data dan pencarian**
+
+- [x] **TJ-01 — Korpus publik dari halaman tayang.** Registri sumber (URL halaman publik landing) + pengambil HTML → teks per bagian (`h2`/`h3`) dengan `anchor`, `charStart/charEnd`, `contentHash`. Kolom baru `AiKnowledgeChunk`: `audience` (`public`|`member`), `url`, `anchor`, `docTitle`, `charStart`, `charEnd`, `contentHash` (migrasi aditif; panduan anggota lama = `member`). Reindex idempoten: potongan yang hash-nya tidak berubah **tidak di-embed ulang**. **DoD:** uji unit pemotong HTML; reindex kedua tanpa perubahan = 0 panggilan embedding; setiap potongan menaut ke bagian yang benar. ✅ 2027-01-02 — `tanya-corpus.util.ts` (pemotong HTML murni, fragmen teks `#:~:text=` sehingga halaman tidak perlu diubah), migrasi `20270102090000_tanya_digsan`; e2e: 6 halaman tayang terindeks, widget/nav tidak ikut, reindex kedua 0 embedding ulang, halaman gagal tidak menghapus potongan lamanya.
+- [x] **TJ-02 — Pencarian hibrida dengan RRF.** Ganti skor campuran 0,7/0,3 dengan **Reciprocal Rank Fusion** atas peringkat BM25 dan vektor (tidak bergantung skala skor); tiap pencarian bisa dimatikan sendiri (minimal satu aktif). Filter `audience` di kueri — potongan anggota tidak pernah masuk korpus publik. **DoD:** uji unit RRF, BM25-saja, vektor-saja, dan kebocoran audiens (nol). ✅ 2027-01-02 — `bm25Rank`/`vectorRank`/`rrfFuse` di `tanya-pipeline.util.ts`; filter audiens di kueri; uji unit + e2e korpus anggota tidak tersentuh.
+
+**Tahap 2 — Alur 9 langkah + 5 aturan**
+
+- [x] **TJ-03 — State machine murni `rag-pipeline.util.ts`.** Langkah: (1) validasi, (2) tulis ulang, (3) BM25, (4) vektor, (5) RRF, (6) nilai relevansi, (7) jawab berkutipan, (8) periksa jawaban, (9) format & jejak. Aturan: **A1** pertanyaan kosong/terlalu pendek → minta perjelas tanpa mencari; **A2** tidak ada potongan relevan → ulang cari sekali dengan kueri diperluas; **A3** tetap nihil → «belum ditemukan»; **A4** kutipan tidak valid → susun ulang sekali dari kutipan valid, gagal lagi → «belum ditemukan»; **A5** langkah dimatikan → dilompati dan dicatat di jejak. Panggilan LLM/embedding disuntikkan sebagai port sehingga seluruh alur teruji unit dengan model tiruan. **DoD:** uji unit tiap aturan + tiap langkah dimatikan. ✅ 2027-01-02 — `runQaPipeline` dengan port tersuntik; uji unit tiap aturan & langkah dimatikan; e2e A1/A2/A3/A4/A5 lewat HTTP.
+- [x] **TJ-04 — Enam susunan pengaturan K1–K6 sebagai data.** K1 BM25 saja · K2 vektor saja · K3 hibrida · K4 +tulis ulang · K5 +nilai relevansi · K6 lengkap (+periksa jawaban, susunan produksi). Disimpan sebagai konfigurasi (bukan kode) beserta ambang relevansi dan top-k. **DoD:** menambah susunan baru tidak mengubah kode. ✅ 2027-01-02 — `QA_CONFIGS` K1–K6 (ambang 0,5, top-k 5, RRF k=60); widget selalu K6 walau klien meminta lain (teruji).
+- [x] **TJ-05 — Tugas AI publik + verifikasi kutipan.** Audiens baru `public` di `ai-policy.util.ts` (wajib ZDR, tunduk saklar darurat, tanpa kredit/persetujuan, kunci admin). Tugas `public.qa.rewrite`, `public.qa.grade` (JSON terstruktur), `public.qa.answer` (jawaban + `[{chunkId, kutipan}]`). Verifikasi kutipan: normalisasi spasi/tanda baca lalu pencocokan substring terhadap teks asli potongan. **DoD:** uji unit: kutipan karangan ditolak, kutipan sah lolos; ID potongan di luar hasil pencarian ditolak. ✅ 2027-01-02 — audiens `public` (wajib ZDR, tunduk saklar darurat), tiga tugas di `seed-ai.ts`; model menunjuk alias S1..Sn, verifikasi substring ternormalisasi + segmen elipsis berurutan.
+- [x] **TJ-06 — Jejak & log per pertanyaan.** Tabel `ai_qa_logs`: pertanyaan, susunan, kueri tulis-ulang, ID potongan diambil/relevan, jawaban, sumber, status (`dijawab`/`belum_ditemukan`/`perjelas`/`dialihkan`), `citationVerified`, latensi, token, biaya, jejak langkah (JSON), `ipHash` (bukan IP mentah), `source` (`widget`/`demo`/`eval`). **DoD:** satu baris log cukup untuk menelusuri ulang jawaban apa pun. ✅ 2027-01-02 — `ai_qa_logs`; ipHash = SHA-256 harian bergaram (entri terakhir X-Forwarded-For — entri awal yang dipalsukan tidak mengubah identitas, teruji); log publik > 90 hari dihapus otomatis.
+
+**Tahap 3 — Permukaan publik**
+
+- [x] **TJ-07 — Endpoint publik `POST /public/tanya`.** Tanpa login; batas laju per `ipHash` (per menit + per hari) dan plafon pertanyaan harian global; pengalihan pertanyaan hukum agama tanpa memanggil AI; riwayat singkat dikirim klien (maks 4 giliran, dipotong), server stateless. **DoD:** e2e: batas laju menolak dengan pesan sopan; pertanyaan fatwa dialihkan tanpa biaya; saklar darurat menghentikan chatbox. ✅ 2027-01-02 — `POST /public/tanya` + `/public/tanya/demo`; batas per menit/hari/global di `ai_settings.tanyaLimits` (diatur dari admin); 429 sopan; saklar darurat → 403 (teruji).
+- [x] **TJ-08 — Widget chatbox di digsan.id.** Tombol mengambang di semua halaman landing; jawaban + daftar sumber (tautan ke halaman#bagian); status «belum ditemukan» tampil jujur dengan tombol **hubungi tim via WhatsApp/email** (pesan terisi pertanyaan). Keterangan singkat bahwa jawaban dibuat AI dari halaman resmi Digsan. **DoD:** berfungsi di ponsel; tidak memblokir halaman bila API mati. ✅ 2027-01-02 — `TanyaWidget` di layout landing (dibungkus `<aside>`, tidak tampil di `/m/*` dan `/tanya`); «belum ditemukan» → tombol WhatsApp/email terisi pertanyaan. *Sisa: uji di ponsel nyata.*
+- [x] **TJ-09 — Halaman demo `/tanya` (portfolio).** Percakapan layar penuh + **panel jejak 9 langkah** (langkah aktif/dilompati, kueri tulis ulang, potongan + skor BM25/vektor/RRF, penilaian relevansi, hasil verifikasi kutipan, latensi, biaya) dan pilihan susunan K1–K6. Bagian «Tentang proyek ini» menjelaskan arsitektur. **DoD:** dapat ditautkan dari halaman portfolio; batas laju sama dengan widget. ✅ 2027-01-02 — `/tanya` di landing: pilihan K1–K6, panel jejak (skor BM25/vektor/RRF, penilaian, verifikasi kutipan, latensi, biaya), penjelasan aturan & proyek.
+
+**Tahap 4 — Lab evaluasi (admin)**
+
+- [x] **TJ-10 — Set pertanyaan uji.** Tabel `ai_qa_eval_items` (pertanyaan, dapat-dijawab?, dokumen acuan, jawaban acuan). Isi awal **30 pertanyaan**: 25 dapat dijawab dari halaman publik + 5 di luar cakupan (meniru rancangan portfolio). ✅ 2027-01-02 — `ai_qa_eval_items` + 30 butir awal di `seed-ai.ts` (diparafrasekan; dokumen acuan boleh alternatif `a|b` bila jawabannya sah di lebih dari satu halaman); CRUD di `/admin/ai/tanya`.
+- [~] **TJ-11 — Evaluasi batch + CSV.** `/admin/ai/tanya`: jalankan N pertanyaan × susunan terpilih → kolom CSV mengikuti blueprint portfolio (`run_id, config, question_id, question, rewritten_query, retrieved_chunk_ids, relevant_chunk_ids, answer, sources, status, citation_verified, expected_doc, doc_hit, latency_ms, tokens, cost_usd, steps_enabled, timestamp`) + ringkasan kriteria per susunan. Estimasi biaya tampil sebelum tombol dijalankan; dihitung ke anggaran admin. **DoD (kriteria penerimaan portfolio pada K6):** (1) 100% sumber lulus verifikasi kutipan; (2) dokumen tepat ≥ 18/25; (3) ≥ 4/5 pertanyaan di luar cakupan dijawab «belum ditemukan». 🟡 2027-01-02 — mekanisme selesai: putaran asinkron (tidak terpotong timeout proxy) + progres, ringkasan kriteria berwarna per susunan, CSV kolom blueprint (teruji e2e dengan model tiruan). **Belum:** putaran nyata 30 × K1–K6 dengan kunci produksi — hanya itu yang boleh dipakai untuk mengklaim kriteria terpenuhi.
+
+**Tahap 5 — Agen Customer Support (AI_AGENT_ROADMAP #7)**
+
+- [ ] **TJ-12 — Eskalasi ke manusia.** Dari «belum ditemukan» atau tombol «bicara dengan tim»: pengunjung boleh meninggalkan kontak (email/WA, opsional, dengan persetujuan eksplisit) → tiket `support_tickets` (pertanyaan + jejak) → inbox admin + notifikasi ke pengelola. **DoD:** tiket tanpa kontak tetap tercatat sebagai sinyal; kontak tidak pernah tersimpan tanpa centang persetujuan.
+- [ ] **TJ-13 — FAQ dinamis (saran, bukan terbit otomatis).** Pengelompokan pertanyaan «belum ditemukan» yang sering muncul → daftar usulan di admin dengan draf jawaban AI; **manusia yang menulis/menerbitkan** ke halaman FAQ, lalu reindex. **DoD:** tidak ada konten yang terbit tanpa admin.
+- [~] **TJ-14 — Kartu agen di dasbor admin.** Subset Fase 1 roadmap: status Agen Support (aktif/jeda via saklar tugas), pertanyaan hari ini, rasio «belum ditemukan», biaya bulan berjalan, tiket terbuka. **DoD:** jeda dari dasbor langsung menghentikan chatbox. 🟡 2027-01-02 — kartu statistik (pertanyaan 24 jam, rasio belum ditemukan, biaya bulan ini, korpus) di `/admin/ai/tanya`; jeda memakai saklar darurat AI yang ada. Belum: kartu di dasbor agen terpadu (Fase 1 roadmap belum dibangun).
+- [ ] **TJ-15 — Asisten anggota memakai pipeline yang sama.** `/asisten` (AI-23) beralih ke RRF + verifikasi kutipan untuk bagian panduan; alat silsilah tetap seperti sekarang. **DoD:** regresi `verify-ai-e2e.js` tetap lulus.
+- [ ] **TJ-16 — Studi kasus portfolio.** Dokumen studi kasus di folder `freelancer-projects/chatbot-tanyajawab` (arsitektur, keputusan penyesuaian Python→TypeScript, hasil evaluasi nyata K1–K6 dari TJ-11, tautan demo `/tanya`). **DoD:** angka yang dicantumkan berasal dari CSV evaluasi nyata, bukan klaim.
+
+### Keputusan yang perlu dikonfirmasi (TJ-00)
+
+- [x] Stack, akses publik, dan cakupan portfolio — **diputuskan 2027-01-02** (lihat di atas)
+- [ ] Plafon harian chatbox publik (usulan: 300 pertanyaan/hari global, 10/menit dan 30/hari per pengunjung) — **terpasang sebagai bawaan**, bisa diubah di `/admin/ai/tanya` tanpa deploy; menunggu konfirmasi angka
+- [ ] Masa simpan log pertanyaan publik (usulan: 90 hari, lalu dihapus otomatis) — **terpasang 90 hari** (log evaluasi tidak dihapus); menunggu konfirmasi
+- [ ] Kanal notifikasi tiket ke pengelola (usulan: WhatsApp admin via Fonnte yang sudah ada; Telegram sesuai roadmap menyusul)
+

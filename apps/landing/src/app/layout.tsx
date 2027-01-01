@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import SwRegister from './components/SwRegister';
+import TanyaWidget from './components/TanyaWidget';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id">
-      <body className={`${inter.variable} ${spaceGrotesk.variable} antialiased`}><SwRegister />{children}</body>
+      <body className={`${inter.variable} ${spaceGrotesk.variable} antialiased`}><SwRegister />{children}<TanyaWidget /></body>
     </html>
   );
 }

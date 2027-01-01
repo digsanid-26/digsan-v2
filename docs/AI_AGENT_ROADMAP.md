@@ -121,6 +121,7 @@ Digsan.id akan mengadopsi model **AI-Augmented Organization** — sebuah struktu
 - **Input:** Pesan pengguna, basis pengetahuan Digsan
 - **Output:** Balasan otomatis, tiket ter-kategorisasi, laporan kepuasan
 - **Stack:** Crisp/Intercom API, OpenAI, Digsan knowledge base
+- **Realisasi:** dibangun sebagai **Tanya Digsan (TJ-01..16)** di `docs/tasklist-penambahan.md` — chatbox publik RAG bersumber (pencarian hibrida BM25 + vektor, verifikasi kutipan, jawaban «belum ditemukan»), eskalasi tiket, FAQ dinamis berbasis saran. Tanpa Crisp/Intercom: memakai gateway AI Digsan (OpenRouter) yang sudah ada.
 
 #### 8. AI Data Analyst Agent
 - **Peran:** Business Intelligence Analyst
@@ -213,7 +214,7 @@ Dashboard terpusat yang memungkinkan CEO melihat dan mengontrol semua agen AI da
 - [ ] CEO command interface untuk instruksi natural language
 
 ### Fase 4 — Integrasi Agen Operasional (Bulan 4–5)
-- [ ] Integrasikan AI Support Agent: live chat + tiket sistem
+- [ ] Integrasikan AI Support Agent: live chat + tiket sistem — lihat TJ-07..14
 - [ ] Integrasikan AI Analyst Agent: weekly report otomatis
 - [ ] Integrasikan AI Finance Agent: monitoring biaya + alert
 - [ ] Dashboard ringkasan eksekutif lengkap

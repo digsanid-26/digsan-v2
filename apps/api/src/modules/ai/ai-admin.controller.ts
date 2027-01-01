@@ -405,7 +405,7 @@ export class AiAdminController {
   // ─── Panduan Asisten (AI-23) ─────────────────────────────────
   @Get('knowledge')
   async knowledge() {
-    const rows = await this.prisma.aiKnowledgeChunk.findMany({ select: { id: true, source: true, title: true, embeddingModel: true, updatedAt: true }, orderBy: { title: 'asc' } });
+    const rows = await this.prisma.aiKnowledgeChunk.findMany({ where: { audience: 'member' }, select: { id: true, source: true, title: true, embeddingModel: true, updatedAt: true }, orderBy: { title: 'asc' } });
     return { chunks: rows.length, embedded: rows.filter((r) => r.embeddingModel).length, items: rows };
   }
 

@@ -189,7 +189,7 @@ export class AiAssistantService {
 
   // ─── RAG ────────────────────────────────────────────────────
   private async retrieve(query: string) {
-    const rows = await this.prisma.aiKnowledgeChunk.findMany({ select: { title: true, content: true, source: true, embedding: true } });
+    const rows = await this.prisma.aiKnowledgeChunk.findMany({ where: { audience: 'member' }, select: { title: true, content: true, source: true, embedding: true } });
     let queryVec: number[] | null = null;
     let costUsd = 0;
     const indexed = rows.length > 0 && rows.every((r) => r.embedding.length > 0);
@@ -221,7 +221,8 @@ export class AiAssistantService {
       }
     }
     await this.prisma.$transaction([
-      this.prisma.aiKnowledgeChunk.deleteMany({}),
+      // Hanya panduan anggota — korpus publik Tanya Digsan (TJ-01) dikelola terpisah.
+      this.prisma.aiKnowledgeChunk.deleteMany({ where: { audience: 'member' } }),
       this.prisma.aiKnowledgeChunk.createMany({
         data: chunks.map((c, i) => ({
           source: c.source, title: c.title, content: c.content,

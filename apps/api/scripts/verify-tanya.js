@@ -1,0 +1,236 @@
+/**
+ * TJ — e2e Tanya Digsan (chatbox publik RAG bersumber).
+ *
+ * Server OpenRouter TIRUAN dalam-proses (port 4999): penulis ulang menggemakan
+ * pertanyaan, penilai memberi skor dari tumpang-tindih kata, penjawab menyalin
+ * kutipan NYATA dari potongan S1 — kecuali penanda uji KUTIPANPALSU /
+ * KUTIPANSEKALI yang sengaja mengarang kutipan.
+ *
+ * Prasyarat:
+ *   - API dev di :4000 dengan env OPENROUTER_BASE_URL=http://localhost:4999
+ *     OPENROUTER_API_KEY_ADMIN=sk-mock-admin OPENROUTER_API_KEY_MEMBER=sk-mock-member
+ *   - Landing dev di :3001 (korpus diambil dari halaman yang benar-benar tayang)
+ *
+ *   cd apps/api && node scripts/verify-tanya.js
+ * Aman diulang: log, pengguna, dan korpus publik uji dibersihkan; batas & saklar dikembalikan.
+ */
+const http = require('http');
+const bcrypt = require('bcryptjs');
+const { PrismaClient } = require('@prisma/client');
+
+const prisma = new PrismaClient();
+const API = 'http://localhost:4000/api';
+const LANDING = process.env.LANDING_URL || 'http://localhost:3001';
+const MOCK_PORT = 4999;
+const stamp = Date.now().toString(36);
+const started = new Date();
+
+const mockStats = { chat: 0, embeddings: 0 };
+
+function fakeEmbedding(text) {
+  const v = new Array(128).fill(0);
+  const norm = ` ${text.toLowerCase().replace(/\s+/g, ' ')} `;
+  for (let i = 0; i < norm.length - 2; i++) {
+    let h = 0;
+    for (const ch of norm.slice(i, i + 3)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    v[h % 128] += 1;
+  }
+  const len = Math.sqrt(v.reduce((a, x) => a + x * x, 0)) || 1;
+  return v.map((x) => x / len);
+}
+
+const STOP = new Set(['yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'dengan', 'ini', 'itu', 'atau', 'apa', 'apakah', 'bagaimana', 'cara', 'saya', 'bisa', 'lewat', 'pakai']);
+const words = (s) => (s.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP.has(w));
+const between = (s) => (s.match(/<<<\n?([\s\S]*?)\n?>>>/) ?? [])[1]?.trim() ?? '';
+const blocks = (s) => [...s.matchAll(/\[(S\d+)\] [^\n]*\n([\s\S]*?)(?=\n\n\[S\d+\]|$)/g)].map((m) => ({ id: m[1], text: m[2] }));
+
+function chatCompletion(body) {
+  const sys = body.messages.find((m) => m.role === 'system')?.content ?? '';
+  const user = [...body.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const q = between(user);
+  const reply = (content) => ({ choices: [{ message: { role: 'assistant', content } }], usage: { prompt_tokens: 100, completion_tokens: 40, cost: 0.0001 } });
+
+  if (sys.includes('SATU baris kueri')) return reply(q);
+  if (sys.includes('penilai relevansi')) {
+    const qw = new Set(words(q));
+    return reply(JSON.stringify({ nilai: blocks(user).map((b) => ({ id: b.id, skor: new Set(words(b.text).filter((w) => qw.has(w))).size >= 2 ? 0.9 : 0.1 })) }));
+  }
+  if (sys.includes('Tanya Digsan, menjawab')) {
+    const src = blocks(user);
+    const retry = !user.includes('Catatan perbaikan: (tidak ada)');
+    if (!src.length) return reply(JSON.stringify({ tidak_ditemukan: true, jawaban: '', kutipan: [] }));
+    const fake = { id: src[0].id, teks: 'Digsan menjamin refund penuh tanpa syarat apa pun' };
+    if (q.includes('KUTIPANPALSU')) return reply(JSON.stringify({ tidak_ditemukan: false, jawaban: 'Karangan.', kutipan: [fake] }));
+    const real = { id: src[0].id, teks: src[0].text.replace(/\s+/g, ' ').trim().slice(0, 60) };
+    if (q.includes('KUTIPANSEKALI') && !retry) return reply(JSON.stringify({ tidak_ditemukan: false, jawaban: 'Campuran.', kutipan: [real, fake] }));
+    return reply('```json\n' + JSON.stringify({ tidak_ditemukan: false, jawaban: 'Jawaban dari sumber resmi.', kutipan: [real] }) + '\n```');
+  }
+  return reply('tidak dikenal');
+}
+
+function startMock() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+        const body = JSON.parse(raw || '{}');
+        if (req.url.endsWith('/embeddings')) {
+          mockStats.embeddings++;
+          return send(200, { data: (body.input ?? []).map((t, i) => ({ index: i, embedding: fakeEmbedding(t) })), usage: { cost: 0.00001 } });
+        }
+        if (req.url.endsWith('/chat/completions')) { mockStats.chat++; return send(200, { id: 'gen_mock', ...chatCompletion(body) }); }
+        send(404, { error: 'not found' });
+      });
+    });
+    srv.listen(MOCK_PORT, () => resolve(srv));
+  });
+}
+
+async function call(method, path, { token, body, headers } = {}) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(headers ?? {}) },
+    body: body == null ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* bukan JSON */ }
+  return { status: res.status, body: json?.data ?? json, text };
+}
+
+let pass = 0, fail = 0;
+function check(name, cond, detail = '') {
+  if (cond) { pass++; console.log(`  PASS ${name}`); } else { fail++; console.log(`  FAIL ${name}  ${detail}`); }
+}
+
+const ask = (question, opts = {}) => call('POST', `/public/tanya${opts.demo ? '/demo' : ''}`, {
+  body: { question, config: opts.config, history: opts.history }, headers: opts.headers,
+});
+
+(async () => {
+  const mock = await startMock();
+  const role = await prisma.role.findUnique({ where: { name: 'admin' } });
+  const email = `e2e-tanya-${stamp}@test.local`;
+  const admin = await prisma.user.create({
+    data: { email, name: 'Admin Tanya', passwordHash: await bcrypt.hash('VerifyPass1!', 4), status: 'ACTIVE', emailVerified: new Date(), userRoles: { create: { roleId: role.id } } },
+  });
+  const token = (await call('POST', '/auth/login', { body: { email, password: 'VerifyPass1!' } })).body?.accessToken;
+  const publicBefore = await prisma.aiKnowledgeChunk.count({ where: { audience: 'public' } });
+  const memberBefore = await prisma.aiKnowledgeChunk.count({ where: { audience: 'member' } });
+  const limitsRow = await prisma.aiSetting.findUnique({ where: { key: 'tanyaLimits' } });
+  const killRow = await prisma.aiSetting.findUnique({ where: { key: 'memberAiKillSwitch' } });
+  const evalRuns = [];
+
+  try {
+    console.log('TJ — Tanya Digsan');
+    check('T0 endpoint admin menolak anonim', (await call('GET', '/admin/ai/tanya/stats')).status === 401);
+    await call('PUT', '/admin/ai/tanya/limits', { token, body: { perMinute: 1000, perDay: 1000, globalPerDay: 100000 } });
+
+    // ── Korpus dari halaman tayang ──
+    const r1 = (await call('POST', '/admin/ai/tanya/reindex', { token, body: { baseUrl: LANDING } })).body;
+    check('T1 reindex mengambil 6 halaman publik tanpa gagal', r1?.pages === 6 && r1.failedPages.length === 0, JSON.stringify(r1?.failedPages ?? r1));
+    check('T1b semua potongan baru di-embed', r1?.chunks > 20 && r1.embedded === r1.chunks, `chunks=${r1?.chunks} embedded=${r1?.embedded}`);
+    const contents = (await prisma.aiKnowledgeChunk.findMany({ where: { audience: 'public' }, select: { content: true, title: true } })).map((c) => `${c.title} ${c.content}`).join('\n');
+    check('T1c widget chatbox & navigasi tidak ikut terindeks', !/Tanya Digsan|cara kerjanya/.test(contents));
+    check('T1d korpus anggota tidak tersentuh', (await prisma.aiKnowledgeChunk.count({ where: { audience: 'member' } })) === memberBefore);
+    const embBefore = mockStats.embeddings;
+    const r2 = (await call('POST', '/admin/ai/tanya/reindex', { token, body: { baseUrl: LANDING } })).body;
+    check('T2 reindex kedua tanpa perubahan = 0 embedding ulang', r2?.embedded === 0 && r2.reused === r2.chunks && mockStats.embeddings === embBefore, JSON.stringify(r2));
+
+    // ── Jawaban bersumber ──
+    const w = await ask('Bagaimana cara mendaftar akun lewat nomor WhatsApp?');
+    check('T3 widget menjawab dengan sumber terverifikasi', w.status === 201 && w.body?.status === 'dijawab' && w.body.sources.length > 0 && w.body.citationVerified, w.text.slice(0, 300));
+    const src = w.body?.sources?.[0];
+    check('T3b sumber menaut ke halaman publik + fragmen judul', !!src?.url && src.url.includes('#:~:text=') && /\/(faq|syarat-ketentuan|privasi|kebijakan-refund|hapus-akun|kontak)#/.test(src.url), src?.url);
+    const page = src ? await prisma.aiKnowledgeChunk.findUnique({ where: { id: src.chunkId } }) : null;
+    check('T3c kutipan yang tampil benar-benar ada di teks asli potongan', !!page && page.content.replace(/\s+/g, ' ').includes(src.quote));
+    check('T3d widget tidak membocorkan jejak/biaya', w.body && !('trace' in w.body) && !('costUsd' in w.body));
+
+    const d = await ask('Berapa lama proses pengembalian dana refund diproses?', { demo: true });
+    const steps = new Set((d.body?.trace ?? []).map((t) => t.step));
+    check('T4 demo: jejak memuat kesembilan langkah', ['validate', 'rewrite', 'bm25', 'vector', 'fuse', 'grade', 'answer', 'check', 'format'].every((s) => steps.has(s)), [...steps].join(','));
+
+    // ── Aturan ──
+    let c0 = mockStats.chat;
+    const oos = await ask('Bagaimana resep membuat rendang daging sapi yang empuk?', { demo: true });
+    const oosSteps = (oos.body?.trace ?? []).map((t) => t.step);
+    check('T5 di luar cakupan → belum ditemukan tanpa sumber (A2 lalu A3)', oos.body?.status === 'belum_ditemukan' && oos.body.sources.length === 0 && oosSteps.includes('A2') && oosSteps.includes('A3'), JSON.stringify(oos.body).slice(0, 300));
+    check('T5b tidak memanggil penjawab untuk pertanyaan di luar cakupan', !(oos.body?.trace ?? []).some((t) => t.step === 'answer'));
+
+    c0 = mockStats.chat;
+    const a1 = await ask('hai?');
+    check('T6 A1: terlalu pendek → perjelas, nol panggilan model', a1.body?.status === 'perjelas' && mockStats.chat === c0);
+    const fat = await ask('Apa hukum waris menurut islam untuk cucu?');
+    check('T7 pertanyaan fatwa dialihkan tanpa memanggil model', fat.body?.status === 'dialihkan' && mockStats.chat === c0);
+
+    const fake = await ask('KUTIPANPALSU bagaimana cara mendaftar akun Digsan?', { demo: true });
+    check('T8 A4: kutipan karangan dua kali → belum ditemukan, tidak ada kutipan palsu tampil', fake.body?.status === 'belum_ditemukan' && fake.body.sources.length === 0 && fake.body.trace.some((t) => t.step === 'A4'), JSON.stringify(fake.body).slice(0, 300));
+    const once = await ask('KUTIPANSEKALI bagaimana cara mendaftar akun Digsan?', { demo: true });
+    check('T8b A4: karangan sekali → susun ulang berhasil, hanya kutipan sah yang tampil', once.body?.status === 'dijawab' && once.body.citationVerified && once.body.sources.every((s) => !s.quote.includes('tanpa syarat')), JSON.stringify(once.body?.sources));
+
+    c0 = mockStats.chat;
+    const k1 = await ask('Bagaimana cara mendaftar akun Digsan?', { demo: true, config: 'K1' });
+    const skipped = (k1.body?.trace ?? []).filter((t) => t.status === 'skipped').map((t) => t.step);
+    check('T9 A5: K1 melompati tulis ulang/vektor/nilai/periksa, hanya 1 panggilan model', k1.body?.config === 'K1' && ['rewrite', 'vector', 'grade', 'check'].every((s) => skipped.includes(s)) && mockStats.chat - c0 === 1, `skipped=${skipped} calls=${mockStats.chat - c0}`);
+    const wk = await ask('Bagaimana cara mendaftar akun Digsan?', { config: 'K1' });
+    check('T9b widget selalu K6 walau klien meminta susunan lain', wk.body?.config === 'K6');
+
+    // ── Privasi & batas ──
+    const logs = await prisma.aiQaLog.findMany({ where: { createdAt: { gte: started }, channel: { in: ['widget', 'demo'] } } });
+    check('T10 log tercatat dengan ipHash, tanpa IP mentah', logs.length >= 8 && logs.every((l) => l.ipHash && l.ipHash.length === 32) && !JSON.stringify(logs).match(/127\.0\.0\.1|::1|::ffff/), `n=${logs.length}`);
+    const h1 = await ask('Apakah Digsan gratis untuk dipakai?', { headers: { 'x-forwarded-for': '9.9.9.9, 5.5.5.5' } });
+    const h2 = await ask('Apakah Digsan gratis untuk dipakai?', { headers: { 'x-forwarded-for': '8.8.8.8, 5.5.5.5' } });
+    const [l1, l2] = await Promise.all([h1.body?.id, h2.body?.id].map((id) => prisma.aiQaLog.findUnique({ where: { id } })));
+    check('T10b entri awal X-Forwarded-For yang dipalsukan tidak mengubah identitas pembatas', !!l1 && l1.ipHash === l2?.ipHash);
+
+    await call('PUT', '/admin/ai/tanya/limits', { token, body: { perMinute: 2 } });
+    const hdr = { 'x-forwarded-for': `10.0.0.${Math.floor(Math.random() * 200) + 1}` };
+    await ask('Apakah Digsan gratis untuk dipakai?', { headers: hdr });
+    await ask('Apakah Digsan gratis untuk dipakai?', { headers: hdr });
+    const lim = await ask('Apakah Digsan gratis untuk dipakai?', { headers: hdr });
+    check('T11 batas per menit menolak 429 dengan pesan sopan', lim.status === 429 && /semenit/.test(lim.body?.message ?? ''), `${lim.status} ${lim.text.slice(0, 200)}`);
+    const other = await ask('Apakah Digsan gratis untuk dipakai?', { headers: { 'x-forwarded-for': '10.1.1.1' } });
+    check('T11b pengunjung lain tidak ikut terblokir', other.status === 201);
+    await call('PUT', '/admin/ai/tanya/limits', { token, body: { perMinute: 1000 } });
+
+    await prisma.aiSetting.upsert({ where: { key: 'memberAiKillSwitch' }, update: { value: true }, create: { key: 'memberAiKillSwitch', value: true } });
+    const killed = await ask('Apakah Digsan gratis untuk dipakai?');
+    check('T12 saklar darurat menghentikan chatbox', killed.status === 403, `${killed.status}`);
+    await prisma.aiSetting.update({ where: { key: 'memberAiKillSwitch' }, data: { value: killRow?.value ?? false } });
+
+    // ── Lab evaluasi ──
+    const items = await prisma.aiQaEvalItem.findMany({ orderBy: { sortOrder: 'asc' } });
+    const pick = [items.find((i) => i.answerable && i.expectedDoc === '/kebijakan-refund'), items.find((i) => i.answerable && i.expectedDoc === '/kontak'), items.find((i) => !i.answerable)].filter(Boolean);
+    const ev = await call('POST', '/admin/ai/tanya/eval/run', { token, body: { configs: ['K1', 'K6'], itemIds: pick.map((i) => i.id) } });
+    evalRuns.push(ev.body?.runId);
+    check('T13a evaluasi dimulai asinkron (tidak menunggu putaran selesai)', ev.body?.running === true && ev.body.planned === 6, JSON.stringify(ev.body));
+    let sum = null;
+    for (let i = 0; i < 60; i++) {
+      sum = (await call('GET', `/admin/ai/tanya/eval/runs/${ev.body?.runId}`, { token })).body;
+      if (sum && !sum.running) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    const k6 = sum?.configs?.find((c) => c.config === 'K6');
+    check('T13 evaluasi: 3 butir × 2 susunan, ringkasan kriteria per susunan', sum?.configs?.length === 2 && sum.done === 6 && k6?.total === 3 && k6.docHit.of === 2 && k6.outOfScope.of === 1, JSON.stringify(sum).slice(0, 400));
+    check('T13b K6: semua sumber lulus verifikasi kutipan', k6 && k6.citationVerified.pass === k6.citationVerified.of);
+    const csv = await call('GET', `/admin/ai/tanya/eval/runs/${ev.body?.runId}/csv`, { token });
+    const lines = csv.text.replace(/^\uFEFF/, '').trim().split('\n');
+    check('T14 CSV: kolom blueprint portfolio + 6 baris', lines[0].startsWith('run_id,config,question_id,question,rewritten_query') && lines[0].includes('citation_verified') && lines[0].includes('doc_hit') && lines.length === 7, `${lines.length} baris`);
+    const badDoc = await call('POST', '/admin/ai/tanya/eval/items', { token, body: { question: 'uji dokumen ngawur', answerable: true, expectedDoc: '/tidak-ada' } });
+    check('T15 dokumen acuan tak dikenal ditolak', badDoc.status === 400);
+  } finally {
+    await prisma.aiQaLog.deleteMany({ where: { OR: [{ createdAt: { gte: started }, channel: { in: ['widget', 'demo'] } }, { evalRunId: { in: evalRuns.filter(Boolean) } }] } });
+    if (publicBefore === 0) await prisma.aiKnowledgeChunk.deleteMany({ where: { audience: 'public' } });
+    if (limitsRow) await prisma.aiSetting.update({ where: { key: 'tanyaLimits' }, data: { value: limitsRow.value } });
+    else await prisma.aiSetting.deleteMany({ where: { key: 'tanyaLimits' } });
+    if (killRow) await prisma.aiSetting.update({ where: { key: 'memberAiKillSwitch' }, data: { value: killRow.value } });
+    await prisma.aiGeneration.deleteMany({ where: { taskKey: { startsWith: 'public.qa.' }, createdAt: { gte: started } } });
+    await prisma.user.delete({ where: { id: admin.id } }).catch(() => {});
+    await prisma.$disconnect();
+    mock.close();
+  }
+  console.log(`\n${pass} PASS, ${fail} FAIL`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

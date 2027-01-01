@@ -2,7 +2,7 @@
 
 import { useApi } from '@/lib/hooks';
 import { useAuth } from '@/components/providers/auth-provider';
-import { Shield, Users, TreePine, Briefcase, DollarSign, Settings, Trophy, Bell, Package, FolderTree, Clock, CheckCircle } from 'lucide-react';
+import { Shield, Users, TreePine, Briefcase, DollarSign, Settings, Trophy, Bell, Package, FolderTree, Clock, CheckCircle, MessageCircleQuestion } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
@@ -108,6 +108,14 @@ export default function AdminDashboardPage() {
               <CheckCircle size={24} className="text-emerald-600 dark:text-emerald-400 mb-3" />
               <h3 className="font-semibold text-slate-900 dark:text-white">Peninjau Ibadah</h3>
               <p className="text-sm text-slate-500 dark:text-white/40 mt-1">Angkat & berhentikan dewan peninjau</p>
+            </Link>
+            <Link
+              href="/admin/ai/tanya"
+              className="bg-white dark:bg-white/[0.03] rounded-xl border border-slate-200 dark:border-white/[0.06] p-6 hover:shadow-md transition-shadow"
+            >
+              <MessageCircleQuestion size={24} className="text-blue-600 dark:text-blue-400 mb-3" />
+              <h3 className="font-semibold text-slate-900 dark:text-white">Tanya Digsan</h3>
+              <p className="text-sm text-slate-500 dark:text-white/40 mt-1">Chatbox publik: korpus, evaluasi, pertanyaan terbaru</p>
             </Link>
             <Link
               href="/admin/settings"

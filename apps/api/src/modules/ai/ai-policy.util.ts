@@ -5,7 +5,7 @@
 
 export interface PolicyTask {
   key: string;
-  audience: string; // admin | member
+  audience: string; // admin | member | public (TJ: pengunjung tanpa login, kunci admin)
   isEnabled: boolean;
   privacy: string; // standard | zdr
   minTier: string | null;
@@ -44,7 +44,7 @@ export function mayRunTask(
   if (!task.isEnabled) {
     return { ok: false, reason: 'TASK_DISABLED', message: 'Fitur AI ini sedang dinonaktifkan' };
   }
-  if (task.audience === 'member' && opts.memberAiKilled) {
+  if ((task.audience === 'member' || task.audience === 'public') && opts.memberAiKilled) {
     return { ok: false, reason: 'GLOBAL_KILL_SWITCH', message: 'Fitur AI untuk anggota sedang dihentikan sementara' };
   }
   if (task.audience === 'admin' && !actor.isAdmin) {
@@ -70,7 +70,8 @@ export function mayRunTask(
  * (a member task without zdr must NEVER reach the provider).
  */
 export function effectivePrivacy(task: PolicyTask): 'standard' | 'zdr' | null {
-  if (task.audience === 'member' && task.privacy !== 'zdr') return null;
+  // Pertanyaan pengunjung publik bisa memuat data pribadi — perlakuannya sama dengan anggota.
+  if ((task.audience === 'member' || task.audience === 'public') && task.privacy !== 'zdr') return null;
   return task.privacy === 'zdr' ? 'zdr' : 'standard';
 }
 

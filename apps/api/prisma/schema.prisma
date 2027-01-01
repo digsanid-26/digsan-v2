@@ -2294,11 +2294,66 @@ model AiKnowledgeChunk {
   content        String
   embedding      Float[]
   embeddingModel String?  @map("embedding_model")
+  /// TJ-01: member = panduan anggota (/asisten); public = halaman publik (Tanya Digsan).
+  audience       String   @default("member")
+  docTitle       String?  @map("doc_title")
+  url            String?
+  anchor         String?
+  charStart      Int?     @map("char_start")
+  charEnd        Int?     @map("char_end")
+  /// Hash isi — reindex tidak meng-embed ulang potongan yang tidak berubah.
+  contentHash    String?  @map("content_hash")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@index([source])
+  @@index([audience])
   @@map("ai_knowledge_chunks")
+}
+
+/// TJ-06: satu baris per pertanyaan Tanya Digsan — cukup untuk menelusuri ulang jawaban.
+/// IP tidak pernah disimpan mentah (ipHash = hash harian bergaram).
+model AiQaLog {
+  id               String   @id @default(cuid())
+  channel          String // widget | demo | eval
+  configKey        String   @map("config_key")
+  question         String
+  status           String // dijawab | belum_ditemukan | perjelas | dialihkan | galat
+  answer           String
+  rewrittenQuery   String?  @map("rewritten_query")
+  retrievedIds     Json     @default("[]") @map("retrieved_ids")
+  relevantIds      Json     @default("[]") @map("relevant_ids")
+  sources          Json     @default("[]")
+  citationVerified Boolean  @map("citation_verified")
+  latencyMs        Int      @map("latency_ms")
+  costUsd          Float    @default(0) @map("cost_usd")
+  trace            Json     @default("[]")
+  ipHash           String?  @map("ip_hash")
+  evalRunId        String?  @map("eval_run_id")
+  evalItemId       String?  @map("eval_item_id")
+  docHit           Boolean? @map("doc_hit")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([ipHash, createdAt])
+  @@index([channel, createdAt])
+  @@index([evalRunId])
+  @@map("ai_qa_logs")
+}
+
+/// TJ-10: set pertanyaan uji — dapat dijawab (dengan dokumen acuan) atau di luar cakupan.
+model AiQaEvalItem {
+  id              String   @id @default(cuid())
+  question        String
+  answerable      Boolean
+  expectedDoc     String?  @map("expected_doc") // path halaman, mis. /faq
+  referenceAnswer String?  @map("reference_answer")
+  isActive        Boolean  @default(true) @map("is_active")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_qa_eval_items")
 }
 
 /// Percakapan Asisten Digsan — milik satu anggota, bisa dihapus kapan saja.

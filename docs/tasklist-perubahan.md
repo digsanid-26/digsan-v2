@@ -1,4 +1,17 @@
 
+## 2027-01-02 — Tanya Digsan (TJ): chatbox publik RAG bersumber
+
+- **Apa:** chatbox di digsan.id yang menjawab pengunjung tanpa login HANYA dari halaman resmi yang tayang (FAQ, refund, S&K, privasi, hapus akun, kontak), dengan kutipan yang dicocokkan ulang mesin ke teks asli; tanpa sumber → «belum ditemukan» + tombol WhatsApp/email ke tim. Sekaligus penerapan produksi proyek portfolio `freelancer-projects/chatbot-tanyajawab` dan Agen #7 *Customer Support* di `AI_AGENT_ROADMAP.md`.
+- **Arsitektur (keputusan pemilik 2027-01-02):** alur 9 langkah + 5 aturan sebagai state machine TypeScript murni (`tanya-pipeline.util.ts`), bukan microservice Python — model disuntikkan sebagai port sehingga seluruh alur teruji unit tanpa jaringan. Pencarian hibrida BM25 + vektor digabung RRF; enam susunan K1–K6 sebagai data.
+- **Korpus satu sumber kebenaran:** diambil dari HTML halaman yang tayang, bukan salinan; tautan sumber memakai fragmen teks (`#:~:text=`) sehingga halaman tidak perlu diubah. Widget dibungkus `<aside>` supaya tidak ikut terindeks (teruji).
+- **Temuan saat membangun:** `reindexKnowledge` asisten anggota dulu melakukan `deleteMany({})` — akan menghapus korpus publik. Kini keduanya dibatasi per `audience`; regresi `verify-ai-e2e.js` 40/40.
+- **Privasi:** IP tidak pernah disimpan mentah (hash harian bergaram); semua panggilan model ZDR (audiens `public` diperlakukan seperti anggota); log publik dihapus setelah 90 hari; tidak ada alat ke data silsilah/akun.
+- **Batas:** per pengunjung per menit/hari + plafon global harian, diatur admin; saklar darurat AI ikut menghentikan chatbox.
+- **Lab evaluasi** `/admin/ai/tanya`: set 30 pertanyaan (25 dapat dijawab + 5 di luar cakupan), putaran asinkron × susunan, ringkasan kriteria portfolio, ekspor CSV berkolom blueprint.
+- **Bukti:** unit 77/77 (Tanya 25 + aturan AI + asisten), e2e `scripts/verify-tanya.js` 29/29 (OpenRouter tiruan + halaman landing nyata), regresi `verify-ai-e2e.js` 40/40, typecheck API/web/landing bersih.
+- **Jujur:** angka kualitas (dokumen tepat, penolakan di luar cakupan) BELUM diukur dengan model nyata — e2e memakai model tiruan yang membuktikan mekanisme, bukan mutu. Klaim portfolio (TJ-16) harus menunggu putaran evaluasi nyata.
+- **Deploy:** migrasi `20270102090000_tanya_digsan` (aditif) → `npx ts-node prisma/seed-ai.ts` (tugas `public.qa.*` + set uji) → build API/web/landing → di `/admin/ai/tanya` tekan **Indeks ulang** (API harus bisa menjangkau `LANDING_URL`). Opsional env `PUBLIC_LANDING_URL` (basis tautan sumber, bawaan = `LANDING_URL`) dan `TANYA_IP_SALT` (bawaan = `JWT_SECRET`).
+
 ## 2027-01-01 — IB-10: dewan peninjau template ibadah
 
 - **Pemisahan otoritas yang ditegakkan server, bukan diucapkan saja**: admin platform mengangkat/memberhentikan peninjau (`/admin/ibadah`) tetapi TIDAK dapat menyetujui template — teruji D2: admin tanpa keanggotaan peninjau ditolak 403. Persetujuan template ibadah adalah otoritas keagamaan, bukan kekuasaan operasional.
