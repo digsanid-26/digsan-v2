@@ -271,6 +271,9 @@ export default function IbadahPage() {
           <button onClick={() => setShowManage(!showManage)} className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-white/10 text-slate-600 dark:text-white/60 hover:bg-slate-50 dark:hover:bg-white/5">
             Atur butir
           </button>
+          <a href="/ibadah/peninjau" className="p-2 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 dark:text-white/50 hover:bg-slate-50 dark:hover:bg-white/5" title="Meja peninjau (dewan template)">
+            <Award className="w-4 h-4" />
+          </a>
           <button onClick={() => setShowSettings(!showSettings)} className="p-2 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 dark:text-white/50 hover:bg-slate-50 dark:hover:bg-white/5" title="Pengaturan">
             <Settings className="w-4 h-4" />
           </button>

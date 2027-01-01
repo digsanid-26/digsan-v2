@@ -801,7 +801,8 @@ Rancangan lengkap: `docs/build-fitur-ibadah.md`. Alat kejujuran pada diri sendir
 
 #### Tahap 3 — Peninjauan agama
 
-- [ ] **IB-10 — Dewan peninjau & versi template.** Alur persetujuan template per agama oleh penasihat, `approvedByBoardAt`, versi dikunci. **DoD:** template v1 tiap agama tersetujui sebelum rilis publik.
+- [x] **IB-10 — Dewan peninjau & versi template.** (2027-01-01) Peninjau per agama (tokoh atau lembaga — `title` menampung keduanya) diangkat/diberhentikan admin di `/admin/ibadah`, tetapi **admin tidak dapat menyetujui template** — pemisahan otoritas operasional vs keagamaan ditegakkan server (teruji D2). Persetujuan mengunci versi selamanya: edit ditolak dengan alasan jujur, perubahan materi menempuh `revise` versi baru yang kembali draf. Bobot bawaan adalah wilayah keputusan peninjau, bukan pengembang (sesuai pagar seed IB-04). Meja kerja peninjau di `/ibadah/peninjau`. Migrasi `worship_board_members` + kolom audit `approved_by_id` (aditif). e2e `verify-ibadah-board.js` D1–D12.
+  **DoD:** template v1 tiap agama tersetujui sebelum rilis publik — mekanismenya kini ada; pengangkatan penasihat sungguhan adalah keputusan staffing pemilik produk (butir terbuka di bawah tetap berlaku).
 
 #### Tahap 4 — Verifikasi
 

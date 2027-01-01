@@ -92,6 +92,7 @@ model User {
   deviceTokens     DeviceToken[]
   worshipSettings  UserWorshipSettings?
   worshipItems     UserWorshipItem[]
+  worshipBoardMemberships WorshipBoardMember[]
   worshipSchedules WorshipSchedule[]
   worshipLogs      WorshipLog[]
 
@@ -2354,6 +2355,7 @@ model Religion {
   key       String            @id // ISLAM | PROTESTAN | KATOLIK | HINDU | BUDDHA | KHONGHUCU | PENGHAYAT
   name      String
   templates WorshipTemplate[]
+  boardMembers WorshipBoardMember[]
 
   @@map("religions")
 }
@@ -2369,11 +2371,32 @@ model WorshipTemplate {
   unit              String? // waktu | halaman | kali | null
   scheduleHint      Json?     @map("schedule_hint")
   approvedByBoardAt DateTime? @map("approved_by_board_at") // null = draf "menunggu peninjau" (IB-10)
+  approvedById      String?   @map("approved_by_id") // peninjau yang menyetujui — audit, bukan sekadar cap waktu
   version           Int       @default(1)
 
   @@unique([religionKey, key, version])
   @@index([religionKey])
   @@map("worship_templates")
+}
+
+// IB-10 — dewan peninjau per agama. Bisa tokoh perorangan maupun lembaga
+// (kolom title menampung keduanya dengan jujur, mis. "K.H. Ahmad" atau
+// "MUI Pusat"). Diangkat/diberhentikan oleh admin platform — tetapi admin
+// TIDAK berhak menyetujui template: otoritas operasional dipisahkan dari
+// otoritas keagamaan, bukan disatukan dalam satu akun super.
+model WorshipBoardMember {
+  id            String    @id @default(cuid())
+  religionKey   String    @map("religion_key")
+  religion      Religion  @relation(fields: [religionKey], references: [key], onDelete: Cascade)
+  userId        String    @map("user_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String // sebutan tokoh/lembaga, tampil apa adanya kepada pengguna
+  appointedById String    @map("appointed_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  revokedAt     DateTime? @map("revoked_at")
+
+  @@unique([religionKey, userId])
+  @@map("worship_board_members")
 }
 
 model UserWorshipSettings {

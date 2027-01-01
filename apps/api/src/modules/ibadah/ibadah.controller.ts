@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Put, Delete, Param, Query, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Query, Body, UseGuards, ForbiddenException } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { IbadahService } from './ibadah.service';
+import { IbadahBoardService } from './ibadah-board.service';
 
 /**
  * Endpoint Ibadah — semua berjangkar userId pemilik. Tidak ada endpoint
@@ -13,7 +14,74 @@ import { IbadahService } from './ibadah.service';
 @UseGuards(AuthGuard('jwt'))
 @Controller('ibadah')
 export class IbadahController {
-  constructor(private readonly ibadah: IbadahService) {}
+  constructor(
+    private readonly ibadah: IbadahService,
+    private readonly board: IbadahBoardService,
+  ) {}
+
+  // ─── IB-10: dewan peninjau template ───
+  // Endpoint-endpoint ini mengatur TEMPLATE saja — tidak satu pun menyentuh
+  // catatan ibadah pengguna. Pagar privat mutlak tidak dilanggar: template
+  // adalah konten bersama, bukan data pribadi.
+
+  @Get('board/mine')
+  @ApiOperation({ summary: 'Agama yang saya tinjau — menggerakkan tampilan meja peninjau (IB-10)' })
+  myBoards(@CurrentUser('id') userId: string) {
+    return this.board.myBoards(userId);
+  }
+
+  @Get('board/religions/:religionKey/templates')
+  @ApiOperation({ summary: 'Semua template satu agama dengan status draf/terkunci — khusus peninjau agama itu (IB-10)' })
+  templatesForReview(@CurrentUser('id') userId: string, @Param('religionKey') religionKey: string) {
+    return this.board.templatesForReview(userId, religionKey);
+  }
+
+  @Post('board/templates')
+  @ApiOperation({ summary: 'Butir template baru sebagai draf v1 — peninjau agama itu (IB-10)' })
+  createTemplate(@CurrentUser('id') userId: string, @Body() body: { religionKey?: string; key?: string; name?: string; kind?: string; defaultWeight?: number; unit?: string }) {
+    return this.board.createTemplate(userId, body);
+  }
+
+  @Put('board/templates/:id')
+  @ApiOperation({ summary: 'Ubah draf — versi yang sudah disetujui TERKUNCI dan menolak dengan alasan jujur (IB-10)' })
+  editDraft(@CurrentUser('id') userId: string, @Param('id') id: string, @Body() body: { name?: string; kind?: string; defaultWeight?: number; unit?: string }) {
+    return this.board.editDraft(userId, id, body);
+  }
+
+  @Post('board/templates/:id/revise')
+  @ApiOperation({ summary: 'Susun versi baru dari template terkunci — versi lama tidak pernah diubah (IB-10)' })
+  revise(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.board.revise(userId, id);
+  }
+
+  @Post('board/templates/:id/approve')
+  @ApiOperation({ summary: 'Setujui + kunci versi. HANYA peninjau agama itu — admin platform sengaja tidak bisa, otoritas keagamaan ≠ operasional (IB-10)' })
+  approve(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.board.approve(userId, id);
+  }
+
+  // Penunjukan peninjau adalah wewenang operasional admin — tetapi persetujuan
+  // template (di atas) sengaja di luar jangkauan admin.
+  @Get('admin/board-members')
+  @ApiOperation({ summary: 'Daftar peninjau aktif per agama (admin, IB-10)' })
+  listBoardMembers(@CurrentUser('roles') roles: string[] | undefined) {
+    requireAdmin(roles);
+    return this.board.listMembers();
+  }
+
+  @Post('admin/board-members')
+  @ApiOperation({ summary: 'Angkat peninjau agama — tokoh atau lembaga, title tampil apa adanya (admin, IB-10)' })
+  appointBoardMember(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined, @Body() body: { religionKey?: string; userId?: string; title?: string }) {
+    requireAdmin(roles);
+    return this.board.appoint(userId, body);
+  }
+
+  @Delete('admin/board-members/:id')
+  @ApiOperation({ summary: 'Berhentikan peninjau — tidak menghapus jejak persetujuan yang sudah ada (admin, IB-10)' })
+  revokeBoardMember(@CurrentUser('roles') roles: string[] | undefined, @Param('id') id: string) {
+    requireAdmin(roles);
+    return this.board.revoke(id);
+  }
 
   @Get('religions')
   @ApiOperation({ summary: 'Daftar agama + template draf (menunggu peninjau)' })
@@ -133,3 +201,9 @@ export class IbadahController {
     return this.ibadah.exportData(userId);
   }
 }
+const requireAdmin = (roles?: string[]) => {
+  if (!roles?.some((r) => ['admin', 'super_admin'].includes(r))) {
+    throw new ForbiddenException('Hanya admin');
+  }
+};
+

@@ -102,6 +102,14 @@ export default function AdminDashboardPage() {
               <p className="text-sm text-slate-500 dark:text-white/40 mt-1">Konfigurasi notifikasi & kanal</p>
             </Link>
             <Link
+              href="/admin/ibadah"
+              className="bg-white dark:bg-white/[0.03] rounded-xl border border-slate-200 dark:border-white/[0.06] p-6 hover:shadow-md transition-shadow"
+            >
+              <CheckCircle size={24} className="text-emerald-600 dark:text-emerald-400 mb-3" />
+              <h3 className="font-semibold text-slate-900 dark:text-white">Peninjau Ibadah</h3>
+              <p className="text-sm text-slate-500 dark:text-white/40 mt-1">Angkat & berhentikan dewan peninjau</p>
+            </Link>
+            <Link
               href="/admin/settings"
               className="bg-white dark:bg-white/[0.03] rounded-xl border border-slate-200 dark:border-white/[0.06] p-6 hover:shadow-md transition-shadow"
             >

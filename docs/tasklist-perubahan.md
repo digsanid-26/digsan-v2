@@ -1,4 +1,15 @@
 
+## 2027-01-01 — IB-10: dewan peninjau template ibadah
+
+- **Pemisahan otoritas yang ditegakkan server, bukan diucapkan saja**: admin platform mengangkat/memberhentikan peninjau (`/admin/ibadah`) tetapi TIDAK dapat menyetujui template — teruji D2: admin tanpa keanggotaan peninjau ditolak 403. Persetujuan template ibadah adalah otoritas keagamaan, bukan kekuasaan operasional.
+- **Versi dikunci selamanya**: template yang disetujui menolak edit dengan alasan jujur (D9); perubahan materi menempuh `revise` — versi baru berstatus draf, versi lama tidak pernah berubah (D10/D10b). Pengguna tidak pernah diam-diam menerima ajaran yang berubah di bawah versi yang sama.
+- **Bobot bawaan wilayah peninjau**: sesuai pagar seed IB-04 yang memulai seragam 1 — peninjau kini benar-benar bisa mengatur bobot (D6/D6b) sebelum menyetujui. `approvedById` mengaudit SIAPA yang menyetujui, bukan sekadar cap waktu.
+- Peninjau bisa tokoh perorangan maupun lembaga — kolom `title` menampung keduanya apa adanya. Pengangkatan ulang setelah dicabut membuka kembali baris yang sama (tidak duplikat); pencabutan langsung mencabut kewenangan (D12) tanpa menghapus jejak persetujuan yang pernah ada.
+- Meja kerja peninjau di `/ibadah/peninjau`; tautan lencana di halaman Ibadah. Endpoint board tidak satu pun menyentuh catatan ibadah pengguna — pagar privat mutlak utuh (template adalah konten bersama, bukan data pribadi).
+- Migrasi `20270101090000_ibadah_board` (aditif). e2e `verify-ibadah-board.js` **15/15 PASS**, typecheck API+web bersih.
+- Catatan jujur: mekanisme selesai, tetapi DoD «template v1 tiap agama tersetujui sebelum rilis publik» baru terpenuhi setelah penasihat SUNGGUHAN diangkat dan meninjau — itu keputusan staffing pemilik produk yang tetap terbuka di tasklist.
+
+
 ## 2026-01-01 — PS-19/20/21: buku kenangan, offline QR, cetak massal
 
 - **PS-19 buku kenangan/doa dengan moderasi keluarga** — migrasi `20261231170000_memorial_messages` (aditif). Peziarah mengirim tanpa akun dari halaman `/m/[kode]`; PENDING sampai disetujui lingkaran terdekat (izin baru `burial.moderate` di matriks F2-01, uji unit 5 kasus). Endpoint publik hanya pernah membaca APPROVED — moderasi ditegakkan server, bukan tampilan. Inbox + setujui/tolak di halaman `/ziarah`; penolakan tidak diberitahukan ke pengirim (keputusan sopan, didokumentasikan). Fixture e2e awal gagal karena tidak realistis (person tanpa steward — jalur produksi selalu membuatnya); diperbaiki fixture-nya, bukan dilunakkan logikanya.
