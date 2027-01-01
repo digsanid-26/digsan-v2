@@ -159,9 +159,12 @@ Status: `[ ]` belum · `[~]` sebagian · `[x]` selesai. Setiap butir punya **DoD
 - **Akurasi disampaikan jujur** — transformasi titik kontrol bukan survei geodesi; residu error titik kontrol ditampilkan ke peninjau, radius akurasi GPS ditampilkan ke peziarah.
 - **Tidak ada identifikasi otomatis** — plot UNIDENTIFIED tidak pernah ditebak mesin; identitas selalu lewat usulan + konfirmasi manusia.
 - **Legalitas drone di luar cakupan fitur** — pengoperasian drone adalah tanggung jawab pendokumentasi di lapangan (izin lingkungan/aturan setempat); aplikasi hanya menerima hasil foto.
-- [ ] **PS-19 — Kirim doa / buku kenangan** dengan moderasi keluarga.
-- [ ] **PS-20 — Mode offline halaman QR** (PWA cache) untuk area makam tanpa sinyal.
-- [ ] **PS-21 — Cetak massal label QR** beberapa leluhur dalam satu PDF.
+- [x] **PS-19 — Kirim doa / buku kenangan** dengan moderasi keluarga. (2026-01-01) Peziarah mengirim tanpa akun di halaman `/m/[kode]`; pesan berstatus PENDING dan **tidak pernah tampil sebelum disetujui** lingkaran terdekat almarhum/ah (izin baru `burial.moderate` di matriks F2-01 — sama ketatnya dengan pengelolaan QR). Inbox moderasi di halaman `/ziarah`; penolakan tidak diberitahukan ke pengirim. e2e `verify-memorial-batch.js` M1–M10.
+  DoD: migrasi `memorial_messages` (aditif) + typecheck bersih; endpoint publik hanya membaca APPROVED — teruji.
+- [x] **PS-20 — Mode offline halaman QR** (PWA cache) untuk area makam tanpa sinyal. (2026-01-01) Service worker di landing (`public/sw.js`): navigasi `/m/*` network-first jatuh ke cache, aset statis + foto cache-first. **Batas jujur** (dokumentasikan di sw.js): hanya halaman yang pernah dibuka selagi ada sinyal yang tersaji offline — peziarah yang pertama kali memindai QR tepat di titik tanpa sinyal tidak terbantu; yang terbantu keluarga yang membuka halaman lebih dulu di rumah.
+  DoD: tidak dapat diverifikasi e2e tanpa peramban — verifikasi build bersih + uji manual di perangkat nyata masih terbuka (sama seperti PS-10/18j).
+- [x] **PS-21 — Cetak massal label QR** beberapa leluhur dalam satu PDF. (2026-01-01) `POST /genealogy/burials/qr-batch` — grid A4 label seragam (3/5/7 cm), maks. 40 per berkas. **All-or-nothing jujur**: satu saja di luar wewenang, seluruh batch ditolak — pengguna tidak pernah mengira semua ikut tercetak padahal sebagian tidak. UI mode «cetak massal» di `/ziarah` (centang makam ber-QR aktif). e2e B1–B5; label tunggal PS-08 tidak regresi (refactor berbagi `drawLabel`).
+  DoD: e2e + typecheck bersih; regresi `verify-burial-qr` terjaga.
 
 ### Keputusan yang perlu dikonfirmasi pemilik produk
 

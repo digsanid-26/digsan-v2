@@ -71,6 +71,89 @@ export class BurialQrService {
     throw new BadRequestException('Format: svg, png, atau pdf');
   }
 
+  /**
+   * PS-21 — cetak massal: banyak leluhur dalam satu PDF A4, grid label seragam.
+   * Izin diperiksa per orang dengan aturan yang sama seperti unduhan tunggal —
+   * satu saja gagal, seluruh batch ditolak dengan penjelasan siapa yang bermasalah
+   * (keputusan jujur: lebih baik tidak mencetak diam-diam sebagian daripada
+   * membuat pengguna mengira semua ikut tercetak).
+   */
+  async renderBatch(actor: Actor, personIds: string[], sizeCm: number): Promise<{ mime: string; filename: string; body: Buffer }> {
+    if (!Array.isArray(personIds) || personIds.length === 0) throw new BadRequestException('Pilih minimal satu makam');
+    if (personIds.length > 40) throw new BadRequestException('Maksimal 40 label per berkas — bagi menjadi beberapa unduhan');
+    if (![3, 5, 7].includes(sizeCm)) throw new BadRequestException('Ukuran label: 3, 5, atau 7 cm');
+    if (new Set(personIds).size !== personIds.length) throw new BadRequestException('Daftar berisi duplikat');
+
+    const labels: { qrPng: Buffer; name: string; years: string; code: string }[] = [];
+    for (const personId of personIds) {
+      const { burial, person, url } = await this.prepare(actor, personId);
+      const years = `${person.birthDate ? person.birthDate.getFullYear() : '????'} – ${person.deathDate ? person.deathDate.getFullYear() : '????'}`;
+      const qrPng = await QRCode.toBuffer(url, { errorCorrectionLevel: 'H', margin: 4, width: 2048 });
+      labels.push({ qrPng, name: person.displayName, years, code: burial.publicCode! });
+    }
+
+    const body = await this.gridPdf(labels, sizeCm);
+    return { mime: 'application/pdf', filename: `label-qr-${sizeCm}cm-${labels.length}-makam.pdf`, body };
+  }
+
+  /** Grid A4: label seragam disusun rapat, garis potong per label. */
+  private gridPdf(labels: { qrPng: Buffer; name: string; years: string; code: string }[], sizeCm: number): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const A4W = 595.28;
+      const A4H = 841.89;
+      const side = sizeCm * CM;
+      const margin = 0.3 * CM;
+      const labelW = side + margin * 2;
+      const labelH = side + margin * 2 + 1.6 * CM;
+      const cols = Math.floor(A4W / labelW);
+      const rows = Math.floor(A4H / labelH);
+      const perPage = cols * rows;
+      const offX = (A4W - cols * labelW) / 2;
+      const offY = (A4H - rows * labelH) / 2;
+
+      const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: false });
+      const chunks: Buffer[] = [];
+      doc.on('data', (c: Buffer) => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      labels.forEach((l, i) => {
+        if (i % perPage === 0) doc.addPage();
+        const idx = i % perPage;
+        const x = offX + (idx % cols) * labelW;
+        const y = offY + Math.floor(idx / cols) * labelH;
+        this.drawLabel(doc, x, y, l.qrPng, l.name, l.years, l.code, sizeCm);
+      });
+
+      doc.end();
+    });
+  }
+
+  /** Satu label digambar di posisi (x, y) pada dokumen bersama — dipakai grid dan label tunggal. */
+  private drawLabel(doc: InstanceType<typeof PDFDocument>, x: number, y: number, qrPng: Buffer, name: string, years: string, code: string, sizeCm: number) {
+    const side = sizeCm * CM;
+    const margin = 0.3 * CM;
+    const pageW = side + margin * 2;
+    const pageH = side + margin * 2 + 1.6 * CM;
+
+    doc.save().translate(x, y);
+    doc.save().dash(3, { space: 3 }).lineWidth(0.5).rect(2, 2, pageW - 4, pageH - 4).stroke('#999999').undash().restore();
+    doc.image(qrPng, margin, margin, { width: side * 0.92, height: side * 0.92, align: 'center' });
+
+    const textTop = margin + side * 0.92 + 2;
+    const fontSize = sizeCm >= 5 ? 9 : 7;
+    const smallSize = sizeCm >= 5 ? 6.5 : 5;
+    doc.font('Helvetica-Bold').fontSize(fontSize).fillColor('#000000');
+    doc.text(name, margin, textTop, { width: side, align: 'center', lineBreak: false, height: fontSize + 2 });
+    doc.font('Helvetica').fontSize(smallSize);
+    doc.text(years, margin, textTop + fontSize + 2, { width: side, align: 'center', lineBreak: false, height: smallSize + 2 });
+    doc.font('Helvetica-Bold').fontSize(smallSize);
+    doc.text('Pindai untuk doa & info', margin, textTop + fontSize + smallSize + 5, { width: side, align: 'center', lineBreak: false, height: smallSize + 2 });
+    doc.font('Helvetica').fontSize(smallSize - 0.5).fillColor('#333333');
+    doc.text(`digsan.id/m/${code}`, margin, textTop + fontSize + smallSize * 2 + 7, { width: side, align: 'center', lineBreak: false, height: smallSize + 2 });
+    doc.restore();
+  }
+
   /** Label siap cetak: QR, nama, tahun, ajakan memindai, kode cadangan, garis potong. */
   private labelPdf(qrPng: Buffer, name: string, years: string, code: string, sizeCm: number): Promise<Buffer> {
     return new Promise((resolve, reject) => {
@@ -82,27 +165,7 @@ export class BurialQrService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      const pageW = side + margin * 2;
-      const pageH = side + margin * 2 + 1.6 * CM;
-
-      // garis potong putus-putus di tepi
-      doc.save().dash(3, { space: 3 }).lineWidth(0.5).rect(2, 2, pageW - 4, pageH - 4).stroke('#999999').undash().restore();
-
-      // QR mengisi sebagian besar label
-      doc.image(qrPng, margin, margin, { width: side * 0.92, height: side * 0.92, align: 'center' });
-
-      const textTop = margin + side * 0.92 + 2;
-      const fontSize = sizeCm >= 5 ? 9 : 7;
-      const smallSize = sizeCm >= 5 ? 6.5 : 5;
-      doc.font('Helvetica-Bold').fontSize(fontSize).fillColor('#000000');
-      doc.text(name, margin, textTop, { width: side, align: 'center', lineBreak: false, height: fontSize + 2 });
-      doc.font('Helvetica').fontSize(smallSize);
-      doc.text(years, margin, textTop + fontSize + 2, { width: side, align: 'center', lineBreak: false, height: smallSize + 2 });
-      doc.font('Helvetica-Bold').fontSize(smallSize);
-      doc.text('Pindai untuk doa & info', margin, textTop + fontSize + smallSize + 5, { width: side, align: 'center', lineBreak: false, height: smallSize + 2 });
-      doc.font('Helvetica').fontSize(smallSize - 0.5).fillColor('#333333');
-      doc.text(`digsan.id/m/${code}`, margin, textTop + fontSize + smallSize * 2 + 7, { width: side, align: 'center', lineBreak: false, height: smallSize + 2 });
-
+      this.drawLabel(doc, 0, 0, qrPng, name, years, code, sizeCm);
       doc.end();
     });
   }

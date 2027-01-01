@@ -75,6 +75,7 @@ export class ZiarahService {
       locationHidden: boolean;
       cemeteryName: string | null;
       plot: { id: string; label: string | null; status: string; geoPolygon: { lat: number; lng: number }[] | null; center: { lat: number; lng: number } | null } | null;
+      qrReady?: boolean;
     };
 
     const shape = (b: (typeof burials)[number]): GraveOut => {
@@ -112,6 +113,9 @@ export class ZiarahService {
         locationHidden: priv,
         cemeteryName: b.cemeteryName,
         plot: plotOut,
+        // PS-21 — hanya makam dengan kode QR aktif yang bisa ikut cetak massal;
+        // izin final tetap diperiksa server di endpoint batch
+        qrReady: !!b.publicCode,
       };
     };
 

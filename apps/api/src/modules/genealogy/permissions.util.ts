@@ -17,7 +17,8 @@ export type Action =
   | 'merge.decide'           // approve/reject merging this person with another
   | 'relation.confirm'       // confirm a relationship touching this person
   | 'burial.edit'            // write burial/resting-place data (PS-02)
-  | 'burial.qr';             // activate/regenerate/download the burial QR code (PS-02)
+  | 'burial.qr'              // activate/regenerate/download the burial QR code (PS-02)
+  | 'burial.moderate';       // approve/reject memorial guestbook entries (PS-19)
 
 export type StewardRoleT = 'OWNER' | 'PRIMARY' | 'CO_STEWARD' | 'GUARDIAN';
 
@@ -104,7 +105,8 @@ export function decide(actor: Actor, action: Action, p: PersonContext): Permissi
     }
 
     case 'burial.edit':
-    case 'burial.qr': {
+    case 'burial.qr':
+    case 'burial.moderate': {
       // PS-02 — resting-place data belongs to the deceased's closest circle.
       if (p.vitalStatus !== 'DECEASED') return deny('Persemayaman hanya untuk orang yang sudah wafat');
       if (p.isPlaceholder) return deny('Profil pengganti tidak memiliki persemayaman');
@@ -113,7 +115,7 @@ export function decide(actor: Actor, action: Action, p: PersonContext): Permissi
         !!stewardRole || isGuardianOfEarlyAccess ||
         (!!p.kinshipToActor && closest.includes(p.kinshipToActor));
       if (direct) return allow(stewardRole ? 'Pengelola almarhum/almarhumah' : isGuardianOfEarlyAccess ? 'Wali akun early access' : 'Kerabat terdekat almarhum/almarhumah');
-      if (action === 'burial.qr') return deny('Hanya pengelola dan kerabat terdekat');
+      if (action === 'burial.qr' || action === 'burial.moderate') return deny('Hanya pengelola dan kerabat terdekat');
       // burial.edit: other connected relatives may propose.
       if (p.kinshipToActor || p.inActorFamily) return propose('Kerabat terdekat yang menyetujui perubahan');
       return deny('Bukan anggota keluarga');

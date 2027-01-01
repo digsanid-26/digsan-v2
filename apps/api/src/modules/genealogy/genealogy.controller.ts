@@ -17,6 +17,7 @@ import { InviteService } from './invite.service';
 import { EvidenceService } from './evidence.service';
 import { BurialService } from './burial.service';
 import { BurialQrService } from './burial-qr.service';
+import { MemorialMessageService } from './memorial-message.service';
 import { CemeteryAreaService } from './cemetery-area.service';
 import { CemeteryPlotService } from './cemetery-plot.service';
 import { ZiarahService } from './ziarah.service';
@@ -225,6 +226,7 @@ export class GenealogyController {
     private readonly evidence: EvidenceService,
     private readonly burials: BurialService,
     private readonly burialQr: BurialQrService,
+    private readonly memorialMessages: MemorialMessageService,
     private readonly cemeteryAreas: CemeteryAreaService,
     private readonly cemeteryPlots: CemeteryPlotService,
     private readonly ziarah: ZiarahService,
@@ -933,7 +935,39 @@ export class GenealogyController {
     res.send(out.body);
   }
 
-    @Post('admin/burial-haul-scan')
+    @Get('memorial-messages')
+  @ApiOperation({ summary: 'Inbox moderasi buku kenangan: pesan PENDING pada makam yang Anda kelola/kerabat terdekatnya (PS-19)' })
+  async memorialInbox(@CurrentUser('id') userId: string, @CurrentUser('roles') roles: string[] | undefined) {
+    return this.memorialMessages.inbox({ userId, roles: roles ?? [] });
+  }
+
+  @Patch('memorial-messages/:id')
+  @ApiOperation({ summary: 'Setujui/tolak pesan buku kenangan — hanya lingkaran terdekat almarhum/ah, ditegakkan server (PS-19)' })
+  async decideMemorialMessage(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Param('id') id: string,
+    @Body() dto: { approve?: boolean },
+  ) {
+    if (typeof dto?.approve !== 'boolean') throw new BadRequestException('approve wajib boolean');
+    return this.memorialMessages.decide({ userId, roles: roles ?? [] }, id, dto.approve);
+  }
+
+  @Post('burials/qr-batch')
+  @ApiOperation({ summary: 'Mass QR label print: many graves in one A4 PDF grid, size=3|5|7 cm (PS-21). All-or-nothing — one failing permission rejects the batch honestly.' })
+  async downloadBurialQrBatch(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('roles') roles: string[] | undefined,
+    @Body() body: { personIds?: string[]; sizeCm?: number },
+    @Res() res: any,
+  ) {
+    const out = await this.burialQr.renderBatch({ userId, roles: roles ?? [] }, body?.personIds ?? [], Number(body?.sizeCm) || 5);
+    res.setHeader('content-type', out.mime);
+    res.setHeader('content-disposition', `attachment; filename="${out.filename}"`);
+    res.send(out.body);
+  }
+
+  @Post('admin/burial-haul-scan')
   @ApiOperation({ summary: 'Picu pemindaian pengingat haul secara manual (admin) — idempoten (PS-17)' })
   async burialHaulScan(@CurrentUser('roles') roles?: string[]) {
     requireAdmin(roles);
@@ -958,7 +992,10 @@ export class GenealogyController {
 @ApiTags('Public Burial')
 @Controller('public/burial')
 export class BurialPublicController {
-  constructor(private readonly burials: BurialService) {}
+  constructor(
+    private readonly burials: BurialService,
+    private readonly memorialMessages: MemorialMessageService,
+  ) {}
 
   @Get(':code')
   @ApiOperation({ summary: 'Data halaman persemayaman publik untuk satu kode QR — tanpa login, tanpa penulisan apa pun' })
@@ -970,5 +1007,17 @@ export class BurialPublicController {
   @ApiOperation({ summary: 'Laporkan QR salah tempel — diteruskan ke pengelola, QR tidak langsung nonaktif (PS-09)' })
   reportMisplaced(@Param('code') code: string, @Body() body?: { note?: string }, @CurrentUser('id') userId?: string) {
     return this.burials.reportMisplaced(code, body?.note, userId ?? null);
+  }
+
+  @Post(':code/messages')
+  @ApiOperation({ summary: 'Kirim doa/kenangan ke buku tamu persemayaman — tanpa akun, tampil HANYA setelah keluarga menyetujui (PS-19)' })
+  submitMessage(@Param('code') code: string, @Body() body?: { authorName?: string; body?: string }) {
+    return this.memorialMessages.submit(code, body ?? {});
+  }
+
+  @Get(':code/messages')
+  @ApiOperation({ summary: 'Buku kenangan publik — HANYA pesan yang sudah disetujui keluarga, tidak ada jalur lain (PS-19)' })
+  listMessages(@Param('code') code: string) {
+    return this.memorialMessages.listApproved(code);
   }
 }

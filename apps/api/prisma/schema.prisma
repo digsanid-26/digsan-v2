@@ -3163,8 +3163,34 @@ model Burial {
   cemeteryPlot CemeteryPlot? @relation(fields: [cemeteryPlotId], references: [id])
   photos       BurialPhoto[]
   plotIdentifications PlotIdentification[]
+  messages     MemorialMessage[]
 
   @@map("burials")
+}
+
+enum MemorialMessageStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// PS-19 — buku kenangan/doa di halaman persemayaman publik.
+// Publik dapat mengirim tanpa akun; TIDAK ADA satu pun yang tampil sebelum
+// disetujui keluarga terdekat (moderasi di server, bukan di tampilan).
+model MemorialMessage {
+  id            String                 @id @default(cuid())
+  burialId      String                 @map("burial_id")
+  authorName    String?                @map("author_name")
+  body          String
+  status        MemorialMessageStatus  @default(PENDING)
+  moderatedById String?                @map("moderated_by_id")
+  moderatedAt   DateTime?              @map("moderated_at")
+  createdAt     DateTime               @default(now()) @map("created_at")
+
+  burial Burial @relation(fields: [burialId], references: [id], onDelete: Cascade)
+
+  @@index([burialId, status])
+  @@map("memorial_messages")
 }
 
 model BurialPhoto {

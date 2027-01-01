@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { getMemorial, memorialFileUrl, fmtYears, fmtDateId, type MemorialActive } from '@/lib/memorial';
 import ReportForm from './report-form';
+import Guestbook from './guestbook';
+import { getMemorialMessages } from '@/lib/memorial';
 
 export const revalidate = 60;
 
@@ -72,7 +74,7 @@ function hijri(iso: string): string | null {
   }
 }
 
-function ActiveMemorial({ m, kode }: { m: MemorialActive; kode: string }) {
+function ActiveMemorial({ m, kode, entries }: { m: MemorialActive; kode: string; entries: { id: string; authorName: string | null; body: string; createdAt: string }[] }) {
   const photo = memorialFileUrl(m.person.photo) ?? memorialFileUrl(m.photos.find((p) => p.isPrimary)?.url ?? m.photos[0]?.url);
   const years = fmtYears(m.person);
   const deathDate = fmtDateId(m.person.deathDate);
@@ -194,6 +196,8 @@ function ActiveMemorial({ m, kode }: { m: MemorialActive; kode: string }) {
           Pindai QR di nisan selalu membawa Anda ke halaman terkini — bukan berkas cetak.
         </p>
 
+        <Guestbook code={kode} entries={entries} />
+
         <ReportForm code={kode} />
       </div>
     </main>
@@ -204,7 +208,10 @@ export default async function MemorialPage({ params }: Params) {
   const { kode } = await params;
   const m = await getMemorial(kode);
 
-  if (m.status === 'active') return <ActiveMemorial m={m} kode={kode} />;
+  if (m.status === 'active') {
+    const entries = await getMemorialMessages(kode);
+    return <ActiveMemorial m={m} kode={kode} entries={entries} />;
+  }
 
   // Pesan netral: tidak pernah membocorkan nama — bahkan tidak memastikan
   // apakah kode pernah ada. Retired diucapkan apa adanya karena plakat lama

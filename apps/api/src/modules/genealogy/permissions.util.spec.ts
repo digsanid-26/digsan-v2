@@ -47,4 +47,19 @@ describe('authority matrix (F2-01)', () => {
     const p = { ...base, mergedIntoId: 'other', stewards: [{ userId: 'me', role: 'PRIMARY' as const }] };
     expect(decide(me, 'person.edit', p).decision).toBe('DENY');
   });
+
+  // PS-19 — moderasi buku kenangan mengikuti lingkaran terdekat yang sama dengan QR
+  it('burial.moderate belongs to the deceased closest circle only', () => {
+    const deceased = { ...base, vitalStatus: 'DECEASED' as const };
+    // pengelola → DIRECT
+    expect(decide(me, 'burial.moderate', { ...deceased, stewards: [{ userId: 'me', role: 'PRIMARY' as const }] }).decision).toBe('DIRECT');
+    // kerabat terdekat (anak) walau bukan pengelola → DIRECT
+    expect(decide(me, 'burial.moderate', { ...deceased, kinshipToActor: 'CHILD' }).decision).toBe('DIRECT');
+    // kerabat jauh (cucu) bukan pengelola → DENY, tidak ada jalur PROPOSAL untuk moderasi
+    expect(decide(me, 'burial.moderate', { ...deceased, kinshipToActor: 'GRANDCHILD', inActorFamily: true }).decision).toBe('DENY');
+    // orang luar → DENY
+    expect(decide({ userId: 'stranger', roles: [] }, 'burial.moderate', deceased).decision).toBe('DENY');
+    // orang hidup tidak punya persemayaman sama sekali
+    expect(decide(me, 'burial.moderate', { ...base, stewards: [{ userId: 'me', role: 'PRIMARY' as const }] }).decision).toBe('DENY');
+  });
 });

@@ -1,4 +1,13 @@
 
+## 2026-01-01 — PS-19/20/21: buku kenangan, offline QR, cetak massal
+
+- **PS-19 buku kenangan/doa dengan moderasi keluarga** — migrasi `20261231170000_memorial_messages` (aditif). Peziarah mengirim tanpa akun dari halaman `/m/[kode]`; PENDING sampai disetujui lingkaran terdekat (izin baru `burial.moderate` di matriks F2-01, uji unit 5 kasus). Endpoint publik hanya pernah membaca APPROVED — moderasi ditegakkan server, bukan tampilan. Inbox + setujui/tolak di halaman `/ziarah`; penolakan tidak diberitahukan ke pengirim (keputusan sopan, didokumentasikan). Fixture e2e awal gagal karena tidak realistis (person tanpa steward — jalur produksi selalu membuatnya); diperbaiki fixture-nya, bukan dilunakkan logikanya.
+- **PS-20 mode offline `/m/*`** — service worker landing: network-first jatuh ke cache untuk navigasi, cache-first aset+foto (termasuk respons opaque api.digsan.id). **Batas jujur yang tidak dijanjikan lebih**: hanya halaman yang pernah dibuka selagi ada sinyal — dokumentasi di `public/sw.js`. Verifikasi perangkat nyata masih terbuka seperti PS-10/18j.
+- **PS-21 cetak massal label QR** — `POST /genealogy/burials/qr-batch` grid A4 (label 3/5/7 cm, maks 40). All-or-nothing: satu orang di luar wewenang → seluruh batch 403, pengguna tidak pernah tertipu cetakan parsial. `drawLabel` difaktorkan dari label tunggal PS-08 — satu sumber kebenaran bentuk label; regresi `verify-burial-qr` wajib hijau. UI «cetak massal» di `/ziarah`; `qrReady` ditambahkan ke payload family-graves agar makam tanpa kode tidak bisa dipilih (final tetap diperiksa server).
+- Verifikasi: e2e `verify-memorial-batch.js` **18/18 PASS**, unit permissions 5/5, regresi `verify-burial-qr` + `verify-ziarah` terjaga, typecheck API+web+landing bersih.
+- Deploy: **ada migrasi** (aditif) + rebuild ketiga aplikasi (api, web, landing — landing membawa sw.js dan buku tamu).
+
+
 ## 2026-12-31 — Backfill normalisasi nomor lama
 
 - **`pnpm --filter @digsan/api phone:backfill`** (dry-run bawaan, `-- --apply` menulis) — pola sama dengan `graph:backfill`. Menggunakan `normalizePhone` yang IDENTIK dengan runtime, bukan implementasi paralel. Mencakup semua kolom telepon dalam skema: users, family_members, person_invites, tree_invitations, guardian_consents, heir koperasi.

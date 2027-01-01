@@ -57,6 +57,18 @@ export async function getMemorial(code: string): Promise<Memorial> {
   }
 }
 
+/** PS-19 — pesan buku kenangan yang SUDAH disetujui keluarga (server tidak pernah mengirim yang lain). */
+export async function getMemorialMessages(code: string): Promise<{ id: string; authorName: string | null; body: string; createdAt: string }[]> {
+  try {
+    const res = await fetch(`${API_URL}/public/burial/${encodeURIComponent(code)}/messages`, { next: { revalidate: 60 } });
+    if (!res.ok) return [];
+    const j = await res.json();
+    return (j?.data ?? j ?? []) as { id: string; authorName: string | null; body: string; createdAt: string }[];
+  } catch {
+    return [];
+  }
+}
+
 export const memorialFileUrl = (url: string | null | undefined) => {
   if (!url) return null;
   if (url.startsWith('http')) return url;
