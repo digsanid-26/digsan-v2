@@ -2369,6 +2369,42 @@ model SupportTicket {
   @@map("support_tickets")
 }
 
+/// Butir FAQ TJ-13 — konten halaman /faq digerakkan data: admin menerbitkan
+/// tanpa developer, dan korpus Tanya Digsan mengikutinya lewat reindex biasa
+/// (korpus diambil dari halaman yang tayang, jadi loop tertutup otomatis).
+model FaqItem {
+  id          String   @id @default(cuid())
+  groupTitle  String   @map("group_title")
+  question    String
+  answer      String // paragraf dipisah baris kosong
+  sortOrder   Int      @default(0) @map("sort_order")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isPublished, sortOrder])
+  @@map("faq_items")
+}
+
+/// Usulan FAQ dari pengelompokan pertanyaan «belum ditemukan» (TJ-13).
+/// Draf jawaban AI hanya titik awal — terbit selalu lewat tangan admin.
+model FaqSuggestion {
+  id            String   @id @default(cuid())
+  representative String  // pertanyaan wakil kelompok
+  examples      Json     @default("[]") // contoh pertanyaan senada
+  questionCount Int      @default(1) @map("question_count")
+  status        String   @default("pending") // pending | dismissed | published
+  draftAnswer   String?  @map("draft_answer")
+  draftSources  Json?    @map("draft_sources") // kutipan terverifikasi dari pipeline
+  faqItemId     String?  @map("faq_item_id") // butir FAQ hasil terbit
+  adminNote     String?  @map("admin_note")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([status, questionCount])
+  @@map("faq_suggestions")
+}
+
 model AiQaEvalItem {
   id              String   @id @default(cuid())
   question        String

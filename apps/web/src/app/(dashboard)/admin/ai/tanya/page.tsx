@@ -13,6 +13,7 @@ import { Download, Loader2, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useAuthApi } from '@/lib/hooks';
 import { authedFetch } from '@/lib/session';
 import { useAuth } from '@/components/providers/auth-provider';
+import FaqPanel from './faq-panel';
 
 type Limits = { perMinute: number; perDay: number; globalPerDay: number };
 type Stats = { today: number; notFound: number; monthCostUsd: number; chunks: number; embedded: number; openTickets: number; limits: Limits };
@@ -344,6 +345,8 @@ export default function TanyaLabPage() {
           {!logs.length && <li className="text-slate-500 dark:text-white/40">Belum ada pertanyaan.</li>}
         </ul>
       </div>
+
+      <FaqPanel />
     </div>
   );
 }

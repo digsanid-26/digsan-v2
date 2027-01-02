@@ -287,6 +287,82 @@ const ask = (question, opts = {}) => call('POST', `/public/tanya${opts.demo ? '/
     const pubInbox = await call('GET', '/admin/ai/tanya/tickets');
     check('T20d inbox tiket tidak bisa dibaca tanpa login admin', pubInbox.status === 401 || pubInbox.status === 403, `${pubInbox.status}`);
 
+    // ── FAQ dinamis (TJ-13) ──
+    console.log('\nTJ-13 — FAQ dinamis');
+    const pubAnon = await call('GET', '/public/faq');
+    check('F1 endpoint FAQ publik bisa diakses tanpa login', pubAnon.status === 200 && Array.isArray(pubAnon.body?.groups), `${pubAnon.status}`);
+
+    // butir tidak terbit TIDAK tampil publik; yang terbit tampil — ditegakkan server
+    const stamp_q = `uji-faq-${stamp}`;
+    const unpub = await call('POST', '/admin/ai/tanya/faq/items', { token, body: { groupTitle: 'Uji', question: `${stamp_q} tersembunyi`, answer: 'jawaban uji tersembunyi', isPublished: false } });
+    const pub = await call('POST', '/admin/ai/tanya/faq/items', { token, body: { groupTitle: 'Uji', question: `${stamp_q} terbuka`, answer: 'paragraf satu.\n\nparagraf dua.', isPublished: true } });
+    check('F2 admin bisa membuat butir (terbit & draf)', unpub.status === 201 && pub.status === 201, `${unpub.status}/${pub.status}`);
+    const pubList = (await call('GET', '/public/faq')).body;
+    const allQ = (pubList?.groups ?? []).flatMap((g) => g.items.map((i) => i.question));
+    check('F3 butir draf TIDAK bocor ke publik, butir terbit tampil', !allQ.includes(`${stamp_q} tersembunyi`) && allQ.includes(`${stamp_q} terbuka`), JSON.stringify(allQ.filter((q) => q.includes(stamp_q))));
+    const badItem = await call('POST', '/admin/ai/tanya/faq/items', { token, body: { groupTitle: '', question: 'x', answer: 'y' } });
+    check('F3b butir tanpa kelompok ditolak 400', badItem.status === 400);
+    const faqAnonWrite = await call('POST', '/admin/ai/tanya/faq/items', { body: { groupTitle: 'x', question: 'x', answer: 'x' } });
+    check('F3c tulis FAQ tanpa login admin ditolak', faqAnonWrite.status === 401 || faqAnonWrite.status === 403);
+
+    // analisis: sisipkan log belum-ditemukan tiruan yang berulang dan setema
+    const tema = [
+      'Bagaimana cara membatalkan pesanan kerja yang sudah terlanjur dibayar?',
+      'bagaimana cara membatalkan pesanan kerja yang sudah terlanjur dibayar',
+      'Bagaimana cara membatalkan pesanan kerja yang sudah terlanjur?',
+    ];
+    const tunggal = 'Apakah ada rencana fitur untuk organisasi bukan keluarga?';
+    for (const q of [...tema, tunggal]) {
+      await prisma.aiQaLog.create({ data: { channel: 'widget', configKey: 'K6', question: q, status: 'belum_ditemukan', answer: '', citationVerified: true, latencyMs: 1 } });
+    }
+    const an = await call('POST', '/admin/ai/tanya/faq/suggestions/analyze', { token, body: {} });
+    const sugs = (await call('GET', '/admin/ai/tanya/faq/suggestions?status=pending', { token })).body ?? [];
+    const kelompok = sugs.find((s) => s.representative.toLowerCase().includes('membatalkan pesanan kerja'));
+    check('F4 analisis mengelompokkan pertanyaan berulang-setema menjadi satu usulan berhitung benar',
+      an.status === 201 && !!kelompok && kelompok.questionCount >= 3, JSON.stringify({ status: an.status, count: kelompok?.questionCount }));
+    check('F4b pertanyaan tunggal tidak menjadi usulan (sinyal terlalu lemah)', !sugs.some((s) => s.representative.includes('organisasi bukan keluarga')));
+
+    // draf: wakil yang dapat dijawab korpus menghasilkan draf berkutipan sah; yang tidak → jujur menolak
+    const jawabSug = await prisma.faqSuggestion.create({ data: { representative: 'Apakah Digsan gratis untuk dipakai?', examples: [], questionCount: 5 } });
+    const dr = await call('POST', `/admin/ai/tanya/faq/suggestions/${jawabSug.id}/draft`, { token, body: {} });
+    const sugAfter = await prisma.faqSuggestion.findUnique({ where: { id: jawabSug.id } });
+    check('F5 draf tersusun dengan kutipan terverifikasi dari korpus', dr.body?.drafted === true && !!sugAfter?.draftAnswer && Array.isArray(sugAfter?.draftSources) && sugAfter.draftSources.length > 0, JSON.stringify(dr.body).slice(0, 250));
+    // Cabang «pipeline tidak menjawab» diuji deterministik lewat pertanyaan fatwa:
+    // dialihkan SEBELUM model dipanggil (status dialihkan, bukan dijawab) — service
+    // wajib menolak membuat draf dengan alasan jujur. Relevansi semantik sesungguhnya
+    // diputuskan penilai/penjawab model nyata — diverifikasi di TJ-11, bukan oleh mock.
+    const oosSug = await prisma.faqSuggestion.create({ data: { representative: 'Bolehkah membatalkan pesanan dalam islam menurut fatwa?', examples: [], questionCount: 3 } });
+    const dr2 = await call('POST', `/admin/ai/tanya/faq/suggestions/${oosSug.id}/draft`, { token, body: {} });
+    const kAfter = await prisma.faqSuggestion.findUnique({ where: { id: oosSug.id } });
+    check('F5b pipeline tidak menjawab → draf tidak dibuat, alasan jujur', dr2.body?.drafted === false && !!dr2.body.reason && !kAfter?.draftAnswer, JSON.stringify(dr2.body).slice(0, 200));
+    await prisma.faqSuggestion.delete({ where: { id: oosSug.id } }).catch(() => {});
+
+    // terbit: isi dari tangan admin; status berubah; tidak bisa ditindak dua kali
+    const pubr = await call('POST', `/admin/ai/tanya/faq/suggestions/${jawabSug.id}/publish`, {
+      token, body: { groupTitle: 'Uji', question: 'Apakah Digsan gratis? (versi FAQ)', answer: 'Ya, gratis. (disunting admin)', isPublished: true },
+    });
+    const sugPub = await prisma.faqSuggestion.findUnique({ where: { id: jawabSug.id } });
+    check('F6 terbit membuat butir + menaut usulan, status published', pubr.status === 201 && sugPub?.status === 'published' && sugPub?.faqItemId === pubr.body?.item?.id, `${pubr.status}`);
+    const repub = await call('POST', `/admin/ai/tanya/faq/suggestions/${jawabSug.id}/publish`, { token, body: { groupTitle: 'Uji', question: 'x', answer: 'y' } });
+    check('F6b usulan yang sudah ditindak menolak tindakan ulang 400', repub.status === 400, `${repub.status}`);
+    const pubList2 = (await call('GET', '/public/faq')).body;
+    const allQ2 = (pubList2?.groups ?? []).flatMap((g) => g.items.map((i) => i.question));
+    check('F6c butir hasil terbit tampil di endpoint publik', allQ2.includes('Apakah Digsan gratis? (versi FAQ)'));
+
+    // abaikan + analisis ulang tidak menimpa keputusan admin
+    if (kelompok) {
+      await call('POST', `/admin/ai/tanya/faq/suggestions/${kelompok.id}/dismiss`, { token, body: {} });
+      await call('POST', '/admin/ai/tanya/faq/suggestions/analyze', { token, body: {} });
+      const kAfter2 = await prisma.faqSuggestion.findUnique({ where: { id: kelompok.id } });
+      check('F7 analisis ulang tidak menimpa usulan yang sudah diabaikan/diterbitkan', kAfter2?.status === 'dismissed');
+    }
+
+    // kebersihan uji TJ-13
+    await prisma.faqSuggestion.deleteMany({ where: { OR: [{ id: jawabSug.id }, { representative: { contains: 'membatalkan pesanan kerja' } }] } }).catch(() => {});
+    for (const id of [unpub.body?.id, pub.body?.id, pubr.body?.item?.id].filter(Boolean)) {
+      await prisma.faqItem.delete({ where: { id } }).catch(() => {});
+    }
+
   } finally {
     await prisma.aiQaLog.deleteMany({ where: { OR: [{ createdAt: { gte: started }, channel: { in: ['widget', 'demo'] } }, { evalRunId: { in: evalRuns.filter(Boolean) } }] } });
     if (publicBefore === 0) await prisma.aiKnowledgeChunk.deleteMany({ where: { audience: 'public' } });

@@ -10,14 +10,16 @@ import { AiAssistantService } from './ai-assistant.service';
 import { AiDuplicateService } from './ai-duplicate.service';
 import { AiOverlayService } from './ai-overlay.service';
 import { TanyaAdminController, TanyaPublicController } from './tanya.controller';
+import { FaqAdminController, FaqPublicController } from './faq.controller';
+import { FaqService } from './faq.service';
 import { TanyaService } from './tanya.service';
 import { GenealogyModule } from '../genealogy/genealogy.module';
 import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [GenealogyModule, NotificationModule],
-  controllers: [AiAdminController, AiMemberController, AiAssistantController, TanyaPublicController, TanyaAdminController],
-  providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService, AiAssistantService, AiDuplicateService, AiOverlayService, TanyaService],
+  controllers: [AiAdminController, AiMemberController, AiAssistantController, TanyaPublicController, TanyaAdminController, FaqPublicController, FaqAdminController],
+  providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService, AiAssistantService, AiDuplicateService, AiOverlayService, TanyaService, FaqService],
   exports: [AiGatewayService, AiCatalogService, AiCreditService, AiOverlayService],
 })
 export class AiModule {}

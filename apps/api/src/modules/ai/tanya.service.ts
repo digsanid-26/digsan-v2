@@ -225,6 +225,17 @@ export class TanyaService {
     };
   }
 
+  /**
+   * TJ-13: jawab satu pertanyaan lewat pipeline penuh (K6) TANPA batas laju
+   * dan tanpa menulis log pengunjung — dipakai admin untuk menyusun draf FAQ.
+   * Kutipan tetap diverifikasi kata-demi-kata oleh pipeline yang sama.
+   */
+  async answerInternal(question: string): Promise<QaResult> {
+    const q = cleanQuestion(question);
+    if (!precheckQuestion(q)) await this.gateway.preflight(TANYA_TASKS.answer, ANON);
+    return runQaPipeline({ question: q, history: [], chunks: await this.corpus(), config: resolveQaConfig('K6'), ports: this.ports() });
+  }
+
   private cleanHistory(raw: unknown): QaTurn[] {
     if (!Array.isArray(raw)) return [];
     return raw
