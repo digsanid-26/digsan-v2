@@ -17,6 +17,8 @@ interface Props {
   view: UnitView;
   onPersonClick?: (person: UnitViewPerson) => void;
   className?: string;
+  /** Sembunyikan kontrol zum & legenda — untuk pratinjau kecil (dasbor). */
+  hideChrome?: boolean;
 }
 
 const R = 34;
@@ -34,7 +36,7 @@ const BUBBLE: Record<BranchKind, { dx: number; dy: number; sym: string }> = {
   partners: { dx: R + 18, dy: -6, sym: '+' },
 };
 
-export default function GraphFamilyCanvas({ view, onPersonClick, className }: Props) {
+export default function GraphFamilyCanvas({ view, onPersonClick, className, hideChrome = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const movedRef = useRef(false);
@@ -270,6 +272,7 @@ export default function GraphFamilyCanvas({ view, onPersonClick, className }: Pr
         </div>
       )}
 
+      {!hideChrome && (
       <div className="absolute bottom-3 right-3 flex flex-col gap-1.5">
         <button type="button" onClick={() => setScale((s) => clampScale(s * 1.3))} aria-label="Perbesar" className="w-9 h-9 flex items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/10 backdrop-blur-sm transition-colors">
           <ZoomIn size={16} />
@@ -281,9 +284,12 @@ export default function GraphFamilyCanvas({ view, onPersonClick, className }: Pr
           <Maximize2 size={16} />
         </button>
       </div>
+      )}
+      {!hideChrome && (
       <div className="absolute bottom-3 left-3 flex flex-wrap gap-3 px-3 py-1.5 rounded-lg text-[11px] text-white/60 bg-black/30 border border-white/10 backdrop-blur-sm pointer-events-none">
         <span>↑ orang tua</span><span>↔ saudara</span><span>↓ anak</span><span>+ pasangan lain</span><span>- - angkat</span><span>❀ wafat</span>
       </div>
+      )}
     </div>
   );
 }

@@ -157,12 +157,8 @@ export default function DashboardPage() {
                 Kelola
               </Link>
             </div>
-            <div className="relative mx-auto" style={{ width: 260, height: 200 }}>
-              <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
-                <div style={{ transform: 'scale(0.35)' }}>
-                  <FamilyTreeVisual compact />
-                </div>
-              </div>
+            <div className="relative mx-auto w-full" style={{ height: 220 }}>
+              <FamilyTreeVisual compact />
             </div>
           </div>
 
