@@ -460,7 +460,7 @@ function AsetTab({ request, setError }: { request: RequestFn; setError: (s: stri
 
 // ─── Budgets + kill switch ───────────────────────────────────────
 function AnggaranTab({ request, setError }: { request: RequestFn; setError: (s: string) => void }) {
-  const [data, setData] = useState<{ budgets: { id: string; scope: string; scopeKey: string; monthlyLimitUsd: number }[]; memberAiKilled: boolean } | null>(null);
+  const [data, setData] = useState<{ budgets: { id: string; scope: string; scopeKey: string; monthlyLimitUsd: number }[]; memberAiKilled: boolean; publicAiKilled: boolean } | null>(null);
   const [scope, setScope] = useState('global');
   const [scopeKey, setScopeKey] = useState('');
   const [limit, setLimit] = useState('');
@@ -483,6 +483,10 @@ function AnggaranTab({ request, setError }: { request: RequestFn; setError: (s: 
     await request('/admin/ai/kill-switch', { method: 'POST', body: JSON.stringify({ killed: !data.memberAiKilled }) });
     load();
   };
+  const togglePublicKill = async () => {
+    await request('/admin/ai/public-kill-switch', { method: 'POST', body: JSON.stringify({ killed: !data.publicAiKilled }) });
+    load();
+  };
   return (
     <div className="space-y-4 max-w-2xl">
       <div className={`${cardCls} flex items-center justify-between gap-3 ${data.memberAiKilled ? 'border-rose-300 dark:border-rose-500/40' : ''}`}>
@@ -492,6 +496,16 @@ function AnggaranTab({ request, setError }: { request: RequestFn; setError: (s: 
         </div>
         <button onClick={toggleKill} className={`w-11 h-6 rounded-full relative transition-colors ${data.memberAiKilled ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'}`}>
           <span className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${data.memberAiKilled ? 'left-6' : 'left-1'}`} />
+        </button>
+      </div>
+
+      <div className={`${cardCls} flex items-center justify-between gap-3 ${data.publicAiKilled ? 'border-rose-300 dark:border-rose-500/40' : ''}`}>
+        <div>
+          <p className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2"><Power size={14} /> Jeda Tanya Digsan (chatbox publik)</p>
+          <p className="text-xs text-slate-500 dark:text-white/50">Menghentikan chatbox pengunjung situs seketika, tanpa menyentuh AI anggota maupun admin. Ini tombol «jeda agen» untuk Agen Customer Support.</p>
+        </div>
+        <button onClick={togglePublicKill} className={`w-11 h-6 rounded-full relative transition-colors ${data.publicAiKilled ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'}`}>
+          <span className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${data.publicAiKilled ? 'left-6' : 'left-1'}`} />
         </button>
       </div>
 

@@ -195,10 +195,19 @@ const ask = (question, opts = {}) => call('POST', `/public/tanya${opts.demo ? '/
     check('T11b pengunjung lain tidak ikut terblokir', other.status === 201);
     await call('PUT', '/admin/ai/tanya/limits', { token, body: { perMinute: 1000 } });
 
+    // Saklar dipisah per audiens: saklar ANGGOTA tidak boleh mematikan chatbox publik.
     await prisma.aiSetting.upsert({ where: { key: 'memberAiKillSwitch' }, update: { value: true }, create: { key: 'memberAiKillSwitch', value: true } });
-    const killed = await ask('Apakah Digsan gratis untuk dipakai?');
-    check('T12 saklar darurat menghentikan chatbox', killed.status === 403, `${killed.status}`);
+    const stillOn = await ask('Apakah Digsan gratis untuk dipakai?');
+    check('T12 saklar AI anggota TIDAK menghentikan chatbox publik', stillOn.status === 201, `${stillOn.status}`);
     await prisma.aiSetting.update({ where: { key: 'memberAiKillSwitch' }, data: { value: killRow?.value ?? false } });
+
+    const pubKill = await call('POST', '/admin/ai/public-kill-switch', { token, body: { killed: true } });
+    const killed = await ask('Apakah Digsan gratis untuk dipakai?');
+    check('T12b saklar jeda publik menghentikan chatbox dengan pesan jujur (bukan pesan anggota)',
+      (pubKill.status === 200 || pubKill.status === 201) && killed.status === 403 && !/anggota/.test(killed.body?.message ?? ''), `${killed.status} ${(killed.body?.message ?? '').slice(0, 90)}`);
+    await call('POST', '/admin/ai/public-kill-switch', { token, body: { killed: false } });
+    const back = await ask('Apakah Digsan gratis untuk dipakai?');
+    check('T12c melepas jeda mengembalikan chatbox', back.status === 201, `${back.status}`);
 
     // ── Lab evaluasi ──
     const items = await prisma.aiQaEvalItem.findMany({ orderBy: { sortOrder: 'asc' } });
@@ -284,6 +293,7 @@ const ask = (question, opts = {}) => call('POST', `/public/tanya${opts.demo ? '/
     if (limitsRow) await prisma.aiSetting.update({ where: { key: 'tanyaLimits' }, data: { value: limitsRow.value } });
     else await prisma.aiSetting.deleteMany({ where: { key: 'tanyaLimits' } });
     if (killRow) await prisma.aiSetting.update({ where: { key: 'memberAiKillSwitch' }, data: { value: killRow.value } });
+    await prisma.aiSetting.deleteMany({ where: { key: 'publicAiKillSwitch' } });
     await prisma.aiGeneration.deleteMany({ where: { taskKey: { startsWith: 'public.qa.' }, createdAt: { gte: started } } });
     await prisma.supportTicket.deleteMany({ where: { createdAt: { gte: started } } });
     await prisma.aiSetting.deleteMany({ where: { key: 'tanyaNotify' } });

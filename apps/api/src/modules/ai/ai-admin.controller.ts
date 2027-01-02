@@ -366,6 +366,7 @@ export class AiAdminController {
     return {
       budgets: await this.prisma.aiBudget.findMany(),
       memberAiKilled: await this.gateway.isMemberAiKilled(),
+      publicAiKilled: await this.gateway.isPublicAiKilled(),
     };
   }
 
@@ -393,6 +394,13 @@ export class AiAdminController {
   async killSwitch(@Body() body: { killed: boolean }) {
     await this.gateway.setMemberAiKilled(!!body.killed);
     return { ok: true, memberAiKilled: !!body.killed };
+  }
+
+  @Post('public-kill-switch')
+  @ApiOperation({ summary: 'Jeda/lanjutkan Tanya Digsan (chatbox publik) — terpisah dari saklar AI anggota' })
+  async publicKillSwitch(@Body() body: { killed: boolean }) {
+    await this.gateway.setPublicAiKilled(!!body.killed);
+    return { ok: true, publicAiKilled: !!body.killed };
   }
 
   // ─── Deteksi duplikat semantik (AI-24) ────────────────────────

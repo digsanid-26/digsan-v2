@@ -26,6 +26,17 @@ describe('ai-policy: mayRunTask', () => {
   it('kill switch never affects admin tasks', () => {
     expect(mayRunTask(adminTask, admin, { memberAiKilled: true }).ok).toBe(true);
   });
+  it('member kill switch does NOT pause the public chatbox (saklar dipisah)', () => {
+    const pub: PolicyTask = { key: 'public.qa.answer', audience: 'public', isEnabled: true, privacy: 'zdr', minTier: null };
+    expect(mayRunTask(pub, { userId: null, isAdmin: false, tier: null }, { memberAiKilled: true, publicAiKilled: false }).ok).toBe(true);
+  });
+  it('public pause blocks the chatbox with its own honest message, without touching member AI', () => {
+    const pub: PolicyTask = { key: 'public.qa.answer', audience: 'public', isEnabled: true, privacy: 'zdr', minTier: null };
+    const r = mayRunTask(pub, { userId: null, isAdmin: false, tier: null }, { memberAiKilled: false, publicAiKilled: true });
+    expect(r).toMatchObject({ ok: false, reason: 'PUBLIC_PAUSED' });
+    expect(r.message).not.toMatch(/anggota/);
+    expect(mayRunTask(memberTask, member, { memberAiKilled: false, publicAiKilled: true }).ok).toBe(true);
+  });
   it('enforces minTier ordering ANGGOTA < AGEN < SUPERAGEN', () => {
     const t = { ...memberTask, minTier: 'AGEN' };
     expect(mayRunTask(t, member, { memberAiKilled: false })).toMatchObject({ ok: false, reason: 'TIER_TOO_LOW' });

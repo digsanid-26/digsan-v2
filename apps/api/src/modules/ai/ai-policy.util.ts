@@ -27,6 +27,7 @@ export type PolicyDenial =
   | 'MEMBER_ONLY'
   | 'TIER_TOO_LOW'
   | 'RATE_LIMITED'
+  | 'PUBLIC_PAUSED'
   | 'MEMBER_TASK_REQUIRES_ZDR';
 
 export interface PolicyResult {
@@ -39,13 +40,18 @@ export interface PolicyResult {
 export function mayRunTask(
   task: PolicyTask,
   actor: PolicyActor,
-  opts: { memberAiKilled: boolean },
+  opts: { memberAiKilled: boolean; publicAiKilled?: boolean },
 ): PolicyResult {
   if (!task.isEnabled) {
     return { ok: false, reason: 'TASK_DISABLED', message: 'Fitur AI ini sedang dinonaktifkan' };
   }
-  if ((task.audience === 'member' || task.audience === 'public') && opts.memberAiKilled) {
+  // Saklar dipisah per audiens: menjeda AI anggota tidak boleh ikut mematikan
+  // chatbox publik (dan sebaliknya) — keduanya fitur berbeda dengan risiko berbeda.
+  if (task.audience === 'member' && opts.memberAiKilled) {
     return { ok: false, reason: 'GLOBAL_KILL_SWITCH', message: 'Fitur AI untuk anggota sedang dihentikan sementara' };
+  }
+  if (task.audience === 'public' && opts.publicAiKilled) {
+    return { ok: false, reason: 'PUBLIC_PAUSED', message: 'Tanya Digsan sedang dijeda sementara — silakan hubungi tim kami lewat halaman kontak.' };
   }
   if (task.audience === 'admin' && !actor.isAdmin) {
     return { ok: false, reason: 'ADMIN_ONLY', message: 'Fitur ini khusus pengelola' };

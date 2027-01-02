@@ -73,6 +73,7 @@ export type AiRunResult =
   | { kind: 'image'; mediaAssetId: string; url: string; generationId: string; modelUsed: string; costUsd: number | null };
 
 const KILL_SWITCH_KEY = 'memberAiKillSwitch';
+const PUBLIC_KILL_KEY = 'publicAiKillSwitch';
 
 @Injectable()
 export class AiGatewayService {
@@ -99,6 +100,26 @@ export class AiGatewayService {
       where: { key: KILL_SWITCH_KEY },
       update: { value: killed },
       create: { key: KILL_SWITCH_KEY, value: killed },
+    });
+  }
+
+  /** Kedua saklar sekaligus — hemat satu query di tiap panggilan model. */
+  async killFlags(): Promise<{ memberAiKilled: boolean; publicAiKilled: boolean }> {
+    const rows = await this.prisma.aiSetting.findMany({ where: { key: { in: [KILL_SWITCH_KEY, PUBLIC_KILL_KEY] } } });
+    const v = new Map(rows.map((r) => [r.key, r.value === true]));
+    return { memberAiKilled: v.get(KILL_SWITCH_KEY) ?? false, publicAiKilled: v.get(PUBLIC_KILL_KEY) ?? false };
+  }
+
+  async isPublicAiKilled(): Promise<boolean> {
+    const row = await this.prisma.aiSetting.findUnique({ where: { key: PUBLIC_KILL_KEY } });
+    return row?.value === true;
+  }
+
+  async setPublicAiKilled(killed: boolean): Promise<void> {
+    await this.prisma.aiSetting.upsert({
+      where: { key: PUBLIC_KILL_KEY },
+      update: { value: killed },
+      create: { key: PUBLIC_KILL_KEY, value: killed },
     });
   }
 
@@ -155,7 +176,7 @@ export class AiGatewayService {
     const limits = (task.limits as { perMinute?: number; perDayPerUser?: number } | null) ?? null;
     const policy = mayRunTask(
       { key: task.key, audience: task.audience, isEnabled: task.isEnabled, privacy: task.privacy, minTier: task.minTier, limits },
-      actor as PolicyActor, { memberAiKilled: await this.isMemberAiKilled() },
+      actor as PolicyActor, await this.killFlags(),
     );
     if (!policy.ok) throw new ForbiddenException(policy.message);
     await this.assertRateLimit(taskKey, limits, actor);
@@ -209,7 +230,7 @@ export class AiGatewayService {
       privacy: task.privacy, minTier: task.minTier,
       limits: task.limits as { perMinute?: number; perDayPerUser?: number } | null,
     };
-    const policy = mayRunTask(policyTask, actor as PolicyActor, { memberAiKilled: await this.isMemberAiKilled() });
+    const policy = mayRunTask(policyTask, actor as PolicyActor, await this.killFlags());
     if (!policy.ok) throw new ForbiddenException(policy.message);
 
     await this.assertRateLimit(taskKey, policyTask.limits, actor);

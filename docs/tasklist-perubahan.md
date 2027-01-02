@@ -1,4 +1,12 @@
 
+## 2027-01-03 — Pemisahan saklar AI anggota vs Tanya Digsan (perbaikan temuan produksi)
+
+- **Temuan:** uji langsung di digsan.id menunjukkan chatbox menjawab «Fitur AI untuk anggota sedang dihentikan sementara» — saklar darurat AI anggota (aktif di produksi) ikut mematikan chatbox publik, karena keduanya berbagi satu saklar. Pesan itu juga bohong konteks: pengunjung bukan anggota.
+- **Perbaikan:** saklar dipisah per audiens. memberAiKillSwitch hanya untuk AI anggota; publicAiKillSwitch (tombol «Jeda Tanya Digsan» baru di /admin/ai) hanya untuk chatbox. Menjeda salah satu tidak menyentuh yang lain — ini sekaligus memenuhi DoD TJ-14 («jeda dari dasbor langsung menghentikan chatbox»). Pesan jeda publik kini jujur: «Tanya Digsan sedang dijeda sementara — hubungi tim lewat halaman kontak».
+- **Efek deploy:** chatbox langsung aktif di produksi tanpa mengubah status AI anggota yang sedang dihentikan — tidak perlu melepas saklar anggota.
+- **Bukti:** e2e verify-tanya.js 44/44 (uji pemisahan dua arah), unit policy 31/31, regresi verify-ai-e2e.js 40/40, typecheck bersih.
+- **Deploy:** tanpa migrasi — build api + web, restart.
+
 ## 2027-01-03 — TJ-12: eskalasi tiket dari chatbox publik
 
 - **Apa:** dari jawaban «belum ditemukan» (atau galat), pengunjung bisa menekan «Minta dijawab tim» → tiket `support_tickets` (pertanyaan + tautan ke log percakapan) → inbox di `/admin/ai/tanya` + notifikasi WhatsApp/email ke pengelola.
