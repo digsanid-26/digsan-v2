@@ -6,6 +6,9 @@ import { PrismaService } from '../../common/database/prisma.service';
 import { AiActor, AiGatewayService } from './ai-gateway.service';
 import { embedTexts, EMBEDDING_MODEL, resolveApiKey } from './openrouter.adapter';
 import { htmlToChunks, PUBLIC_SOURCES } from './tanya-corpus.util';
+import { normalizePhone } from '../auth/phone.util';
+import { WhatsappService } from '../notification/whatsapp.service';
+import { EmailService } from '../notification/email.service';
 import {
   QA_CONFIGS, QaChunk, QaCitation, QaPorts, QaResult, QaTurn, Ranked, cleanQuestion, precheckQuestion, resolveQaConfig,
   runQaPipeline,
@@ -41,6 +44,8 @@ export class TanyaService {
     private readonly prisma: PrismaService,
     private readonly gateway: AiGatewayService,
     private readonly config: ConfigService,
+    private readonly wa: WhatsappService,
+    private readonly email: EmailService,
   ) {}
 
   // ─── Korpus (TJ-01) ─────────────────────────────────────────────
@@ -402,6 +407,145 @@ export class TanyaService {
     return `\uFEFF${cols.join(',')}\n${lines.join('\n')}\n`;
   }
 
+  // ─── Eskalasi tiket (TJ-12) ───────────────────────────────────
+
+  /**
+   * Teks persetujuan yang disimpan bersama kontak — bukti persis apa yang
+   * disetujui pengunjung saat itu (UU PDP: persetujuan harus dapat dibuktikan).
+   */
+  static CONSENT_TEXT = 'Saya mengizinkan tim Digsan menyimpan kontak ini dan menghubungi saya untuk menanggapi pertanyaan ini.';
+
+  /**
+   * Eskalasi ke manusia. Aturan jujur:
+   * - kontak diisi tanpa persetujuan → ditolak 400 (bukan diam-diam dibuang:
+   *   pengunjung berhak tahu kontaknya TIDAK tersimpan);
+   * - tiket tanpa kontak tetap tercatat sebagai sinyal;
+   * - notifikasi ke admin best-effort dan hasilnya dicatat — kegagalan
+   *   pengiriman tidak membuat tiket hilang atau terlihat gagal ke pengunjung.
+   */
+  async createTicket(body: { qaLogId?: unknown; question?: unknown; contact?: unknown; consent?: unknown }, ctx: { ip?: string | null }) {
+    const question = cleanQuestion(String(body.question ?? ''));
+    if (question.length < 3) throw new HttpException('Pertanyaan wajib diisi', HttpStatus.BAD_REQUEST);
+    const contactRaw = String(body.contact ?? '').trim();
+    const consent = body.consent === true;
+    if (contactRaw && !consent) {
+      throw new HttpException('Kontak hanya dapat disimpan dengan persetujuan Anda — centang persetujuan, atau kosongkan kontak.', HttpStatus.BAD_REQUEST);
+    }
+
+    let contact: string | null = null;
+    if (contactRaw && consent) {
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contactRaw) && contactRaw.length <= 120;
+      if (isEmail) {
+        contact = contactRaw.toLowerCase();
+      } else {
+        const phone = normalizePhone(contactRaw);
+        if (!phone) throw new HttpException('Kontak harus berupa email yang sah atau nomor telepon Indonesia yang sah', HttpStatus.BAD_REQUEST);
+        contact = phone;
+      }
+    }
+
+    // qaLogId hanya diterima bila lognya benar-benar ada — tiket tidak boleh
+    // membuat tautan ke log rekaan.
+    let qaLogId: string | null = null;
+    if (typeof body.qaLogId === 'string' && body.qaLogId) {
+      const log = await this.prisma.aiQaLog.findUnique({ where: { id: body.qaLogId }, select: { id: true } });
+      if (!log) throw new HttpException('Log percakapan tidak ditemukan', HttpStatus.BAD_REQUEST);
+      qaLogId = log.id;
+    }
+
+    // Anti-spam: notifikasi tiket sampai ke WhatsApp/email manusia, jadi batasnya
+    // lebih ketat dari batas bertanya.
+    const ipHash = this.ipHash(ctx.ip);
+    const dayAgo = new Date(Date.now() - 86_400_000);
+    const recent = await this.prisma.supportTicket.count({
+      where: { createdAt: { gte: dayAgo }, ipHash: ipHash ?? null },
+    });
+    if (recent >= 3) throw new HttpException('Anda sudah mengirim beberapa permintaan hari ini. Tim kami akan menanggapi — tidak perlu mengirim ulang.', HttpStatus.TOO_MANY_REQUESTS);
+
+    const notifyState = await this.notifyAdmins(question, contact);
+    return this.prisma.supportTicket.create({
+      data: {
+        question, contact, qaLogId, ipHash,
+        consentAt: contact ? new Date() : null,
+        consentText: contact ? TanyaService.CONSENT_TEXT : null,
+        notifyState,
+      },
+      select: { id: true, status: true, createdAt: true },
+    });
+  }
+
+  /** Konfigurasi penerima notifikasi eskalasi — diubah admin tanpa deploy. */
+  async notifyTargets(): Promise<{ wa: string; email: string }> {
+    const row = await this.prisma.aiSetting.findUnique({ where: { key: 'tanyaNotify' } });
+    const v = (row?.value ?? {}) as { wa?: string; email?: string };
+    return { wa: String(v.wa ?? ''), email: String(v.email ?? '') };
+  }
+
+  async setNotifyTargets(body: { wa?: unknown; email?: unknown }) {
+    const wa = String(body.wa ?? '').trim();
+    const email = String(body.email ?? '').trim();
+    if (wa && !normalizePhone(wa)) throw new HttpException('Nomor WhatsApp tidak sah', HttpStatus.BAD_REQUEST);
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new HttpException('Email tidak sah', HttpStatus.BAD_REQUEST);
+    const value = { wa: wa ? normalizePhone(wa)! : '', email: email.toLowerCase() };
+    await this.prisma.aiSetting.upsert({ where: { key: 'tanyaNotify' }, create: { key: 'tanyaNotify', value }, update: { value } });
+    return value;
+  }
+
+  private async notifyAdmins(question: string, contact: string | null): Promise<string> {
+    const targets = await this.notifyTargets();
+    if (!targets.wa && !targets.email) return 'belum dikonfigurasi';
+    const short = question.length > 300 ? question.slice(0, 300) + '…' : question;
+    const lines = [
+      'Pertanyaan eskalasi dari Tanya Digsan:', '', `\u00AB${short}\u00BB`, '',
+      contact ? `Kontak pelapor: ${contact}` : '(pelapor tidak meninggalkan kontak)', '',
+      'Balas lewat dasbor admin \u2192 Tanya Digsan.',
+    ];
+    const results: string[] = [];
+    if (targets.wa) {
+      try {
+        await this.wa.sendMessage(targets.wa, lines.join('\n'));
+        results.push('wa:terkirim');
+      } catch (e) {
+        results.push(`wa:gagal(${(e as Error).message.substring(0, 80)})`);
+      }
+    }
+    if (targets.email) {
+      try {
+        const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        await this.email.sendEmail(targets.email, 'Eskalasi Tanya Digsan', `<p>${lines.map(esc).join('<br>')}</p>`);
+        results.push('email:terkirim');
+      } catch (e) {
+        results.push(`email:gagal(${(e as Error).message.substring(0, 80)})`);
+      }
+    }
+    return results.join(', ');
+  }
+
+  tickets(filter: { status?: string }) {
+    const where = filter.status && filter.status !== 'all' ? { status: filter.status } : {};
+    return this.prisma.supportTicket.findMany({
+      where, orderBy: { createdAt: 'desc' }, take: 100,
+      select: {
+        id: true, question: true, contact: true, status: true, adminNote: true, createdAt: true, resolvedAt: true,
+        qaLog: { select: { id: true, answer: true, status: true, sources: true } },
+      },
+    });
+  }
+
+  async updateTicket(id: string, body: { status?: unknown; adminNote?: unknown }, adminId: string) {
+    const valid = ['open', 'in_progress', 'resolved', 'closed'];
+    const data: Record<string, unknown> = {};
+    if (body.status !== undefined) {
+      if (!valid.includes(String(body.status))) throw new HttpException('Status tidak dikenal', HttpStatus.BAD_REQUEST);
+      data.status = String(body.status);
+      if (body.status === 'resolved' || body.status === 'closed') { data.resolvedAt = new Date(); data.resolvedBy = adminId; }
+      else { data.resolvedAt = null; data.resolvedBy = null; }
+    }
+    if (body.adminNote !== undefined) data.adminNote = String(body.adminNote ?? '').substring(0, 2000);
+    if (!Object.keys(data).length) throw new HttpException('Tidak ada perubahan', HttpStatus.BAD_REQUEST);
+    return this.prisma.supportTicket.update({ where: { id }, data });
+  }
+
   /** Masa simpan log publik (TJ-00, usulan 90 hari). Log evaluasi tidak dihapus. */
   purgeOldLogs(days = 90) {
     return this.prisma.aiQaLog.deleteMany({ where: { channel: { in: ['widget', 'demo'] }, createdAt: { lt: new Date(Date.now() - days * 86_400_000) } } });
@@ -426,6 +570,7 @@ export class TanyaService {
       this.prisma.aiKnowledgeChunk.count({ where: { audience: 'public' } }),
       this.prisma.aiKnowledgeChunk.count({ where: { audience: 'public', embeddingModel: { not: null } } }),
     ]);
-    return { today, notFound, monthCostUsd: month._sum.costUsd ?? 0, chunks, embedded, limits: await this.limits() };
+    const openTickets = await this.prisma.supportTicket.count({ where: { status: 'open' } });
+    return { today, notFound, monthCostUsd: month._sum.costUsd ?? 0, chunks, embedded, openTickets, limits: await this.limits() };
   }
 }

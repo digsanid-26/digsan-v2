@@ -58,6 +58,23 @@ export async function tanyaInfo(): Promise<{ configs: TanyaConfig[]; sources: { 
   return j?.data ?? j;
 }
 
+/**
+ * TJ-12: tinggalkan pertanyaan untuk tim (eskalasi). Kontak bersifat pilihan;
+ * bila diisi, persetujuan wajib — server menolak kontak tanpa persetujuan.
+ */
+export async function sendTicket(input: { question: string; qaLogId?: string | null; contact?: string; consent?: boolean }): Promise<void> {
+  const res = await fetch(`${API_URL}/public/tanya/ticket`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+    throw new Error(msg || 'Gagal mengirim — silakan coba lagi, atau hubungi tim lewat WhatsApp/email di bawah.');
+  }
+}
+
 /** Tautan eskalasi ke manusia dengan pertanyaan terisi. */
 export function escalationLinks(question: string) {
   const text = `Halo tim Digsan, saya punya pertanyaan yang belum terjawab di situs:\n\n${question}`;

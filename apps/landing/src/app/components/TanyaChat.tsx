@@ -1,8 +1,8 @@
 'use client';
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2, Mail, MessageCircle, Send } from 'lucide-react';
-import { askTanya, escalationLinks, sourceLabel, TanyaAnswer, TanyaTurn } from '../../lib/tanya';
+import { CheckCircle2, ExternalLink, Loader2, Mail, MessageCircle, Send, UserRound } from 'lucide-react';
+import { askTanya, escalationLinks, sendTicket, sourceLabel, TanyaAnswer, TanyaTurn } from '../../lib/tanya';
 
 export interface ChatEntry { question: string; result?: TanyaAnswer; error?: string }
 
@@ -96,11 +96,10 @@ export default function TanyaChat({
 
 function Reply({ entry }: { entry: ChatEntry }) {
   if (entry.error) {
-    const links = escalationLinks(entry.question);
     return (
       <div className="rounded-2xl rounded-bl-md bg-white/5 border border-amber-400/30 px-3.5 py-2.5 text-sm text-amber-100/90 space-y-2">
         <p>{entry.error}</p>
-        <Escalate links={links} />
+        <Escalate question={entry.question} />
       </div>
     );
   }
@@ -108,7 +107,7 @@ function Reply({ entry }: { entry: ChatEntry }) {
   return (
     <div className="rounded-2xl rounded-bl-md bg-white/5 border border-white/10 px-3.5 py-2.5 text-sm text-white/85 space-y-2">
       <p className="whitespace-pre-line leading-relaxed">{r.answer}</p>
-      {r.status === 'belum_ditemukan' && <Escalate links={escalationLinks(entry.question)} />}
+      {r.status === 'belum_ditemukan' && <Escalate question={entry.question} qaLogId={r.id} />}
       {r.sources.length > 0 && (
         <div className="pt-1 space-y-1.5">
           <p className="text-[11px] uppercase tracking-wider text-white/40">Sumber</p>
@@ -124,15 +123,84 @@ function Reply({ entry }: { entry: ChatEntry }) {
   );
 }
 
-function Escalate({ links }: { links: { wa: string; email: string } }) {
+function Escalate({ question, qaLogId }: { question: string; qaLogId?: string }) {
+  const links = escalationLinks(question);
+  const [open, setOpen] = useState(false);
+  const [contact, setContact] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const [errMsg, setErrMsg] = useState('');
+  const [sentWithContact, setSentWithContact] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (state === 'busy') return;
+    setState('busy');
+    setErrMsg('');
+    try {
+      await sendTicket({ question, qaLogId, contact: contact.trim() || undefined, consent: contact.trim() ? consent : undefined });
+      setSentWithContact(!!contact.trim());
+      setState('done');
+    } catch (err) {
+      setErrMsg((err as Error).message);
+      setState('error');
+    }
+  };
+
+  if (state === 'done') {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-green-400/30 bg-green-500/10 px-3 py-2 text-xs text-green-200">
+        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+        <p>
+          {sentWithContact
+            ? 'Tercatat — tim Digsan akan menghubungi Anda lewat kontak yang Anda berikan. Mohon beri waktu hingga 1×24 jam di hari kerja.'
+            : 'Tercatat sebagai masukan untuk tim Digsan. Karena Anda tidak meninggalkan kontak, kami tidak bisa membalas langsung — pertanyaan Anda tetap membantu kami melengkapi halaman resmi.'}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-wrap gap-2">
-      <a href={links.wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-green-600 hover:bg-green-500 px-3 py-1 text-xs text-white">
-        <MessageCircle className="w-3.5 h-3.5" /> Tanya tim via WhatsApp
-      </a>
-      <a href={links.email} className="inline-flex items-center gap-1.5 rounded-full border border-white/20 hover:border-white/40 px-3 py-1 text-xs text-white/80">
-        <Mail className="w-3.5 h-3.5" /> Email
-      </a>
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setOpen(!open)} className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 hover:bg-blue-500 px-3 py-1 text-xs text-white">
+          <UserRound className="w-3.5 h-3.5" /> Minta dijawab tim
+        </button>
+        <a href={links.wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-green-600 hover:bg-green-500 px-3 py-1 text-xs text-white">
+          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+        </a>
+        <a href={links.email} className="inline-flex items-center gap-1.5 rounded-full border border-white/20 hover:border-white/40 px-3 py-1 text-xs text-white/80">
+          <Mail className="w-3.5 h-3.5" /> Email
+        </a>
+      </div>
+      {open && (
+        <form onSubmit={submit} className="rounded-lg border border-white/10 bg-white/5 p-3 space-y-2.5 text-xs">
+          <p className="text-white/60">Pertanyaan Anda akan diteruskan ke tim Digsan. Isi kontak bila ingin dihubungi kembali — atau kosongkan, pertanyaan Anda tetap tercatat.</p>
+          <input
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+            maxLength={120}
+            placeholder="Email atau nomor WhatsApp (pilihan)"
+            aria-label="Kontak Anda"
+            className="w-full rounded-lg bg-white/5 border border-white/10 focus:border-blue-400 outline-none px-2.5 py-1.5 text-white placeholder:text-white/30"
+          />
+          {contact.trim() && (
+            <label className="flex items-start gap-2 text-white/70 cursor-pointer">
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 accent-blue-500" />
+              <span>Saya mengizinkan tim Digsan menyimpan kontak ini dan menghubungi saya untuk menanggapi pertanyaan ini.</span>
+            </label>
+          )}
+          {state === 'error' && <p className="text-amber-300">{errMsg}</p>}
+          <button
+            type="submit"
+            disabled={state === 'busy' || (!!contact.trim() && !consent)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 px-3 py-1.5 text-white"
+          >
+            {state === 'busy' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Kirim ke tim
+          </button>
+          {!!contact.trim() && !consent && <p className="text-white/40">Centang persetujuan untuk mengirim kontak — tanpa itu, kontak Anda tidak akan tersimpan.</p>}
+        </form>
+      )}
     </div>
   );
 }

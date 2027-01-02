@@ -15,7 +15,9 @@ import { authedFetch } from '@/lib/session';
 import { useAuth } from '@/components/providers/auth-provider';
 
 type Limits = { perMinute: number; perDay: number; globalPerDay: number };
-type Stats = { today: number; notFound: number; monthCostUsd: number; chunks: number; embedded: number; limits: Limits };
+type Stats = { today: number; notFound: number; monthCostUsd: number; chunks: number; embedded: number; openTickets: number; limits: Limits };
+type Ticket = { id: string; question: string; contact: string | null; status: string; adminNote: string | null; createdAt: string; resolvedAt: string | null; qaLog: { id: string; answer: string; status: string } | null };
+type Notify = { wa: string; email: string };
 type Item = { id: string; question: string; answerable: boolean; expectedDoc: string | null; isActive: boolean };
 type ConfigSummary = {
   config: string; label: string; total: number; errors: number;
@@ -52,6 +54,9 @@ export default function TanyaLabPage() {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [draft, setDraft] = useState({ question: '', answerable: true, expectedDoc: '/faq' });
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [ticketFilter, setTicketFilter] = useState('open');
+  const [notify, setNotify] = useState<Notify>({ wa: '', email: '' });
 
   useEffect(() => { if (user && !isAdmin) router.replace('/dashboard'); }, [user, isAdmin, router]);
 
@@ -62,10 +67,17 @@ export default function TanyaLabPage() {
         request<Run[]>('/admin/ai/tanya/eval/runs'), request<Log[]>('/admin/ai/tanya/logs'),
       ]);
       setStats(s); setLimits(s.limits); setItems(it); setRuns(r); setLogs(l);
+      const [t, n] = await Promise.all([request<Ticket[]>('/admin/ai/tanya/tickets?status=' + ticketFilter), request<Notify>('/admin/ai/tanya/notify')]);
+      setTickets(t); setNotify(n);
     } catch (e) { setMsg((e as Error).message); }
   }, [request]);
 
   useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
+
+  const loadTickets = useCallback(async () => {
+    try { setTickets(await request<Ticket[]>('/admin/ai/tanya/tickets?status=' + ticketFilter)); } catch { /* ditampilkan kosong */ }
+  }, [request, ticketFilter]);
+  useEffect(() => { loadTickets(); }, [loadTickets]);
   if (!isAdmin) return null;
 
   const act = async (key: string, fn: () => Promise<void>) => {
@@ -127,6 +139,21 @@ export default function TanyaLabPage() {
     URL.revokeObjectURL(url);
   });
 
+  const saveNotify = () => act('notify', async () => {
+    setNotify(await request<Notify>('/admin/ai/tanya/notify', { method: 'PUT', body: JSON.stringify(notify) }));
+    setMsg('Penerima notifikasi eskalasi tersimpan.');
+  });
+
+  const setTicket = (t: Ticket, status: string) => act(`t-${t.id}`, async () => {
+    await request(`/admin/ai/tanya/tickets/${t.id}`, { method: 'PUT', body: JSON.stringify({ status }) });
+    await loadTickets();
+  });
+
+  const saveNote = (t: Ticket, adminNote: string) => act(`t-${t.id}`, async () => {
+    await request(`/admin/ai/tanya/tickets/${t.id}`, { method: 'PUT', body: JSON.stringify({ adminNote }) });
+    await loadTickets();
+  });
+
   return (
     <div className="space-y-6 max-w-6xl">
       <div>
@@ -139,13 +166,14 @@ export default function TanyaLabPage() {
 
       {msg && <div className="rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-800 dark:text-blue-200 text-sm px-4 py-2">{msg}</div>}
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
         {[
           ['Pertanyaan 24 jam', stats?.today ?? '—'],
           ['Belum ditemukan', stats ? `${stats.notFound} (${stats.today ? Math.round((stats.notFound / stats.today) * 100) : 0}%)` : '—'],
           ['Biaya bulan ini', stats ? `$${stats.monthCostUsd.toFixed(4)}` : '—'],
           ['Potongan korpus', stats?.chunks ?? '—'],
           ['Ber-vektor', stats ? `${stats.embedded}/${stats.chunks}` : '—'],
+          ['Tiket terbuka', stats?.openTickets ?? '—'],
         ].map(([k, v]) => (
           <div key={String(k)} className={card}><p className="text-xs text-slate-500 dark:text-white/40">{k}</p><p className="text-lg font-semibold text-slate-900 dark:text-white">{v}</p></div>
         ))}
@@ -250,6 +278,54 @@ export default function TanyaLabPage() {
             </li>
           ))}
         </ul>
+      </div>
+
+      <div className={card}>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-semibold text-slate-900 dark:text-white mr-auto">Tiket eskalasi (TJ-12)</h2>
+          {(['open', 'in_progress', 'resolved', 'closed', 'all'] as const).map((f) => (
+            <button key={f} onClick={() => setTicketFilter(f)} className={`text-xs rounded-full px-3 py-1 border ${ticketFilter === f ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-white/60'}`}>
+              {{ open: 'Terbuka', in_progress: 'Diproses', resolved: 'Terjawab', closed: 'Ditutup', all: 'Semua' }[f]}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500 dark:text-white/40 mt-1">Kontak pelapor hanya tersimpan bila ia mencentang persetujuan. Balas langsung ke kontaknya — sistem tidak mengirim balasan otomatis ke pelapor.</p>
+        <ul className="mt-3 space-y-3 text-sm">
+          {tickets.map((t) => (
+            <li key={t.id} className="rounded-lg border border-slate-200 dark:border-white/10 p-3 space-y-2">
+              <div className="flex flex-wrap gap-2 items-baseline">
+                <span className={`text-[11px] rounded px-1.5 ${t.status === 'open' ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : t.status === 'in_progress' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'}`}>{t.status.replace('_', ' ')}</span>
+                <span className="text-slate-800 dark:text-white/85 font-medium">{t.question}</span>
+                <span className="ml-auto text-[11px] text-slate-400">{new Date(t.createdAt).toLocaleString('id-ID')}</span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-white/50">
+                {t.contact ? <>Kontak: <strong className="text-slate-700 dark:text-white/80">{t.contact}</strong></> : '(tanpa kontak — tercatat sebagai sinyal saja)'}
+                {t.qaLog && <> · jawaban AI saat itu: <em>«{t.qaLog.answer.slice(0, 120)}{t.qaLog.answer.length > 120 ? '…' : ''}»</em></>}
+              </p>
+              <div className="flex flex-wrap gap-2 items-center">
+                <input defaultValue={t.adminNote ?? ''} placeholder="Catatan penanganan…" onBlur={(e) => { if (e.target.value !== (t.adminNote ?? '')) saveNote(t, e.target.value); }}
+                  className="flex-1 min-w-[200px] rounded-lg border border-slate-200 dark:border-white/10 bg-transparent px-2 py-1 text-xs text-slate-900 dark:text-white" />
+                {t.status !== 'in_progress' && <button onClick={() => setTicket(t, 'in_progress')} disabled={!!busy} className="text-xs rounded border border-amber-300 dark:border-amber-500/40 text-amber-700 dark:text-amber-300 px-2 py-1">Proses</button>}
+                {t.status !== 'resolved' && <button onClick={() => setTicket(t, 'resolved')} disabled={!!busy} className="text-xs rounded border border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 px-2 py-1">Terjawab</button>}
+                {t.status !== 'closed' && <button onClick={() => setTicket(t, 'closed')} disabled={!!busy} className="text-xs rounded border border-slate-300 dark:border-white/20 text-slate-600 dark:text-white/60 px-2 py-1">Tutup</button>}
+                {t.status !== 'open' && <button onClick={() => setTicket(t, 'open')} disabled={!!busy} className="text-xs text-slate-400 underline">buka lagi</button>}
+              </div>
+            </li>
+          ))}
+          {!tickets.length && <li className="text-slate-500 dark:text-white/40">Tidak ada tiket pada filter ini.</li>}
+        </ul>
+
+        <div className="mt-5 border-t border-slate-100 dark:border-white/5 pt-4">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Notifikasi tiket baru</h3>
+          <p className="text-xs text-slate-500 dark:text-white/40 mt-1">Penerima pemberitahuan saat pengunjung mengirim tiket. Kosongkan keduanya untuk mematikan — tiket tetap tercatat di inbox ini. WhatsApp memakai Fonnte; tanpa kunci aktif, pesan hanya tercatat di log server.</p>
+          <div className="mt-2 flex flex-wrap gap-2 items-center">
+            <input value={notify.wa} onChange={(e) => setNotify({ ...notify, wa: e.target.value })} placeholder="WA admin, mis. 0853…"
+              className="w-56 rounded-lg border border-slate-200 dark:border-white/10 bg-transparent px-3 py-2 text-sm text-slate-900 dark:text-white" />
+            <input value={notify.email} onChange={(e) => setNotify({ ...notify, email: e.target.value })} placeholder="email admin"
+              className="w-56 rounded-lg border border-slate-200 dark:border-white/10 bg-transparent px-3 py-2 text-sm text-slate-900 dark:text-white" />
+            <button onClick={saveNotify} disabled={!!busy} className="rounded-lg bg-blue-600 text-white text-sm px-4 py-2 disabled:opacity-50">Simpan</button>
+          </div>
+        </div>
       </div>
 
       <div className={card}>

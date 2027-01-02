@@ -2337,11 +2337,38 @@ model AiQaLog {
   @@index([createdAt])
   @@index([ipHash, createdAt])
   @@index([channel, createdAt])
+  tickets          SupportTicket[]
+
   @@index([evalRunId])
   @@map("ai_qa_logs")
 }
 
 /// TJ-10: set pertanyaan uji — dapat dijawab (dengan dokumen acuan) atau di luar cakupan.
+/// Tiket eskalasi TJ-12 — pertanyaan publik yang ingin ditangani manusia.
+/// Kontak hanya tersimpan bila pengunjung mencentang persetujuan (consentAt bukti);
+/// tiket tanpa kontak tetap tercatat sebagai sinyal (berapa banyak pengunjung butuh manusia).
+model SupportTicket {
+  id          String    @id @default(cuid())
+  qaLogId     String?   @map("qa_log_id")
+  question    String
+  contact     String? // email atau telepon normalized — NULL bila tanpa persetujuan
+  consentAt   DateTime? @map("consent_at")
+  consentText String?   @map("consent_text")
+  status      String    @default("open") // open | in_progress | resolved | closed
+  adminNote   String?   @map("admin_note")
+  resolvedAt  DateTime? @map("resolved_at")
+  resolvedBy  String?   @map("resolved_by")
+  ipHash      String?   @map("ip_hash")
+  notifyState String?   @map("notify_state") // hasil upaya notifikasi — kegagalan tidak menyembunyikan tiket
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  qaLog       AiQaLog?  @relation(fields: [qaLogId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("support_tickets")
+}
+
 model AiQaEvalItem {
   id              String   @id @default(cuid())
   question        String

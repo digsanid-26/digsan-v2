@@ -12,9 +12,10 @@ import { AiOverlayService } from './ai-overlay.service';
 import { TanyaAdminController, TanyaPublicController } from './tanya.controller';
 import { TanyaService } from './tanya.service';
 import { GenealogyModule } from '../genealogy/genealogy.module';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
-  imports: [GenealogyModule],
+  imports: [GenealogyModule, NotificationModule],
   controllers: [AiAdminController, AiMemberController, AiAssistantController, TanyaPublicController, TanyaAdminController],
   providers: [AiGatewayService, AiCatalogService, AiJobService, AiCreditService, AiAssistantService, AiDuplicateService, AiOverlayService, TanyaService],
   exports: [AiGatewayService, AiCatalogService, AiCreditService, AiOverlayService],

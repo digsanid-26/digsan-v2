@@ -1,4 +1,14 @@
 
+## 2027-01-03 — TJ-12: eskalasi tiket dari chatbox publik
+
+- **Apa:** dari jawaban «belum ditemukan» (atau galat), pengunjung bisa menekan «Minta dijawab tim» → tiket `support_tickets` (pertanyaan + tautan ke log percakapan) → inbox di `/admin/ai/tanya` + notifikasi WhatsApp/email ke pengelola.
+- **Persetujuan kontak ditegakkan server, bukan tampilan:** kontak diisi tanpa centang persetujuan → ditolak 400 dengan penjelasan, bukan diam-diam dibuang. Teks persetujuan yang disetujui disimpan bersama kontak (`consentAt`/`consentText`) — UU PDP mewajibkan persetujuan yang dapat dibuktikan. Tiket tanpa kontak tetap tercatat sebagai sinyal (berapa banyak pengunjung butuh manusia) dan pesan suksesnya jujur bahwa kami tidak bisa membalas.
+- **Anti-spam:** notifikasi tiket sampai ke WhatsApp/email manusia, jadi batasnya lebih ketat dari bertanya — 3 tiket/hari per pengunjung (IP ter-hash); ke-4 ditolak 429 dengan pesan sopan.
+- **Notifikasi best-effort dan tercatat:** hasil setiap upaya pengiriman (`wa:terkirim`/`wa:gagal(...)`) disimpan di tiket — kegagalan Fonnte/email tidak membuat tiket hilang atau terlihat gagal ke pengunjung. Penerima diatur admin tanpa deploy (WA dinormalisasi canonical +62 seperti nomor akun).
+- **Keputusan jujur:** sistem tidak mengirim balasan otomatis ke pelapor — penanganan tiket adalah admin membaca konteks jawaban AI lalu membalas langsung ke kontaknya. Balasan otomatis akan berisiko mengirim ke kontak yang salah ketik.
+- **Bukti:** e2e `scripts/verify-tanya.js` 42/42 (13 uji tiket baru: persetujuan, normalisasi, sinyal, qaLogId rekaan, anti-spam, inbox, status, otorisasi), regresi `verify-ai-e2e.js` 40/40, typecheck API/web/landing bersih.
+- **Deploy:** migrasi `20270103090000_support_tickets` (aditif) → build API/web/landing → di `/admin/ai/tanya` isi penerima notifikasi (WA/email). Tanpa penerima terkonfigurasi tiket tetap tercatat di inbox — hanya tidak ada pemberitahuan aktif.
+
 ## 2027-01-02 — Tanya Digsan (TJ): chatbox publik RAG bersumber
 
 - **Apa:** chatbox di digsan.id yang menjawab pengunjung tanpa login HANYA dari halaman resmi yang tayang (FAQ, refund, S&K, privasi, hapus akun, kontak), dengan kutipan yang dicocokkan ulang mesin ke teks asli; tanpa sumber → «belum ditemukan» + tombol WhatsApp/email ke tim. Sekaligus penerapan produksi proyek portfolio `freelancer-projects/chatbot-tanyajawab` dan Agen #7 *Customer Support* di `AI_AGENT_ROADMAP.md`.

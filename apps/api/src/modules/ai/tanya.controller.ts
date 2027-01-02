@@ -42,6 +42,12 @@ export class TanyaPublicController {
   demo(@Body() body: { question?: string; history?: unknown; config?: string }, @Req() req: any) {
     return this.tanya.ask(body ?? {}, { channel: 'demo', ip: clientIp(req) });
   }
+
+  @Post('ticket')
+  @ApiOperation({ summary: 'TJ-12: eskalasi ke manusia — kontak hanya tersimpan dengan persetujuan; tanpa kontak tetap tercatat sebagai sinyal' })
+  ticket(@Body() body: { qaLogId?: string; question?: string; contact?: string; consent?: boolean }, @Req() req: any) {
+    return this.tanya.createTicket(body ?? {}, { ip: clientIp(req) });
+  }
 }
 
 /** Lab evaluasi + korpus + batas (TJ-01/10/11/14). */
@@ -93,4 +99,18 @@ export class TanyaAdminController {
 
   @Get('logs')
   logs() { return this.tanya.recentLogs(); }
+
+  @Get('tickets')
+  tickets(@Req() req: any) { return this.tanya.tickets({ status: String(req.query?.status ?? '') }); }
+
+  @Put('tickets/:id')
+  updateTicket(@Param('id') id: string, @Body() body: any, @Req() req: any) {
+    return this.tanya.updateTicket(id, body ?? {}, req.user?.id ?? '');
+  }
+
+  @Get('notify')
+  notifyTargets() { return this.tanya.notifyTargets(); }
+
+  @Put('notify')
+  setNotify(@Body() body: any) { return this.tanya.setNotifyTargets(body ?? {}); }
 }

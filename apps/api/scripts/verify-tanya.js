@@ -220,6 +220,64 @@ const ask = (question, opts = {}) => call('POST', `/public/tanya${opts.demo ? '/
     check('T14 CSV: kolom blueprint portfolio + 6 baris', lines[0].startsWith('run_id,config,question_id,question,rewritten_query') && lines[0].includes('citation_verified') && lines[0].includes('doc_hit') && lines.length === 7, `${lines.length} baris`);
     const badDoc = await call('POST', '/admin/ai/tanya/eval/items', { token, body: { question: 'uji dokumen ngawur', answerable: true, expectedDoc: '/tidak-ada' } });
     check('T15 dokumen acuan tak dikenal ditolak', badDoc.status === 400);
+    // ── Eskalasi tiket (TJ-12) ──
+    const t0 = await call('POST', '/public/tanya', { body: { question: 'Apakah Digsan gratis untuk dipakai?' } });
+    const logId = t0.body?.id;
+
+    const noConsent = await call('POST', '/public/tanya/ticket', { body: { question: 'Bagaimana cara menghubungi pengelola makam?', contact: 'uji@contoh.id', consent: false } });
+    check('T16 kontak tanpa persetujuan ditolak 400 — tidak diam-diam dibuang', noConsent.status === 400 && /persetujuan/.test(noConsent.body?.message ?? ''), `${noConsent.status} ${noConsent.text.slice(0, 150)}`);
+
+    const badContact = await call('POST', '/public/tanya/ticket', { body: { question: 'Bagaimana cara menghubungi pengelola makam?', contact: 'abc123', consent: true } });
+    check('T16b kontak ngawur ditolak 400', badContact.status === 400, `${badContact.status}`);
+
+    const withContact = await call('POST', '/public/tanya/ticket', { body: { question: 'Bagaimana cara menghubungi pengelola makam?', contact: '0812 3456 7890', consent: true, qaLogId: logId } });
+    const t1 = withContact.body?.id ? await prisma.supportTicket.findUnique({ where: { id: withContact.body.id } }) : null;
+    check('T16c kontak + persetujuan: tiket tercatat, kontak canonical, bukti persetujuan tersimpan',
+      withContact.status === 201 && t1?.contact === '+6281234567890' && !!t1?.consentAt && !!t1?.consentText && t1?.qaLogId === logId,
+      `${withContact.status} ${JSON.stringify(t1 && { c: t1.contact, consent: !!t1.consentAt })}`);
+
+    const signal = await call('POST', '/public/tanya/ticket', { body: { question: 'Kapan fitur kelompok tersedia?', consent: false }, headers: { 'x-forwarded-for': '7.7.7.7' } });
+    const t2 = signal.body?.id ? await prisma.supportTicket.findUnique({ where: { id: signal.body.id } }) : null;
+    check('T16d tiket tanpa kontak tercatat sebagai sinyal (contact NULL, tanpa bukti persetujuan)',
+      signal.status === 201 && t2?.contact === null && t2?.consentAt === null, `${signal.status}`);
+
+    const fakeLog = await call('POST', '/public/tanya/ticket', { body: { question: 'pertanyaan uji qaLogId palsu', qaLogId: 'tidak-ada-log-ini' }, headers: { 'x-forwarded-for': '7.7.7.8' } });
+    check('T17 qaLogId rekaan ditolak 400', fakeLog.status === 400, `${fakeLog.status}`);
+
+    // notifikasi: konfigurasi penerima + penyimpanan hasil upaya
+    const badWa = await call('PUT', '/admin/ai/tanya/notify', { token, body: { wa: 'xyz', email: '' } });
+    check('T18 nomor WA notifikasi ngawur ditolak 400', badWa.status === 400);
+    const setN = await call('PUT', '/admin/ai/tanya/notify', { token, body: { wa: '085385033834', email: '' } });
+    check('T18b penerima notifikasi tersimpan canonical', setN.body?.wa === '+6285385033834', JSON.stringify(setN.body));
+    const notified = await call('POST', '/public/tanya/ticket', { body: { question: 'pertanyaan uji notifikasi' }, headers: { 'x-forwarded-for': '7.7.7.9' } });
+    const t3 = notified.body?.id ? await prisma.supportTicket.findUnique({ where: { id: notified.body.id } }) : null;
+    check('T18c hasil upaya notifikasi tercatat di tiket (dev Fonnte → wa:terkirim atau wa:gagal tercatat, bukan hilang)',
+      !!t3?.notifyState && /wa:/.test(t3.notifyState), JSON.stringify(t3?.notifyState));
+
+    // batas anti-spam: IP 6.6.6.6 kirim 3 → ke-4 ditolak
+    const spamIp = { 'x-forwarded-for': '6.6.6.6' };
+    let spamOk = 0;
+    for (let i = 0; i < 3; i++) {
+      const r = await call('POST', '/public/tanya/ticket', { body: { question: `uji spam ${i}` }, headers: spamIp });
+      if (r.status === 201) spamOk++;
+    }
+    const fourth = await call('POST', '/public/tanya/ticket', { body: { question: 'uji spam keempat' }, headers: spamIp });
+    check('T19 tiket ke-4 dari IP sama dalam sehari ditolak 429 — notifikasi WA/email admin tidak bisa di-spam',
+      spamOk === 3 && fourth.status === 429, `ok=${spamOk} ke-4=${fourth.status}`);
+
+    // inbox admin
+    const inbox = await call('GET', '/admin/ai/tanya/tickets?status=open', { token });
+    const mine = (inbox.body ?? []).filter((t) => t.question.includes('menghubungi pengelola'));
+    check('T20 inbox admin memuat tiket terbuka beserta kontak dan konteks jawaban AI',
+      inbox.status === 200 && mine.length === 1 && mine[0].contact === '+6281234567890' && mine[0].qaLog?.answer, `${inbox.status} n=${mine.length}`);
+    const upd = await call('PUT', `/admin/ai/tanya/tickets/${t1?.id}`, { token, body: { status: 'resolved', adminNote: 'dijawab lewat WA' } });
+    const t1After = await prisma.supportTicket.findUnique({ where: { id: t1?.id } });
+    check('T20b admin menandai terjawab: resolvedAt + resolvedBy tercatat', upd.status === 200 && !!t1After?.resolvedAt && t1After?.resolvedBy === admin.id);
+    const badStatus = await call('PUT', `/admin/ai/tanya/tickets/${t1?.id}`, { token, body: { status: 'ngawur' } });
+    check('T20c status ngawur ditolak 400', badStatus.status === 400);
+    const pubInbox = await call('GET', '/admin/ai/tanya/tickets');
+    check('T20d inbox tiket tidak bisa dibaca tanpa login admin', pubInbox.status === 401 || pubInbox.status === 403, `${pubInbox.status}`);
+
   } finally {
     await prisma.aiQaLog.deleteMany({ where: { OR: [{ createdAt: { gte: started }, channel: { in: ['widget', 'demo'] } }, { evalRunId: { in: evalRuns.filter(Boolean) } }] } });
     if (publicBefore === 0) await prisma.aiKnowledgeChunk.deleteMany({ where: { audience: 'public' } });
@@ -227,6 +285,8 @@ const ask = (question, opts = {}) => call('POST', `/public/tanya${opts.demo ? '/
     else await prisma.aiSetting.deleteMany({ where: { key: 'tanyaLimits' } });
     if (killRow) await prisma.aiSetting.update({ where: { key: 'memberAiKillSwitch' }, data: { value: killRow.value } });
     await prisma.aiGeneration.deleteMany({ where: { taskKey: { startsWith: 'public.qa.' }, createdAt: { gte: started } } });
+    await prisma.supportTicket.deleteMany({ where: { createdAt: { gte: started } } });
+    await prisma.aiSetting.deleteMany({ where: { key: 'tanyaNotify' } });
     await prisma.user.delete({ where: { id: admin.id } }).catch(() => {});
     await prisma.$disconnect();
     mock.close();
