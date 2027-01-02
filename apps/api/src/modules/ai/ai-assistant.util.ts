@@ -146,3 +146,25 @@ export function threadTitle(message: string): string {
   const t = message.replace(/\s+/g, ' ').trim();
   return t.length > 60 ? `${t.substring(0, 57)}…` : t || 'Percakapan baru';
 }
+
+/**
+ * TJ-15: pisahkan blok kutipan terstruktur dari jawaban asisten.
+ * Model diminta menutup jawaban yang memakai panduan dengan blok
+ * ```kutipan [{"teks":"..."}] — blok ini tidak pernah boleh tampil ke anggota,
+ * dan kutipannya diverifikasi kata-demi-kata terhadap potongan panduan asli
+ * sebelum boleh diakui sebagai sumber.
+ */
+export function extractCitationBlock(reply: string): { text: string; quotes: string[] } {
+  const m = reply.match(/\n?\s*```kutipan\s*\n([\s\S]*?)```\s*$/);
+  if (!m) return { text: reply, quotes: [] };
+  let quotes: string[] = [];
+  try {
+    const arr = JSON.parse(m[1]) as unknown;
+    if (Array.isArray(arr)) {
+      quotes = arr
+        .map((x) => (x && typeof x === 'object' ? String((x as { teks?: unknown }).teks ?? '') : ''))
+        .filter((t) => t.trim().length > 0);
+    }
+  } catch { /* blok cacat diperlakukan tidak ada — teks tetap dibersihkan */ }
+  return { text: reply.slice(0, m.index).trimEnd(), quotes };
+}

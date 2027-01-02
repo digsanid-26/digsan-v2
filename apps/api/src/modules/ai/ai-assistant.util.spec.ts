@@ -1,6 +1,6 @@
 import {
   assistantEligibility, chunkMarkdown, cosine, ensureRelationQuoted, isReligiousRuling,
-  rankChunks, threadTitle, tokenize, wrapUserMessage,
+  extractCitationBlock, rankChunks, threadTitle, tokenize, wrapUserMessage,
 } from './ai-assistant.util';
 
 const MD = `# Panduan
@@ -111,5 +111,33 @@ describe('wrapUserMessage & threadTitle', () => {
   it('judul percakapan', () => {
     expect(threadTitle('  halo   dunia ')).toBe('halo dunia');
     expect(threadTitle('x'.repeat(80)).length).toBe(58);
+  });
+});
+
+describe('extractCitationBlock (TJ-15)', () => {
+  it('memisahkan blok kutipan dan membersihkan teks jawaban', () => {
+    const reply = 'Buka Atur Akun lalu tab Profil.\n```kutipan\n[{"teks":"Nomor dinormalisasi otomatis ke format internasional"}]\n```';
+    const r = extractCitationBlock(reply);
+    expect(r.text).toBe('Buka Atur Akun lalu tab Profil.');
+    expect(r.quotes).toEqual(['Nomor dinormalisasi otomatis ke format internasional']);
+    expect(r.text).not.toContain('```');
+  });
+  it('jawaban tanpa blok tidak berubah dan tanpa kutipan', () => {
+    const r = extractCitationBlock('Jawaban polos.');
+    expect(r.text).toBe('Jawaban polos.');
+    expect(r.quotes).toEqual([]);
+  });
+  it('blok JSON cacat tetap dibersihkan dari teks — tidak pernah tampil mentah ke anggota', () => {
+    const r = extractCitationBlock('Jawaban.\n```kutipan\n{bukan json\n```');
+    expect(r.text).toBe('Jawaban.');
+    expect(r.quotes).toEqual([]);
+  });
+  it('blok di tengah jawaban (bukan di akhir) tidak dianggap kutipan', () => {
+    const r = extractCitationBlock('```kutipan\n[{"teks":"x"}]\n```\nmasih ada lanjutan');
+    expect(r.quotes).toEqual([]);
+  });
+  it('entri tanpa teks diabaikan', () => {
+    const r = extractCitationBlock('Jawaban.\n```kutipan\n[{"teks":"sah"},{"salah":true},{"teks":""}]\n```');
+    expect(r.quotes).toEqual(['sah']);
   });
 });

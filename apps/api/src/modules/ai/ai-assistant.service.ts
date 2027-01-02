@@ -10,8 +10,9 @@ import { AiGatewayService } from './ai-gateway.service';
 import { AiChatTurn, AiToolDef, EMBEDDING_MODEL, embedTexts, resolveApiKey } from './openrouter.adapter';
 import {
   RELIGIOUS_REDIRECT, RelationFact, assistantEligibility, chunkMarkdown, ensureRelationQuoted,
-  isReligiousRuling, rankChunks, threadTitle, wrapUserMessage,
+  extractCitationBlock, isReligiousRuling, threadTitle, wrapUserMessage,
 } from './ai-assistant.util';
+import { bm25Rank, rrfFuse, vectorRank, verifyQuote } from './tanya-pipeline.util';
 
 export const ASSISTANT_TASK = 'member.assistant';
 const HISTORY_TURNS = 8;
@@ -97,10 +98,23 @@ export class AiAssistantService {
       extraCostUsd: embedCost,
     }, actor);
 
-    const reply = ensureRelationQuoted(r.kind === 'text' ? r.text : '', facts);
+    // TJ-15: blok kutipan tidak pernah tampil ke anggota. Sumber panduan hanya
+    // diakui bila kutipannya benar-benar ada kata-demi-kata di potongan asli —
+    // klaim sumber yang tidak terverifikasi dibuang, bukan ditampilkan.
+    const raw = r.kind === 'text' ? r.text : '';
+    const { text: withoutBlock, quotes } = extractCitationBlock(raw);
+    const verified = quotes.length
+      ? [...new Set(
+          chunks.filter((c) => quotes.some((q) => verifyQuote(q, c.content))).map((c) => c.title),
+        )]
+      : [];
+    if (quotes.length && !verified.length) {
+      this.logger.warn(`asisten mengutip panduan tetapi tidak satu pun terverifikasi (thread ${thread?.id ?? 'baru'})`);
+    }
+    const reply = ensureRelationQuoted(withoutBlock, facts);
     const t = thread ?? await this.prisma.aiChatThread.create({ data: { userId, title: threadTitle(message) } });
     await this.saveTurn(t.id, message, reply, facts.length ? facts : null);
-    return { threadId: t.id, reply, facts, sources: [...new Set(chunks.map((c) => c.title))], redirected: false };
+    return { threadId: t.id, reply, facts, sources: verified, redirected: false };
   }
 
   private async saveTurn(threadId: string, question: string, answer: string, facts: RelationFact[] | null) {
@@ -188,8 +202,14 @@ export class AiAssistantService {
   }
 
   // ─── RAG ────────────────────────────────────────────────────
+  /**
+   * TJ-15: pencarian panduan memakai alur yang sama dengan Tanya Digsan —
+   * BM25 dan vektor digabung RRF (bukan skor campuran ad-hoc). Tanpa vektor,
+   * peringkat jatuh ke urutan BM25 murni — tetap bekerja.
+   */
   private async retrieve(query: string) {
-    const rows = await this.prisma.aiKnowledgeChunk.findMany({ where: { audience: 'member' }, select: { title: true, content: true, source: true, embedding: true } });
+    const rows = await this.prisma.aiKnowledgeChunk.findMany({ where: { audience: 'member' }, select: { id: true, title: true, content: true, source: true, embedding: true } });
+    const chunks = rows.map((r) => ({ ...r, docTitle: r.title, url: null, anchor: null }));
     let queryVec: number[] | null = null;
     let costUsd = 0;
     const indexed = rows.length > 0 && rows.every((r) => r.embedding.length > 0);
@@ -203,7 +223,12 @@ export class AiAssistantService {
         this.logger.warn(`embedding kueri gagal, memakai pencarian leksikal: ${(err as Error).message}`);
       }
     }
-    return { chunks: rankChunks(query, rows, 4, queryVec), costUsd };
+    const bm = bm25Rank(query, chunks);
+    const vec = queryVec ? vectorRank(queryVec, chunks) : [];
+    const fused = rrfFuse([bm, vec].filter((l) => l.length));
+    const byId = new Map(chunks.map((c) => [c.id, c]));
+    const picked = fused.slice(0, 5).map((f) => byId.get(f.id)!).filter(Boolean);
+    return { chunks: picked, costUsd };
   }
 
   /** Muat ulang panduan dari `prisma/knowledge/*.md`; embedding bila kunci admin tersedia. */

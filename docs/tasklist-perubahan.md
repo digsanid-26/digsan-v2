@@ -1,4 +1,13 @@
 
+## 2027-01-03 — TJ-15: asisten anggota beralih ke retrieval RRF + verifikasi kutipan panduan
+
+- **Apa:** `/asisten` kini memakai primitif pipeline Tanya Digsan — pencarian panduan BM25+vektor digabung RRF (`tanya-pipeline.util`, menggantikan skor campuran ad-hoc), dan jawaban yang memakai panduan wajib membawa blok kutipan terstruktur yang diverifikasi kata-demi-kata terhadap potongan asli. Alat silsilah (cari_kerabat/hubungan_dengan) tidak berubah.
+- **Verifikasi jujur:** blok kutipan tidak pernah tampil mentah ke anggota (dibersihkan selalu, bahkan bila JSON-nya cacat); sumber panduan hanya diakui bila kutipannya benar-benar ada di teks asli — kutipan karangan dibuang beserta klaim sumbernya, dan tercatat di log server. Batas jujur yang tersisa: verifikasi menjamin sumber yang TAMPIL itu sah, tetapi tidak bisa memaksa model mengutip — jawaban tanpa blok kutipan tampil tanpa sumber.
+- **Prompt v2:** seed menaikkan versi prompt `member.assistant` HANYA bila versi aktif masih byte-identical dengan seed asli — suntingan admin di panel tidak pernah ditimpa (teruji di dev: v1→v2).
+- **Keputusan cakupan:** tulis-ulang pertanyaan dan penilaian relevansi bermodel TIDAK dibawa ke asisten — keduanya akan menjadi panggilan model tambahan yang memotong kredit anggota dan memerlukan persetujuan PDP terpisah per kunci tugas. DoD TJ-15 hanya mensyaratkan RRF + verifikasi kutipan; penilaian ulang dapat ditambah kemudian bila evaluasi menunjukkan perlu.
+- **Bukti:** unit 5 uji baru `extractCitationBlock` (blok cacat, blok di tengah, entri tanpa teks), e2e `verify-ai-e2e.js` 44/44 — termasuk D12/D12b (kutipan nyata → sumber diakui, blok bersih) dan D13/D13b (kutipan karangan → nol sumber diakui).
+- **Deploy:** tanpa migrasi — build api, restart, lalu `npx ts-node prisma/seed-ai.ts` di server untuk menaikkan prompt v2.
+
 ## 2027-01-03 — Pemisahan saklar AI anggota vs Tanya Digsan (perbaikan temuan produksi)
 
 - **Temuan:** uji langsung di digsan.id menunjukkan chatbox menjawab «Fitur AI untuk anggota sedang dihentikan sementara» — saklar darurat AI anggota (aktif di produksi) ikut mematikan chatbox publik, karena keduanya berbagi satu saklar. Pesan itu juga bohong konteks: pengunjung bukan anggota.
