@@ -503,6 +503,7 @@ function AnggaranTab({ request, setError }: { request: RequestFn; setError: (s: 
         <div>
           <p className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2"><Power size={14} /> Jeda Tanya Digsan (chatbox publik)</p>
           <p className="text-xs text-slate-500 dark:text-white/50">Menghentikan chatbox pengunjung situs seketika, tanpa menyentuh AI anggota maupun admin. Ini tombol «jeda agen» untuk Agen Customer Support.</p>
+          <p className="text-xs mt-1"><a href="/admin/ai/tanya" className="text-blue-600 dark:text-blue-400 underline">Buka lab Tanya Digsan — korpus, evaluasi K1–K6, tiket & FAQ →</a></p>
         </div>
         <button onClick={togglePublicKill} className={`w-11 h-6 rounded-full relative transition-colors ${data.publicAiKilled ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'}`}>
           <span className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${data.publicAiKilled ? 'left-6' : 'left-1'}`} />

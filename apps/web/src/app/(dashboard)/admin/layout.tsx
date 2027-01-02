@@ -19,7 +19,7 @@ import {
   FolderTree,
   Package,
   Image,
-  Bot, BadgeCheck, ShieldCheck } from 'lucide-react';
+  Bot, BadgeCheck, ShieldCheck, MessageCircleQuestion } from 'lucide-react';
 import { useAuth } from '@/components/providers/auth-provider';
 
 const adminNav = [
@@ -37,6 +37,7 @@ const adminNav = [
   { href: '/admin/invest', label: 'Investasi', icon: TrendingUp },
   { href: '/admin/media', label: 'Media Manager', icon: Image },
   { href: '/admin/ai', label: 'Digsan AI', icon: Bot },
+  { href: '/admin/ai/tanya', label: 'Tanya Digsan', icon: MessageCircleQuestion },
   { href: '/admin/settings', label: 'Pengaturan', icon: Settings },
 ];
 
@@ -90,9 +91,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {/* Nav */}
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {adminNav.map((item) => {
-            const active = item.href === '/admin'
+            const match = item.href === '/admin'
               ? pathname === '/admin'
-              : pathname.startsWith(item.href);
+              : pathname === item.href || pathname.startsWith(item.href + '/');
+            // Path bersarang (mis. /admin/ai/tanya): hanya entri terpanjang yang menyala.
+            const longer = adminNav.some((o) => o.href !== item.href && o.href.startsWith(item.href + '/') && (pathname === o.href || pathname.startsWith(o.href + '/')));
+            const active = match && !longer;
             return (
               <Link
                 key={item.href}
