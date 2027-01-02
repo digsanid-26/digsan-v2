@@ -318,13 +318,17 @@ export default function PublicFamilyPage() {
               {/* CTA — Bagian dari keluarga ini? */}
               <div className="px-5 pb-5 pt-2">
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-left">
-                  <h2 className="text-white font-semibold text-sm mb-1">Bagian dari keluarga ini?</h2>
-                  <p className="text-white/45 text-xs mb-3 leading-relaxed">Gabung untuk melengkapi profil Anda dan menjaga silsilah tetap hidup.</p>
+                  <h2 className="text-white font-semibold text-sm mb-1">{data.demo ? 'Ingin silsilah seperti ini?' : 'Bagian dari keluarga ini?'}</h2>
+                  <p className="text-white/45 text-xs mb-3 leading-relaxed">
+                    {data.demo
+                      ? 'Bangun silsilah keluarga Anda sendiri — gratis. Anda yang mengatur siapa saja yang boleh melihatnya.'
+                      : 'Gabung untuk melengkapi profil Anda dan menjaga silsilah tetap hidup.'}
+                  </p>
                   <Link
                     href="/register"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-500 text-white transition-colors"
                   >
-                    Bergabung di digsan.id <ArrowRight size={13} />
+                    {data.demo ? 'Buat silsilah keluarga saya' : 'Bergabung di digsan.id'} <ArrowRight size={13} />
                   </Link>
                 </div>
               </div>
@@ -333,6 +337,18 @@ export default function PublicFamilyPage() {
 
           {/* Right — tree + CTA */}
           <div className="flex-1 flex flex-col min-w-0">
+            {/* Keluarga demo — data fiktif, dinyatakan terang-terangan */}
+            {data.demo && (
+              <div className="px-6 pt-3 mb-1">
+                <div className="max-w-2xl mx-auto rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-center">
+                  <p className="text-amber-200 text-sm font-medium">Keluarga demo — semua nama, tanggal, dan tempat di sini fiktif.</p>
+                  <p className="text-amber-200/70 text-xs mt-0.5">
+                    Dua cucu tampil sebagai «dirahasiakan» karena masih di bawah umur — persis seperti aturan privasi pada keluarga sungguhan.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Invited-member banner */}
             {invited && (
               <div className="px-6 pt-3 mb-1">

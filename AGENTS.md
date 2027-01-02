@@ -60,3 +60,7 @@
 - Citations are never trusted from the model: `verifyQuote` re-checks them against chunk text. Quality claims (doc-hit, out-of-scope refusals) only from a real-model eval run at `/admin/ai/tanya`, never from the mock e2e.
 - E2e: `node scripts/verify-tanya.js` (in `apps/api`) needs API on :4000 started with `OPENROUTER_BASE_URL=http://localhost:4999 OPENROUTER_API_KEY_ADMIN=sk-mock-admin OPENROUTER_API_KEY_MEMBER=sk-mock-member` AND landing dev on :3001.
 - Landing dev only has `.env.production`, so `next dev` calls the PRODUCTION API by default — start it with `NEXT_PUBLIC_API_URL=http://localhost:4000/api` when testing new endpoints. API success responses are wrapped in `{ data }`: landing clients must unwrap (`j?.data ?? j`); web's `authedJson` already does. Don't run `next build` in `apps/landing` while its dev server runs (shared `.next`).
+
+## Keluarga demo publik (`/family/family-demo`)
+- Data fiktif, dibangun `apps/api/prisma/seed-family-demo.ts` (idempoten; `--remove` menghapusnya). Satu sumber kebenaran: `genealogy/demo-family.util.ts` — demo dikenali dari PERAN `demo_family` akun pembuat (`Person.createdById`), bukan dari slug/username, sehingga keluarga nyata tidak bisa ikut terbuka dengan meniru nama.
+- Hanya unit yang SEMUA anggotanya demo yang terbuka tanpa login (`PublicPageService.isDemoSlug`); orang demo tidak bisa diklaim dan tidak pernah masuk kandidat duplikat (`MergeService.proposePairs`, scan AI). Jangan longgarkan akses anonim untuk unit lain. E2e: `node scripts/verify-family-demo.js`.

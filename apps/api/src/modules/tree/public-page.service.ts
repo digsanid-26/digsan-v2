@@ -9,6 +9,7 @@ import { GenealogyService } from '../genealogy/genealogy.service';
 import { FamilyUnitService } from '../genealogy/family-unit.service';
 import { filterMembersForViewer, filterProfileForViewer, religionForViewer, type NodePrivacy } from './public-privacy.util';
 import { type LayoutMembers } from './tree-layout.util';
+import { demoUserIds } from '../genealogy/demo-family.util';
 
 /** Public family & profile pages (slug resolution via FamilyUnit, privacy filtering) and share-link tokens. */
 @Injectable()
@@ -57,6 +58,8 @@ export class PublicPageService {
     }
     const tree = (await this.prisma.familyTree.findUnique({ where: { slug }, include }))
       ?? (slug.endsWith('-fam') ? null : await this.prisma.familyTree.findUnique({ where: { slug: `${slug}-fam` }, include }));
+    // F3-08 — a unit made from direct graph writes has no tree; it is still the page.
+    if (!tree && resolved) return { tree: null, unit: resolved.unit, redirectTo: resolved.redirectTo };
     return { tree, unit: null, redirectTo: null as string | null };
   }
 
@@ -64,10 +67,50 @@ export class PublicPageService {
     return (await this.resolveSlug(slug)).tree;
   }
 
+  /**
+   * Keluarga demo publik: SEMUA anggota unit dibuat oleh akun berperan
+   * `demo_family`. Hanya unit seperti ini yang boleh dibaca tanpa login.
+   */
+  async isDemoSlug(slug: string): Promise<boolean> {
+    const resolved = await this.units.resolve(slug);
+    if (!resolved) return false;
+    const { unit } = resolved;
+    const union = unit.unionId ? await this.prisma.union.findUnique({ where: { id: unit.unionId }, select: { partnerAId: true, partnerBId: true } }) : null;
+    const members = [union?.partnerAId, union?.partnerBId, unit.singlePersonId].filter((x): x is string => !!x);
+    if (!members.length) return false;
+    const demoUsers = await demoUserIds(this.prisma);
+    if (!demoUsers.length) return false;
+    const persons = await this.prisma.person.findMany({ where: { id: { in: members } }, select: { createdById: true } });
+    return persons.length === members.length && persons.every((p) => demoUsers.includes(p.createdById));
+  }
+
   async getPublicFamily(slug: string, opts: { viewerId?: string | null } = {}) {
     const { tree, unit, redirectTo } = await this.resolveSlug(slug);
+    const demo = await this.isDemoSlug(slug);
 
     // Public reads never mutate data.
+    // F3-08 — a unit made from direct graph writes has no legacy tree: its page
+    // is the unit's own profile, drawn entirely from the graph view.
+    if (!tree && unit) {
+      return {
+        viewerIsFamily: false,
+        demo,
+        slug: unit.slug,
+        redirectTo,
+        name: unit.name,
+        description: unit.description,
+        coverImage: unit.coverImage,
+        familyImage: unit.familyImage,
+        familyBio: unit.familyBio,
+        marriageDate: unit.marriageDate,
+        marriageStatus: unit.marriageStatus,
+        headName: unit.headName,
+        config: null,
+        members: {},
+        owner: null,
+        updatedAt: unit.updatedAt,
+      };
+    }
     if (!tree) throw new NotFoundException('Keluarga tidak ditemukan');
     const mainFamilyName = (tree.layoutConfig as any)?.mainFamilyName as string | undefined;
     // F3-05 — the page is drawn from the graph (GET /public/family/view/:slug);
@@ -78,6 +121,7 @@ export class PublicPageService {
     const profile = unit ?? tree;
     return {
       viewerIsFamily,
+      demo,
       slug: unit?.slug ?? tree.slug,
       redirectTo,
       name: unit?.name || mainFamilyName?.trim() || tree.user?.name || tree.name,

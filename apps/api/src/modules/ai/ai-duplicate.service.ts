@@ -4,6 +4,7 @@ import { GraphRepository } from '../genealogy/graph.repository';
 import { MergeService } from '../genealogy/merge.service';
 import type { MergePerson } from '../genealogy/merge-rules.util';
 import { EMBEDDING_MODEL, embedTexts, resolveApiKey } from './openrouter.adapter';
+import { demoUserIds } from '../genealogy/demo-family.util';
 import { embedWorthy, personEmbedText, scanSummary, semanticCandidatePairs, type SemanticItem } from './ai-duplicate.util';
 
 export const DUPLICATE_TASK = 'ops.duplicate.hint';
@@ -35,8 +36,10 @@ export class AiDuplicateService {
     const apiKey = resolveApiKey(process.env, 'member'); // data pribadi → selalu ZDR
     if (!apiKey) throw new ServiceUnavailableException('Kunci OpenRouter anggota (ZDR) belum diatur — embedding data pribadi tidak boleh memakai key admin.');
 
+    // Keluarga demo fiktif tidak ikut di-embed (hemat biaya, dan tidak pernah dipasangkan dengan orang nyata).
+    const demoUsers = await demoUserIds(this.prisma);
     const persons = await this.prisma.person.findMany({
-      where: { mergedIntoId: null },
+      where: { mergedIntoId: null, ...(demoUsers.length ? { createdById: { notIn: demoUsers } } : {}) },
       select: { id: true, displayName: true, sex: true, birthDate: true, birthDatePrecision: true, birthPlace: true, userId: true, mergedIntoId: true, isPlaceholder: true },
     });
     const worthy = persons.filter(embedWorthy);

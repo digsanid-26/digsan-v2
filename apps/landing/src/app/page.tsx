@@ -125,6 +125,9 @@ export default async function Landing() {
             <a href="#cara-kerja" className="px-4 py-2 text-white/60 hover:text-white hover:bg-white/5 rounded-2xl transition-colors">
               Cara Kerja
             </a>
+            <a href={`${WEB_URL}/family/family-demo`} className="px-4 py-2 text-white/60 hover:text-white hover:bg-white/5 rounded-2xl transition-colors">
+              Contoh Silsilah
+            </a>
             <a href="#testimoni" className="px-4 py-2 text-white/60 hover:text-white hover:bg-white/5 rounded-2xl transition-colors">
               Testimoni
             </a>
@@ -178,12 +181,16 @@ export default async function Landing() {
               Mulai Gratis <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="#fitur"
-              className="inline-flex items-center gap-2 px-7 py-3.5 text-white/70 hover:text-white font-medium rounded-2xl border border-white/15 hover:border-white/30 hover:bg-white/5 transition-all"
+              href={`${WEB_URL}/family/family-demo`}
+              className="inline-flex items-center gap-2 px-7 py-3.5 text-white/80 hover:text-white font-medium rounded-2xl border border-white/15 hover:border-white/30 hover:bg-white/5 transition-all"
             >
-              Pelajari Lebih Lanjut
+              Lihat Contoh Silsilah
             </a>
           </div>
+          <p className="mt-3 text-xs text-white/40">
+            Contoh silsilah memakai keluarga fiktif — jelajahi tanpa perlu mendaftar.{' '}
+            <a href="#fitur" className="underline hover:text-white/70">Pelajari fiturnya</a>
+          </p>
         </div>
 
         {slides.length > 0 && (

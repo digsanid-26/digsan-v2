@@ -8,6 +8,7 @@ import { GenealogyService } from './genealogy.service';
 import { PermissionService } from './permission.service';
 import { RelationService } from './relation.service';
 import { FamilyUnitService } from './family-unit.service';
+import { demoUserIds, withoutDemoPairs } from './demo-family.util';
 
 /** F3-08 — a relation users asserted directly, recorded so unmerge can give it back. */
 type DirectRelation =
@@ -95,7 +96,13 @@ export class MergeService {
    * rules — never re-propose what people already rejected or merged, never
    * merge automatically.
    */
-  private async proposePairs(pairs: CandidatePair[], persons: Map<string, MergePerson & Record<string, any>>): Promise<number> {
+  private async proposePairs(allPairs: CandidatePair[], persons: Map<string, MergePerson & Record<string, any>>): Promise<number> {
+    // Keluarga demo publik adalah data fiktif — tidak pernah diusulkan sebagai duplikat orang nyata.
+    const demoUsers = new Set(await demoUserIds(this.prisma));
+    const demoPersons = demoUsers.size
+      ? new Set((await this.prisma.person.findMany({ where: { createdById: { in: [...demoUsers] } }, select: { id: true } })).map((p) => p.id))
+      : new Set<string>();
+    const pairs = withoutDemoPairs(allPairs, (id) => demoPersons.has(id));
     let created = 0;
     for (const pair of pairs) {
       const existing = await this.prisma.mergeCandidate.findUnique({
@@ -221,6 +228,10 @@ export class MergeService {
     if (!target || target.mergedIntoId) throw new NotFoundException('Orang tidak ditemukan');
     if (target.userId) throw new ConflictException('Orang ini sudah terhubung dengan sebuah akun');
     if (target.isPlaceholder) throw new BadRequestException('Orang ini hanya penanda sementara dan tidak bisa diklaim');
+    const creator = await this.prisma.person.findUnique({ where: { id: targetPersonId }, select: { createdById: true } });
+    if (creator && (await demoUserIds(this.prisma)).includes(creator.createdById)) {
+      throw new ForbiddenException('Ini keluarga demo berisi data fiktif — tidak bisa diklaim. Buat silsilah keluarga Anda sendiri untuk mencoba fitur ini.');
+    }
 
     // The claimant's own Person; created from the account when they never drew a tree.
     let ego = await this.prisma.person.findUnique({ where: { userId }, select: { id: true } });

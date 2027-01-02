@@ -737,6 +737,8 @@ export interface PublicFamily<C = unknown, M = unknown> {
   redirectTo?: string | null;
   /** The viewer counts as family of this page (sees contacts and private relatives). */
   viewerIsFamily?: boolean;
+  /** Keluarga demo publik — semua data fiktif, terbuka tanpa login. */
+  demo?: boolean;
   name: string;
   description: string | null;
   coverImage: string | null;

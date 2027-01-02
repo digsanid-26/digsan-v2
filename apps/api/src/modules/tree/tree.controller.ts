@@ -545,11 +545,15 @@ export class PublicFamilyController {
     @Req() req: any,
   ) {
     const userId = this.extractUserId(req);
-    if (!userId) {
+    // Keluarga demo (data fiktif) terbuka tanpa login — dan hanya itu; keluarga nyata tetap butuh login/token.
+    const demo = !userId && !token && (await this.publicPages.isDemoSlug(slug));
+    if (!userId && !demo) {
       if (!token) throw new ForbiddenException('Akses memerlukan token link yang valid atau login terlebih dahulu.');
       await this.publicPages.validatePublicLinkToken(token, slug);
     }
     const view = await this.units.view(slug, userId, up ? Number(up) : 3, down ? Number(down) : 2, mode);
+    // Demo: pengunjung boleh berpindah antar-halaman keluarga demo (semuanya fiktif).
+    if (demo) return view;
     // A share link opens one page: no ways out to other families' pages.
     return userId ? view : { ...view, persons: view.persons.map((p) => ({ ...p, unitSlug: null })) };
   }
@@ -565,6 +569,8 @@ export class PublicFamilyController {
     // depends on whether they are family of it (F2-09: contacts, private people).
     const userId = this.extractUserId(req);
     if (userId) return this.publicPages.getPublicFamily(slug, { viewerId: userId });
+    // Keluarga demo publik (data fiktif) — satu-satunya halaman yang terbuka tanpa login/token.
+    if (!token && (await this.publicPages.isDemoSlug(slug))) return this.publicPages.getPublicFamily(slug);
     // Anonymous visitors need a valid share link and are never treated as family.
     if (token) {
       await this.publicPages.validatePublicLinkToken(token, slug);
