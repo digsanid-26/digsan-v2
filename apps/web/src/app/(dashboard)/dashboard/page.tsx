@@ -2,7 +2,6 @@
 
 import { useAuth } from '@/components/providers/auth-provider';
 import { useApi } from '@/lib/hooks';
-import FamilyTreeVisual from '@/app/components/FamilyTreeVisual';
 import IbadahWidget from '@/components/ibadah-widget';
 import {
   TreePine,
@@ -140,27 +139,14 @@ export default function DashboardPage() {
           </h2>
 
           {/* Tree — Active */}
-          <div className="rounded-xl border p-4 transition-colors
-            bg-white border-slate-200
-            dark:bg-white/[0.02] dark:border-white/10"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <TreePine size={18} className="text-emerald-500" />
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">TREE</h3>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500 text-white">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-300 animate-pulse" />
-                  Active
-                </span>
-              </div>
-              <Link href="/tree" className="text-xs text-blue-500 dark:text-blue-400 hover:underline">
-                Kelola
-              </Link>
-            </div>
-            <div className="relative mx-auto w-full" style={{ height: 220 }}>
-              <FamilyTreeVisual compact />
-            </div>
-          </div>
+          <Link href="/tree" className="block">
+            <StatusBox
+              label="Aplikasi Tree"
+              description="Silsilah keluarga interaktif lintas generasi"
+              active
+              icon={TreePine}
+            />
+          </Link>
 
           {/* Chat — Active */}
           <Link href="/chat" className="block">
