@@ -79,7 +79,7 @@ const UNIONS: [string, string, 'ONGOING' | 'WIDOWED' | 'DIVORCED'][] = [
 ];
 
 // [ayah, ibu, anak-anak, jenis]
-const CHILDREN: [string | null, string | null, string[], 'BIOLOGICAL' | 'ADOPTIVE'?][] = [
+const CHILDREN: [string | null, string | null, string[], ('BIOLOGICAL' | 'ADOPTIVE')?][] = [
   ['wiryo', 'sumirah', ['suginem', 'karto']],
   ['karto', 'sastro', ['darmo', 'kardi']],
   ['hadi', 'ngatini', ['aminah']],
